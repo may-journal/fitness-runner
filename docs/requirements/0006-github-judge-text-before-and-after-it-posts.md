@@ -46,4 +46,4 @@ posted comments and bodies
 7. Passes one new changelog entry
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges its changelog entry
-         1. THEN it passes only one new entry file of its own that the body links
+         1. THEN it passes at most one new entry file of its own, which the body links
