@@ -821,7 +821,7 @@ func Test0006_7(t *testing.T) {
 			sees(t, local, localCode, 1, want)
 			entryUndated(t)
 		}},
-		{"a PR stacked on an open PR, whose entry file its base still lacks", func(t *testing.T) {
+		{"a PR stacked on an open PR, whose lower entry file its base still lacks, passes with one entry file of its own", func(t *testing.T) {
 			t.Parallel()
 			lower, own, extra := "changelog/2026-10-10-0900-a-file.md", "changelog/2026-10-10-1000-b-file.md", "changelog/2026-10-10-1000-c-file.md"
 			repo, pr := entryCommits(t, nil, entryFileBody(own),
