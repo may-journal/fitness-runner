@@ -25,15 +25,32 @@ func newTargetReport(operation, kind string) *targetReport {
 	return &targetReport{operation: operation, kind: kind, output: os.Stdout}
 }
 
-func (r *targetReport) add(number int, errs []string) {
+// add records a target's judgment. Its info lines show as notices, and only
+// the other lines count as findings.
+func (r *targetReport) add(number int, lines []string) {
+	errs, info := splitInfo(lines)
 	r.targets = append(r.targets, number)
 	fmt.Fprintf(&r.summary, "### %s #%d\n\n", r.operation, number)
-	if len(errs) == 0 {
+	if len(lines) == 0 {
 		r.summary.WriteString("Passed.\n\n")
 	}
 	r.summary.WriteString(aftereffect.BulletList(errs))
+	r.noteInfo(info)
 	for _, message := range errs {
 		r.diagnostics = append(r.diagnostics, fmt.Sprintf("#%d: %s", number, message))
+	}
+}
+
+// noteInfo shows each info line as a notice that never fails the run.
+func (r *targetReport) noteInfo(info []string) {
+	if len(info) == 0 {
+		return
+	}
+	fmt.Fprintf(&r.summary, "Info:\n\n%s", aftereffect.BulletList(info))
+	if report.Enabled() {
+		for _, line := range info {
+			fmt.Fprintln(r.output, report.Notice(r.operation, line))
+		}
 	}
 }
 

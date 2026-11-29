@@ -132,11 +132,12 @@ func (c ghCommand) check(gh aftereffect.Client, b blobChecker, rep *targetReport
 		rep.gone(t.Number)
 		return false, nil
 	}
-	t, errs, skip := c.findings(gh, b, t, kinds)
+	t, found, skip := c.findings(gh, b, t, kinds)
 	if skip != "" {
 		rep.note(t.Number, skip)
 		return false, nil
 	}
+	errs, _ := splitInfo(found)
 	err := c.react(gh, t, errs)
 	if errors.Is(err, aftereffect.ErrIssueGone) {
 		rep.gone(t.Number)
@@ -146,7 +147,7 @@ func (c ghCommand) check(gh aftereffect.Client, b blobChecker, rep *targetReport
 		rep.note(t.Number, c.describe(t))
 		return false, err
 	}
-	rep.add(t.Number, errs)
+	rep.add(t.Number, found)
 	return len(errs) > 0, err
 }
 
@@ -206,6 +207,10 @@ func (c ghCommand) exitCode(name string, failed bool) int {
 
 // ghFailure reports an error that stopped a GitHub command.
 func ghFailure(name string, err error) int {
+	if checkkit.IsInternal(err) {
+		report.Info("fitness "+name, err)
+		return 0
+	}
 	report.Error("fitness "+name, err)
 	return 1
 }
@@ -292,7 +297,10 @@ func readEvent() (ghEvent, error) {
 	ev := ghEvent{name: os.Getenv("GITHUB_EVENT_NAME")}
 	data, err := os.ReadFile(os.Getenv("GITHUB_EVENT_PATH"))
 	if err != nil {
-		return ev, fmt.Errorf("read the event payload: %w", err)
+		return ev, checkkit.Internal(fmt.Errorf("read the event payload: %w", err))
 	}
-	return ev, json.Unmarshal(data, &ev)
+	if err := json.Unmarshal(data, &ev); err != nil {
+		return ev, checkkit.Internal(fmt.Errorf("read the event payload: %w", err))
+	}
+	return ev, nil
 }

@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -35,6 +36,7 @@ func LocalBranch(root string, args []string) (checkkit.Result, error) {
 	for _, branch := range branches {
 		next := checkBranch(ctx, root, branch, clients)
 		result.Errors = append(result.Errors, next.Errors...)
+		result.Info = append(result.Info, next.Info...)
 		result.FilesChecked += next.FilesChecked
 	}
 	result.Ok = len(result.Errors) == 0
@@ -95,7 +97,8 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, cl
 	errs = append(errs, judgeBranchPlans(issues, repo, b)...)
 	otherErrs, otherChecked := judgeOtherPlans(ctx, others, clients, b)
 	errs = append(errs, otherErrs...)
-	return checkkit.Result{Ok: len(errs) == 0, Errors: errs, FilesChecked: 1 + len(issues) + otherChecked}
+	errs, info := splitInfo(errs)
+	return checkkit.Result{Ok: len(errs) == 0, Errors: errs, Info: info, FilesChecked: 1 + len(issues) + otherChecked}
 }
 
 // judgeOtherPlans judges the Plans the branch names in other repos of its
@@ -133,11 +136,18 @@ func noBranchPR(root, branch string, err error) checkkit.Result {
 	return branchReadResult(err)
 }
 
+// branchReadResult is the result of a read that failed with err. A PR choice
+// the repo must settle fails, and any other read error is info, since it
+// blames the environment.
 func branchReadResult(err error) checkkit.Result {
 	if err == nil {
 		return checkkit.Pass(0)
 	}
-	return checkkit.Fail(0, fmt.Sprintf("%v; check gh authentication and network access, then retry fitness branch-check", err))
+	line := fmt.Sprintf("%v; check gh authentication and network access, then retry fitness branch-check", err)
+	if errors.Is(err, errManyPRs) {
+		return checkkit.Fail(0, line)
+	}
+	return checkkit.Info(0, line)
 }
 
 // BranchChecks are the checks branch-check judges the branch's PR and Plan

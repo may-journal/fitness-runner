@@ -179,7 +179,7 @@ func readIssues(nums []int, gh aftereffect.Client) ([]linkedIssue, []string) {
 		if r.err == nil {
 			issues = append(issues, r.issue)
 		} else {
-			errs = append(errs, fmt.Sprintf("cannot validate linked issue #%d: %v; check gh authentication and network access, then retry", r.issue.number, r.err))
+			errs = append(errs, readFailure(fmt.Sprintf("cannot validate linked issue #%d: %v; check gh authentication and network access, then retry", r.issue.number, r.err), r.err))
 		}
 	}
 	return issues, errs

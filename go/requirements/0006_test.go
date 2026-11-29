@@ -725,6 +725,33 @@ func Test0006_6(t *testing.T) {
 			out, code, _ := rerunPR(t, "added one file", stale, livePR(t, "test(app): add one file", fixed), plan)
 			sees(t, out, code, 0, "pr-check #1", "Passed.")
 		}},
+		{"a PR whose closed issue cannot be read because GitHub is unreachable", func(t *testing.T) {
+			t.Parallel()
+			issue := response{Match: []string{"issues/11"}, Exit: 1, Stderr: "error connecting to api.github.com\n"}
+			out, code := judgePR(t, "test(app): add one file", prPR(11), issue)
+			sees(t, out, code, 0, `cannot validate linked issue \#11`, "0 findings")
+			repo := branchRepo(t, nil)
+			pr := branchAnswer(t, repo, "test(app): add one file", prPR(11))
+			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr, issue)})
+			local, localCode := fitness(t, repo, rp.env, "branch-check")
+			sees(t, local, localCode, 0, "cannot validate linked issue")
+		}},
+		{"a branch whose open PR read cannot reach GitHub", func(t *testing.T) {
+			t.Parallel()
+			repo := branchRepo(t, nil)
+			offline := response{Match: []string{"pulls?state=open"}, Exit: 1, Stderr: "error connecting to api.github.com\n"}
+			rp := standIn(t, map[string][]response{"gh": {{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"}, offline}})
+			out, code := fitness(t, repo, rp.env, "branch-check")
+			sees(t, out, code, 0, "error connecting to api.github.com")
+		}},
+		{"a GitHub command whose event payload cannot be read", func(t *testing.T) {
+			t.Parallel()
+			env := []string{"GITHUB_EVENT_NAME=pull_request", "GITHUB_EVENT_PATH=" + filepath.Join(t.TempDir(), "gone.json"), "GITHUB_REPOSITORY=" + repoPR}
+			for _, command := range []string{"pr-check", "plan-check", "close-check"} {
+				out, code := fitness(t, example(t, "happyRepo", nil), env, command)
+				sees(t, out, code, 0, "read the event payload")
+			}
+		}},
 		{"a PR check whose runner cannot reach GitHub", func(t *testing.T) {
 			t.Parallel()
 			offline := response{Match: []string{"title, body", "repos/" + repoPR + "/pulls/1"}, Stderr: "error connecting to api.github.com\n", Exit: 1}
