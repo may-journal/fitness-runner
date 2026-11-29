@@ -46,7 +46,9 @@ Exactly one test owns each acceptance, and its name carries the ID: in Go, `Test
 
 In Swift, `test0001_1` owns 0001.1. It is either an XCTest method in an `XCTestCase` class or a Swift Testing `@Test func`. Every other Swift test must be renamed for its acceptance or deleted, as in Go. A UI test that launches the built app is the Swift way to drive the real product.
 
-The check enforces Go and Swift. For TypeScript, note the gap for the owner instead of inventing a rule.
+### Vitest and Jest
+
+Each requirement doc is one top-level `describe`, titled with its heading, such as `describe('0001 Install and Construct')`. It holds one `it` or `test` per acceptance, named `0001.1 <wording>`, and no nested or other group. A table test such as `it.each` repeats its ID, so write one test per acceptance. The [check's README](https://github.com/may-journal/fitness-checks/blob/main/cmd/fitness-check-requirements/README.md#vitest-and-jest) lists every failure.
 
 ### A rule over the repo's files
 
