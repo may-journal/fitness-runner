@@ -872,8 +872,8 @@ func betweenDependabot(s, from, to string) string {
 	return head
 }
 
-// judgeDependabot runs pr-check on the completed PR, GitHub holding the bump issue
-// and the PR's changelog entry file.
+// judgeDependabot runs pr-check on the completed PR. GitHub holds the bump
+// issue and the PR's entry file, and no other open PR it stacks on.
 func judgeDependabot(t *testing.T, got completedDependabot) (string, int) {
 	t.Helper()
 	patch := "@@ -0,0 +1 @@\n+" + strings.ReplaceAll(strings.TrimSpace(got.entry), "\n", "\n+")
@@ -882,6 +882,8 @@ func judgeDependabot(t *testing.T, got completedDependabot) (string, int) {
 	rp := standIn(t, map[string][]response{"gh": {
 		{Match: []string{"pulls/7/files", "startswith"}, Stdout: string(file) + "\n"},
 		{Match: []string{"pulls/7/files"}},
+		{Match: []string{"sha: .head.sha", "repos/" + repoPR + "/pulls?state=open&per_page=100"}},
+		{Match: []string{"repos/" + repoPR + "/pulls/7/commits"}},
 		issuePR(t, 31, "Dependabot proposed a bump.\n"),
 	}})
 	pr := map[string]any{"number": 7, "title": got.title, "body": got.body}
