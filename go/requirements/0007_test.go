@@ -1,4 +1,4 @@
-// cspell:ignore xlarge sdkmanrc
+// cspell:ignore xlarge sdkmanrc GOPRIVATE
 
 package requirements
 
@@ -91,6 +91,14 @@ func Test0007_2(t *testing.T) {
 			}
 			if commands == 0 {
 				t.Fatal("no reusable workflow runs the fitness-command action, so the test proves nothing")
+			}
+		}},
+		{"a just-pushed head the Go proxy and checksum database cannot find yet", func(t *testing.T) {
+			t.Parallel()
+			out, code, rp, _ := installDeleted(t, "may-journal/fitness-runner", "deadbeef", `{}`, []response{{Match: []string{"env", "GOPATH"}, Stdout: "/gopath\n"}, {Match: []string{"install"}}}, nil)
+			sees(t, out, code, 0)
+			if !rp.called("go", "install", "@deadbeef", "GOPRIVATE=github.com/may-journal") {
+				t.Errorf("go did not fetch may-journal modules straight from GitHub: %q", rp.calls("go"))
 			}
 		}},
 		{"a merged fitness-runner pull request, from a review or comment, whose head `go install` cannot fetch", func(t *testing.T) {
