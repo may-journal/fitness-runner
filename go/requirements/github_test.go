@@ -1,4 +1,4 @@
-// cspell:ignore xlarge
+// cspell:ignore xlarge GOPRIVATE
 
 package requirements
 
@@ -929,7 +929,7 @@ func installDeleted(t *testing.T, repo, ref, event string, goAnswers, ghAnswers 
 	out, code := execute(t, func() *exec.Cmd {
 		cmd := exec.Command(fitnessCI(t), "install-source "+ref)
 		cmd.Env = append(userEnv(), rp.env...)
-		cmd.Env = append(cmd.Env, "GITHUB_EVENT_PATH="+filepath.Join(dir, "event.json"), "GITHUB_REPOSITORY="+repo, "GITHUB_PATH="+pathFile)
+		cmd.Env = append(cmd.Env, "GOPRIVATE=", "GITHUB_EVENT_PATH="+filepath.Join(dir, "event.json"), "GITHUB_REPOSITORY="+repo, "GITHUB_PATH="+pathFile)
 		return cmd
 	})
 	return out, code, rp, pathFile

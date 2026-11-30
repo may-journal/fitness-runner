@@ -1,4 +1,4 @@
-// cspell:ignore mvnw gradlew
+// cspell:ignore mvnw gradlew GOPRIVATE
 
 package requirements
 
@@ -60,7 +60,7 @@ func replay(name string, args []string) int {
 		sent, _ := io.ReadAll(os.Stdin)
 		call += " " + string(sent)
 	}
-	logCall(filepath.Join(dir, name+".log"), call)
+	logCall(filepath.Join(dir, name+".log"), loggedCall(name, call))
 	var saved []response
 	raw, _ := os.ReadFile(filepath.Join(dir, name+".json"))
 	_ = json.Unmarshal(raw, &saved)
@@ -79,6 +79,14 @@ func replay(name string, args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "%s stand-in: no saved response for: %s\n", name, call)
 	return 97
+}
+
+// loggedCall is call, plus the GOPRIVATE a go call ran with, so tests see it.
+func loggedCall(name, call string) string {
+	if private := os.Getenv("GOPRIVATE"); name == "go" && private != "" {
+		return call + " GOPRIVATE=" + private
+	}
+	return call
 }
 
 // readsStdin reports whether a call reads its input or body from stdin.
