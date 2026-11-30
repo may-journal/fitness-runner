@@ -423,13 +423,25 @@ func (g Client) SubIssues(n int) ([]string, error) {
 }
 
 // ParentOf reads the parent issue of the issue full, an owner/name#number, as
-// owner/name#number, or "" when it has none. A repository the token cannot
-// read is an error.
+// owner/name#number, or "" when it has none. An issue that is gone or in a
+// repository the token cannot read fails with ErrIssueGone.
 func (g Client) ParentOf(full string) (string, error) {
 	name, num, _ := strings.Cut(full, "#")
+	if name == "" || num == "" {
+		return "", fmt.Errorf("%q is not owner/name#number", full)
+	}
 	jq := `if .parent_issue_url then (.parent_issue_url | sub("^.*/repos/"; "") | sub("/issues/"; "#")) else "" end`
-	out, err := g.gh("api", "--jq", jq, "repos/"+name+"/issues/"+num)
-	return strings.TrimSpace(string(out)), err
+	out, stderr, err := g.run("api", "--jq", jq, "repos/"+name+"/issues/"+num)
+	return strings.TrimSpace(string(out)), unreadable(err, stderr)
+}
+
+// unreadable wraps err with ErrIssueGone when stderr says the issue is gone
+// or forbidden.
+func unreadable(err error, stderr string) error {
+	if err != nil && (goneREST(stderr) || strings.Contains(strings.ToLower(stderr), "http 403")) {
+		return fmt.Errorf("%w: %w", ErrIssueGone, err)
+	}
+	return err
 }
 
 // verdictsQuery lists an issue's comments with the hidden state, which only

@@ -39,6 +39,7 @@ posted comments and bodies
          1. THEN the issue shows one current verdict against its kind's template
          2. THEN a listed issue in another repository counts by its own parent
          3. THEN a listed issue the token cannot read is info
+         4. THEN a listed issue whose read fails otherwise is a finding
 6. Passes a ready pull request
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges it

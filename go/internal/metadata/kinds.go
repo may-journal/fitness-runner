@@ -275,19 +275,34 @@ func unlistedErrors(refs, subs []string, repo string) []string {
 // notSubIssue is the finding for a listed non-sub-issue; another repository's
 // is read for its own parent, and is info when unreadable.
 func notSubIssue(ref, full, repo string, gh aftereffect.Client, parent string) string {
-	if n, same := sameRepoNumber(full, repo); same {
-		if _, _, err := gh.Issue(n); err != nil {
-			return readFailure(fmt.Sprintf("%s is listed but cannot be read (%v); list only issues that exist", ref, err), err)
-		}
-	} else {
-		got, err := gh.ParentOf(full)
-		if err != nil {
-			return infoMark + fmt.Sprintf("%s is listed but its sub-issue link cannot be verified, since this token cannot read its repository (%v)", ref, err)
-		}
-		if strings.EqualFold(got, parent) {
-			return ""
-		}
+	n, same := sameRepoNumber(full, repo)
+	if !same {
+		return otherRepoFinding(ref, full, parent, gh)
 	}
+	if _, _, err := gh.Issue(n); err != nil {
+		return readFailure(fmt.Sprintf("%s is listed but cannot be read (%v); list only issues that exist", ref, err), err)
+	}
+	return notSubIssueLine(ref)
+}
+
+// otherRepoFinding judges a listed issue in another repository by its own
+// parent; "" means the parent is the epic.
+func otherRepoFinding(ref, full, parent string, gh aftereffect.Client) string {
+	got, err := gh.ParentOf(full)
+	if errors.Is(err, aftereffect.ErrIssueGone) {
+		return infoMark + fmt.Sprintf("%s is listed but its sub-issue link cannot be verified, since this token cannot read it (%v)", ref, err)
+	}
+	if err != nil {
+		return readFailure(fmt.Sprintf("cannot read the parent of %s: %v; check gh authentication and network access, then retry", ref, err), err)
+	}
+	if strings.EqualFold(got, parent) {
+		return ""
+	}
+	return notSubIssueLine(ref)
+}
+
+// notSubIssueLine is the finding for a listed issue that is no sub-issue.
+func notSubIssueLine(ref string) string {
 	return fmt.Sprintf("%s is listed but is not a sub-issue of this epic; add it as a sub-issue", ref)
 }
 
