@@ -422,6 +422,16 @@ func (g Client) SubIssues(n int) ([]string, error) {
 	return refs, err
 }
 
+// ParentOf reads the parent issue of the issue full, an owner/name#number, as
+// owner/name#number, or "" when it has none. A repository the token cannot
+// read is an error.
+func (g Client) ParentOf(full string) (string, error) {
+	name, num, _ := strings.Cut(full, "#")
+	jq := `if .parent_issue_url then (.parent_issue_url | sub("^.*/repos/"; "") | sub("/issues/"; "#")) else "" end`
+	out, err := g.gh("api", "--jq", jq, "repos/"+name+"/issues/"+num)
+	return strings.TrimSpace(string(out)), err
+}
+
 // verdictsQuery lists an issue's comments with the hidden state, which only
 // GraphQL exposes.
 const verdictsQuery = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {

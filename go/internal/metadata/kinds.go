@@ -244,16 +244,18 @@ func subIssueErrors(t target, gh aftereffect.Client) []string {
 		return []string{readFailure(fmt.Sprintf("cannot read the sub-issues of #%d: %v; check gh authentication and network access, then retry", t.Number, err), err)}
 	}
 	refs := epic.Refs(t.Body)
-	return append(listedErrors(refs, subs, gh), unlistedErrors(refs, subs, gh.Repo())...)
+	return append(listedErrors(refs, subs, gh, fmt.Sprintf("%s#%d", gh.Repo(), t.Number)), unlistedErrors(refs, subs, gh.Repo())...)
 }
 
 // listedErrors names each listed reference that is not a sub-issue.
-func listedErrors(refs, subs []string, gh aftereffect.Client) []string {
+func listedErrors(refs, subs []string, gh aftereffect.Client, parent string) []string {
 	var errs []string
 	for _, ref := range refs {
 		full := epic.Key(ref, gh.Repo())
 		if !slices.ContainsFunc(subs, func(s string) bool { return epic.Key(s, "") == full }) {
-			errs = append(errs, notSubIssue(ref, full, gh.Repo(), gh))
+			if line := notSubIssue(ref, full, gh.Repo(), gh, parent); line != "" {
+				errs = append(errs, line)
+			}
 		}
 	}
 	return errs
@@ -270,12 +272,20 @@ func unlistedErrors(refs, subs []string, repo string) []string {
 	return errs
 }
 
-// notSubIssue is the finding for a listed issue that is not a sub-issue:
-// one in this repository that cannot be read is missing.
-func notSubIssue(ref, full, repo string, gh aftereffect.Client) string {
+// notSubIssue is the finding for a listed non-sub-issue; another repository's
+// is read for its own parent, and is info when unreadable.
+func notSubIssue(ref, full, repo string, gh aftereffect.Client, parent string) string {
 	if n, same := sameRepoNumber(full, repo); same {
 		if _, _, err := gh.Issue(n); err != nil {
 			return readFailure(fmt.Sprintf("%s is listed but cannot be read (%v); list only issues that exist", ref, err), err)
+		}
+	} else {
+		got, err := gh.ParentOf(full)
+		if err != nil {
+			return infoMark + fmt.Sprintf("%s is listed but its sub-issue link cannot be verified, since this token cannot read its repository (%v)", ref, err)
+		}
+		if strings.EqualFold(got, parent) {
+			return ""
 		}
 	}
 	return fmt.Sprintf("%s is listed but is not a sub-issue of this epic; add it as a sub-issue", ref)
