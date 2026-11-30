@@ -209,12 +209,12 @@ func contains(ctx context.Context, root, tip, commit string) bool {
 // stale fork.
 func branchPlans(ctx context.Context, root, repo, tip string, pr *branchPR) ([]gitx.PlanRef, error) {
 	if pr.BaseSHA == "" {
-		return nil, fmt.Errorf("GitHub PR response has no base commit; retry fitness branch-check")
+		return nil, checkkit.Internal(fmt.Errorf("GitHub PR response has no base commit; retry fitness branch-check"))
 	}
 	cmd := exec.CommandContext(ctx, "git", "-C", root, "log", "--format=%B", pr.BaseSHA+".."+tip, "--")
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("cannot read branch Plan trailers from base commit %s; fetch %s from https://github.com/%s.git and retry: %w", pr.BaseSHA, pr.Base, repo, err)
+		return nil, checkkit.Internal(fmt.Errorf("cannot read branch Plan trailers from base commit %s; fetch %s from https://github.com/%s.git and retry: %w", pr.BaseSHA, pr.Base, repo, err))
 	}
 	return gitx.PlanNumbers(string(out)), nil
 }

@@ -475,7 +475,7 @@ func Test0005_5(t *testing.T) {
 			pr.Stdout = string(raw)
 			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr)})
 			out, code := fitness(t, repo, rp.env, "local-branch")
-			sees(t, out, code, 0, "1 info", "fetch release from https://github.com/"+repoPR+".git", "retry fitness branch-check")
+			sees(t, out, code, 0, "1 info", "cannot read branch Plan trailers", "fetch release from https://github.com/"+repoPR+".git", "retry fitness branch-check")
 		}},
 	}.run(t)
 }
