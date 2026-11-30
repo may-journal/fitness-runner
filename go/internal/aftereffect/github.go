@@ -438,10 +438,16 @@ func (g Client) ParentOf(full string) (string, error) {
 // unreadable wraps err with ErrIssueGone when stderr says the issue is gone
 // or forbidden.
 func unreadable(err error, stderr string) error {
-	if err != nil && (goneREST(stderr) || strings.Contains(strings.ToLower(stderr), "http 403")) {
+	if err != nil && (goneREST(stderr) || forbidden(stderr)) {
 		return fmt.Errorf("%w: %w", ErrIssueGone, err)
 	}
 	return err
+}
+
+// forbidden is a 403 that is not a rate limit or abuse block.
+func forbidden(stderr string) bool {
+	low := strings.ToLower(stderr)
+	return strings.Contains(low, "http 403") && !strings.Contains(low, "rate limit") && !strings.Contains(low, "abuse")
 }
 
 // verdictsQuery lists an issue's comments with the hidden state, which only

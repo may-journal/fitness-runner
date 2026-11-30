@@ -551,10 +551,10 @@ func Test0006_5(t *testing.T) {
 				t.Errorf("want its own parent to vouch for other#9 and hidden#4 left unverifiable, not missing:\n%s", out)
 			}
 		}},
-		{"an Epic that lists a cross-repo issue whose read fails for another reason", func(t *testing.T) {
+		{"an Epic that lists a cross-repo issue whose read fails for another reason, such as a rate limit", func(t *testing.T) {
 			t.Parallel()
 			saved := append([]response{
-				{Match: []string{"repos/may-journal/other/issues/9"}, Stderr: "gh: Server Error (HTTP 500)\n", Exit: 1},
+				{Match: []string{"repos/may-journal/other/issues/9"}, Stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)\n", Exit: 1},
 			}, epicGitHub("22")...)
 			out, code, _ := judgeKind(t, epicBody("1. #22\n2. may-journal/other#9"), nil, saved)
 			sees(t, out, code, 1, "cannot read the parent of may-journal/other\\#9")
