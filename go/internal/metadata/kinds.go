@@ -241,19 +241,21 @@ func planTargets(ev ghEvent, gh aftereffect.Client, _ blobChecker) ([]target, er
 func subIssueErrors(t target, gh aftereffect.Client) []string {
 	subs, err := gh.SubIssues(t.Number)
 	if err != nil {
-		return []string{fmt.Sprintf("cannot read the sub-issues of #%d: %v; check gh authentication and network access, then retry", t.Number, err)}
+		return []string{readFailure(fmt.Sprintf("cannot read the sub-issues of #%d: %v; check gh authentication and network access, then retry", t.Number, err), err)}
 	}
 	refs := epic.Refs(t.Body)
-	return append(listedErrors(refs, subs, gh), unlistedErrors(refs, subs, gh.Repo())...)
+	return append(listedErrors(refs, subs, gh, fmt.Sprintf("%s#%d", gh.Repo(), t.Number)), unlistedErrors(refs, subs, gh.Repo())...)
 }
 
 // listedErrors names each listed reference that is not a sub-issue.
-func listedErrors(refs, subs []string, gh aftereffect.Client) []string {
+func listedErrors(refs, subs []string, gh aftereffect.Client, parent string) []string {
 	var errs []string
 	for _, ref := range refs {
 		full := epic.Key(ref, gh.Repo())
 		if !slices.ContainsFunc(subs, func(s string) bool { return epic.Key(s, "") == full }) {
-			errs = append(errs, notSubIssue(ref, full, gh.Repo(), gh))
+			if line := notSubIssue(ref, full, gh.Repo(), gh, parent); line != "" {
+				errs = append(errs, line)
+			}
 		}
 	}
 	return errs
@@ -270,14 +272,37 @@ func unlistedErrors(refs, subs []string, repo string) []string {
 	return errs
 }
 
-// notSubIssue is the finding for a listed issue that is not a sub-issue:
-// one in this repository that cannot be read is missing.
-func notSubIssue(ref, full, repo string, gh aftereffect.Client) string {
-	if n, same := sameRepoNumber(full, repo); same {
-		if _, _, err := gh.Issue(n); err != nil {
-			return fmt.Sprintf("%s is listed but cannot be read (%v); list only issues that exist", ref, err)
-		}
+// notSubIssue is the finding for a listed non-sub-issue; another repository's
+// is read for its own parent, and is info when unreadable.
+func notSubIssue(ref, full, repo string, gh aftereffect.Client, parent string) string {
+	n, same := sameRepoNumber(full, repo)
+	if !same {
+		return otherRepoFinding(ref, full, parent, gh)
 	}
+	if _, _, err := gh.Issue(n); err != nil {
+		return readFailure(fmt.Sprintf("%s is listed but cannot be read (%v); list only issues that exist", ref, err), err)
+	}
+	return notSubIssueLine(ref)
+}
+
+// otherRepoFinding judges a listed issue in another repository by its own
+// parent; "" means the parent is the epic.
+func otherRepoFinding(ref, full, parent string, gh aftereffect.Client) string {
+	got, err := gh.ParentOf(full)
+	if errors.Is(err, aftereffect.ErrIssueGone) {
+		return infoMark + fmt.Sprintf("%s is listed but its sub-issue link cannot be verified, since this token cannot read it (%v)", ref, err)
+	}
+	if err != nil {
+		return readFailure(fmt.Sprintf("cannot read the parent of %s: %v; check gh authentication and network access, then retry", ref, err), err)
+	}
+	if strings.EqualFold(got, parent) {
+		return ""
+	}
+	return notSubIssueLine(ref)
+}
+
+// notSubIssueLine is the finding for a listed issue that is no sub-issue.
+func notSubIssueLine(ref string) string {
 	return fmt.Sprintf("%s is listed but is not a sub-issue of this epic; add it as a sub-issue", ref)
 }
 

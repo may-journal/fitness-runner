@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -125,6 +126,10 @@ func matchingPR(out []byte, source, branch string) (*branchPR, error) {
 	return selectBranchPR(matches, source, branch)
 }
 
+// errManyPRs starts the error for a branch with more than one open PR, which
+// the repo must settle.
+var errManyPRs = errors.New("multiple open PRs match")
+
 func selectBranchPR(matches []*branchPR, source, branch string) (*branchPR, error) {
 	switch len(matches) {
 	case 0:
@@ -132,6 +137,6 @@ func selectBranchPR(matches []*branchPR, source, branch string) (*branchPR, erro
 	case 1:
 		return matches[0], nil
 	default:
-		return nil, fmt.Errorf("multiple open PRs match %s:%s; choose one PR per branch", source, branch)
+		return nil, fmt.Errorf("%w %s:%s; choose one PR per branch", errManyPRs, source, branch)
 	}
 }

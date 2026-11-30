@@ -103,3 +103,16 @@ func writeEnvironment(key, value string) {
 		fmt.Fprintf(os.Stderr, "Could not mark reported failure: %v\n", err)
 	}
 }
+
+// Info publishes an error that stopped a command for a reason outside the
+// repo, such as an unreachable GitHub. It never marks the job failed.
+func Info(operation string, err error) {
+	if err == nil {
+		return
+	}
+	fmt.Fprintln(os.Stderr, operation+": "+err.Error()+" (info; the check could not judge)")
+	if Enabled() {
+		fmt.Fprintln(os.Stdout, Notice(operation, err.Error()))
+		WriteSummary("## ℹ " + EscapeMarkdown(operation) + "\n\n" + EscapeMarkdown(err.Error()) + "\n\n")
+	}
+}

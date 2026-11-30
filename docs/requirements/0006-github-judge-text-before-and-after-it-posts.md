@@ -37,12 +37,16 @@ posted comments and bodies
    1. GIVEN Developer has a labeled issue of any kind
       1. WHEN issue-check judges it
          1. THEN the issue shows one current verdict against its kind's template
+         2. THEN a listed issue in another repository counts by its own parent
+         3. THEN a listed issue the token cannot read is named as info
+         4. THEN a listed issue whose read fails for a rate limit is a finding
 6. Passes a ready pull request
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges it
          1. THEN it passes only if the title is ready
          2. THEN it passes only if the body is ready
          3. THEN it passes only if the closed issues are ready
+         4. THEN it reports info only for an unreachable GitHub
 7. Passes one new changelog entry
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges its changelog entry

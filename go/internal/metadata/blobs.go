@@ -148,7 +148,11 @@ func prLinks(t target, gh aftereffect.Client, b blobChecker) []string {
 	errs = append(errs, changelogErrors(t, gh)...)
 	closed, readErrs := readIssues(b.closedIssues(t.Body), gh)
 	errs = append(errs, readErrs...)
-	errs = append(errs, closesErrors(t.Body, requiredClosures(closed, b), b)...)
+	required := requiredClosures(closed, b)
+	if len(readErrs) > 0 {
+		required = nil // a failed read leaves the closed list incomplete, so no closure is judged
+	}
+	errs = append(errs, closesErrors(t.Body, required, b)...)
 	for _, i := range closed {
 		for _, e := range b.judge(issuePath(b.root, i.labels), []string{"issue-checklist"}, i.body) {
 			errs = append(errs, fmt.Sprintf("PR closes #%d, which has an %s; tick it once it is done, or stop closing #%d", i.number, e, i.number))
@@ -179,7 +183,7 @@ func readIssues(nums []int, gh aftereffect.Client) ([]linkedIssue, []string) {
 		if r.err == nil {
 			issues = append(issues, r.issue)
 		} else {
-			errs = append(errs, fmt.Sprintf("cannot validate linked issue #%d: %v; check gh authentication and network access, then retry", r.issue.number, r.err))
+			errs = append(errs, readFailure(fmt.Sprintf("cannot validate linked issue #%d: %v; check gh authentication and network access, then retry", r.issue.number, r.err), r.err))
 		}
 	}
 	return issues, errs

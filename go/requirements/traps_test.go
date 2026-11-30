@@ -217,13 +217,13 @@ func productCommit(t *testing.T, repo string) (string, int, int64) {
 }
 
 // productEdit is an edited comment in the store's product file with its test,
-// doc and changelog entry.
+// acceptance and changelog entry.
 func productEdit() map[string]string {
 	store := architectedRepo()["src/store/store.go"]
 	return map[string]string{
 		"src/store/store.go":      strings.Replace(store, "keeps records.", "keeps saved records.", 1),
 		"src/store/store_test.go": edited(testFile("store", "Test0001_1")),
-		acDoc:                     strings.Replace(acDocWith("User opens the app"), "I open the app.", "I open the app and see saved records.", 1),
+		acDoc:                     strings.Replace(acDocWith("User opens the app"), "THEN it opens", "THEN it opens saved records", 1),
 		"changelog/2026-10-26-1300-store-comment.md": bareEntryText("2026.10.26.1300", "Fix: the store comment says it keeps saved records."),
 	}
 }

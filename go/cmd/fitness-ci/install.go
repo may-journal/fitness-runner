@@ -1,3 +1,5 @@
+// cspell:ignore GOPRIVATE
+
 package main
 
 import (
@@ -28,6 +30,10 @@ const checkIndex = "https://github.com/may-journal/fitness-checks/releases/downl
 
 // sourceModule is every command of this repo, as a source build installs it.
 const sourceModule = "github.com/may-journal/fitness-runner/go/cmd/..."
+
+// goDirect has go fetch may-journal modules straight from GitHub. Go's proxy
+// caches a 404 for a commit pushed seconds ago, so reruns would fail too.
+var goDirect = actions.Call{Env: []string{"GOPRIVATE=" + strings.Trim(env("GOPRIVATE")+",github.com/may-journal", ",")}}
 
 func indexKey(step actions.Step, _ []string) error {
 	index, err := actions.Call{}.Raw("curl", "-fsSL", "--retry", "3", checkIndex)
@@ -125,7 +131,7 @@ func installSource(_ actions.Step, args []string) error {
 // installRef builds every command at ref. A merged pull request's head is
 // gone with its branch, so a failed build retries on its merge commit.
 func installRef(ref string) error {
-	if actions.Run("go", "install", sourceModule+"@"+ref) == nil {
+	if goDirect.Run("go", "install", sourceModule+"@"+ref) == nil {
 		return nil
 	}
 	merge, number := mergeCommitFor(ref)
@@ -133,7 +139,7 @@ func installRef(ref string) error {
 		return actions.Fail("go install of " + ref + " failed, and it is not the head of a merged fitness-runner pull request, so no other commit stands in for it.")
 	}
 	actions.Notice(fmt.Sprintf("Pull request %s merged and its head %s is gone, so fitness builds from its merge commit %s.", number, ref, merge))
-	return actions.Run("go", "install", sourceModule+"@"+merge)
+	return goDirect.Run("go", "install", sourceModule+"@"+merge)
 }
 
 // mergeCommitFor finds the fitness-runner pull request the event names. It
