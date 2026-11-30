@@ -384,7 +384,7 @@ func Test0005_5(t *testing.T) {
 			pr := response{Match: []string{"pulls?state=open"}, Exit: 1, Stderr: "HTTP 401: authentication required"}
 			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr)})
 			out, code := fitness(t, branchRepo(t, nil), rp.env, "branch-check")
-			sees(t, out, code, 1, "HTTP 401", "retry fitness branch-check")
+			sees(t, out, code, 0, "1 info", "HTTP 401", "retry fitness branch-check")
 		}},
 		{"a PR with no closing links", func(t *testing.T) {
 			t.Parallel()
@@ -475,7 +475,7 @@ func Test0005_5(t *testing.T) {
 			pr.Stdout = string(raw)
 			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr)})
 			out, code := fitness(t, repo, rp.env, "local-branch")
-			sees(t, out, code, 1, "fetch release from https://github.com/"+repoPR+".git", "retry fitness branch-check")
+			sees(t, out, code, 0, "1 info", "fetch release from https://github.com/"+repoPR+".git", "retry fitness branch-check")
 		}},
 	}.run(t)
 }
@@ -575,7 +575,7 @@ func Test0005_6(t *testing.T) {
 			repo, env, rp := stalledPushRepo(t, "test(app): add one file", 25, 10)
 			start := time.Now()
 			out, code = user(t, repo, env, "push", "origin", "HEAD:work", "other")
-			sees(t, out, code, 1, "local-branch", "GitHub reads timed out")
+			sees(t, out, code, 0, "local-branch", "1 info", "GitHub reads timed out")
 			if took := time.Since(start); took > 34*time.Second {
 				t.Errorf("push took %s, past the 30-second deadline", took)
 			}

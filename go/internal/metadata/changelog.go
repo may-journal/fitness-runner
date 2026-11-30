@@ -17,12 +17,12 @@ import (
 func changelogErrors(t target, gh aftereffect.Client) []string {
 	files, err := entryFiles(t, gh)
 	if err != nil {
-		return []string{fmt.Sprintf("cannot read the %s/ files of PR #%d: %v; check gh authentication and network access, then retry", changelog.EntryDir, t.Number, err)}
+		return []string{readFailure(fmt.Sprintf("cannot read the %s/ files of PR #%d: %v; check gh authentication and network access, then retry", changelog.EntryDir, t.Number, err), err)}
 	}
 	errs := releasedErrors(files, gh)
 	added, err := ownEntries(addedEntries(files), t, gh)
 	if err != nil {
-		return append(errs, fmt.Sprintf("cannot read the open PRs that PR #%d stacks on: %v; check gh authentication and network access, then retry", t.Number, err))
+		return append(errs, readFailure(fmt.Sprintf("cannot read the open PRs that PR #%d stacks on: %v; check gh authentication and network access, then retry", t.Number, err), err))
 	}
 	return append(errs, oneEntryErrors(added, t.Body)...)
 }
@@ -96,7 +96,7 @@ func releasedErrors(files []aftereffect.FileChange, gh aftereffect.Client) []str
 	}
 	tag, released, err := gh.ReleasedFiles(changelog.EntryDir)
 	if err != nil {
-		return []string{fmt.Sprintf("cannot read the newest release's %s/ files: %v; check gh authentication and network access, then retry", changelog.EntryDir, err)}
+		return []string{readFailure(fmt.Sprintf("cannot read the newest release's %s/ files: %v; check gh authentication and network access, then retry", changelog.EntryDir, err), err)}
 	}
 	return shippedErrors(changed, released, tag)
 }

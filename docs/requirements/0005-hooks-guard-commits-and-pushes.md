@@ -36,6 +36,7 @@ commits and pushes
       1. WHEN I run the suite or `branch-check`
          1. THEN its PR findings show before Actions runs
          2. THEN its Plan findings show before Actions runs
+         3. THEN an unreachable GitHub shows info
 6. Checks each pushed branch once
    1. GIVEN Developer has branches whose PRs a push names
       1. WHEN I push them

@@ -241,7 +241,7 @@ func planTargets(ev ghEvent, gh aftereffect.Client, _ blobChecker) ([]target, er
 func subIssueErrors(t target, gh aftereffect.Client) []string {
 	subs, err := gh.SubIssues(t.Number)
 	if err != nil {
-		return []string{fmt.Sprintf("cannot read the sub-issues of #%d: %v; check gh authentication and network access, then retry", t.Number, err)}
+		return []string{readFailure(fmt.Sprintf("cannot read the sub-issues of #%d: %v; check gh authentication and network access, then retry", t.Number, err), err)}
 	}
 	refs := epic.Refs(t.Body)
 	return append(listedErrors(refs, subs, gh), unlistedErrors(refs, subs, gh.Repo())...)
@@ -275,7 +275,7 @@ func unlistedErrors(refs, subs []string, repo string) []string {
 func notSubIssue(ref, full, repo string, gh aftereffect.Client) string {
 	if n, same := sameRepoNumber(full, repo); same {
 		if _, _, err := gh.Issue(n); err != nil {
-			return fmt.Sprintf("%s is listed but cannot be read (%v); list only issues that exist", ref, err)
+			return readFailure(fmt.Sprintf("%s is listed but cannot be read (%v); list only issues that exist", ref, err), err)
 		}
 	}
 	return fmt.Sprintf("%s is listed but is not a sub-issue of this epic; add it as a sub-issue", ref)

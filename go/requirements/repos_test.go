@@ -132,7 +132,7 @@ func planViewBy(t *testing.T, n int, body string, labels []string, comments ...c
 func scriptRepo() map[string]string {
 	return map[string]string{
 		"src/adder.ts":                           "/** Adds numbers. */\nexport const add = (a: number, b: number): number => a + b;\n",
-		"tests/adder.test.ts":                    vitestFile(`test("0001.1 adds two numbers", () => {});`),
+		"tests/adder.test.ts":                    vitestFile("describe(\"0001 Adds Numbers\", () => {", `  test("0001.1 adds two numbers", () => {});`, "});"),
 		"docs/requirements/0001-adds-numbers.md": docWith(acceptances("0001.1")),
 	}
 }
