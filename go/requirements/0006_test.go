@@ -547,7 +547,7 @@ func Test0006_5(t *testing.T) {
 			}, epicGitHub("22")...)
 			out, code, _ := judgeKind(t, body, nil, saved)
 			sees(t, out, code, 1, "may-journal/stray\\#5 is listed but is not a sub-issue of this epic")
-			if strings.Contains(out, "other\\#9") || strings.Contains(out, "hidden\\#4") {
+			if strings.Contains(out, "other\\#9") || strings.Contains(out, "hidden\\#4 is listed but is not") || !strings.Contains(out, "hidden\\#4 is listed but its sub-issue link cannot be verified") {
 				t.Errorf("want its own parent to vouch for other#9 and hidden#4 left unverifiable, not missing:\n%s", out)
 			}
 		}},
