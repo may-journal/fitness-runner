@@ -33,6 +33,8 @@ func (r *targetReport) add(number int, lines []string) {
 	fmt.Fprintf(&r.summary, "### %s #%d\n\n", r.operation, number)
 	if len(lines) == 0 {
 		r.summary.WriteString("Passed.\n\n")
+	} else if len(errs) == 0 {
+		r.summary.WriteString("Not judged: a read failed.\n\n")
 	}
 	r.summary.WriteString(aftereffect.BulletList(errs))
 	r.noteInfo(info)

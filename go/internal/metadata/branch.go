@@ -136,18 +136,17 @@ func noBranchPR(root, branch string, err error) checkkit.Result {
 	return branchReadResult(err)
 }
 
-// branchReadResult is the result of a read that failed with err. A PR choice
-// the repo must settle fails, and any other read error is info, since it
-// blames the environment.
+// branchReadResult is the result of a read that failed with err: info for
+// an internal error that blames the environment, else a failure.
 func branchReadResult(err error) checkkit.Result {
 	if err == nil {
 		return checkkit.Pass(0)
 	}
 	line := fmt.Sprintf("%v; check gh authentication and network access, then retry fitness branch-check", err)
-	if errors.Is(err, errManyPRs) {
-		return checkkit.Fail(0, line)
+	if checkkit.IsInternal(err) && !errors.Is(err, errManyPRs) {
+		return checkkit.Info(0, line)
 	}
-	return checkkit.Info(0, line)
+	return checkkit.Fail(0, line)
 }
 
 // BranchChecks are the checks branch-check judges the branch's PR and Plan

@@ -752,6 +752,16 @@ func Test0006_6(t *testing.T) {
 				sees(t, out, code, 0, "read the event payload")
 			}
 		}},
+		{"a GitHub command whose event payload is not JSON still fails", func(t *testing.T) {
+			t.Parallel()
+			payload := filepath.Join(t.TempDir(), "event.json")
+			if err := os.WriteFile(payload, []byte("{not json"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			env := []string{"GITHUB_EVENT_NAME=pull_request", "GITHUB_EVENT_PATH=" + payload, "GITHUB_REPOSITORY=" + repoPR}
+			out, code := fitness(t, example(t, "happyRepo", nil), env, "pr-check")
+			sees(t, out, code, 1, "read the event payload")
+		}},
 		{"a PR check whose runner cannot reach GitHub", func(t *testing.T) {
 			t.Parallel()
 			offline := response{Match: []string{"title, body", "repos/" + repoPR + "/pulls/1"}, Stderr: "error connecting to api.github.com\n", Exit: 1}

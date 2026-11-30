@@ -138,7 +138,7 @@ func (c ghCommand) check(gh aftereffect.Client, b blobChecker, rep *targetReport
 		return false, nil
 	}
 	errs, _ := splitInfo(found)
-	err := c.react(gh, t, errs)
+	err := c.reactUnlessInfo(gh, t, found, errs)
 	if errors.Is(err, aftereffect.ErrIssueGone) {
 		rep.gone(t.Number)
 		return false, nil
@@ -149,6 +149,15 @@ func (c ghCommand) check(gh aftereffect.Client, b blobChecker, rep *targetReport
 	}
 	rep.add(t.Number, found)
 	return len(errs) > 0, err
+}
+
+// reactUnlessInfo reacts to a judgment, except one with only info lines,
+// which never judged the target and so must leave its state alone.
+func (c ghCommand) reactUnlessInfo(gh aftereffect.Client, t target, found, errs []string) error {
+	if len(errs) == 0 && len(found) > 0 {
+		return nil
+	}
+	return c.react(gh, t, errs)
 }
 
 // findings judges t by the declared checks, or by its issue kind when the
@@ -300,7 +309,7 @@ func readEvent() (ghEvent, error) {
 		return ev, checkkit.Internal(fmt.Errorf("read the event payload: %w", err))
 	}
 	if err := json.Unmarshal(data, &ev); err != nil {
-		return ev, checkkit.Internal(fmt.Errorf("read the event payload: %w", err))
+		return ev, fmt.Errorf("read the event payload: %w", err)
 	}
 	return ev, nil
 }
