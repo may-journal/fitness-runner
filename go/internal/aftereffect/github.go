@@ -422,6 +422,34 @@ func (g Client) SubIssues(n int) ([]string, error) {
 	return refs, err
 }
 
+// ParentOf reads the parent issue of the issue full, an owner/name#number, as
+// owner/name#number, or "" when it has none. An issue that is gone or in a
+// repository the token cannot read fails with ErrIssueGone.
+func (g Client) ParentOf(full string) (string, error) {
+	name, num, _ := strings.Cut(full, "#")
+	if name == "" || num == "" {
+		return "", fmt.Errorf("%q is not owner/name#number", full)
+	}
+	jq := `if .parent_issue_url then (.parent_issue_url | sub("^.*/repos/"; "") | sub("/issues/"; "#")) else "" end`
+	out, stderr, err := g.run("api", "--jq", jq, "repos/"+name+"/issues/"+num)
+	return strings.TrimSpace(string(out)), unreadable(err, stderr)
+}
+
+// unreadable wraps err with ErrIssueGone when stderr says the issue is gone
+// or forbidden.
+func unreadable(err error, stderr string) error {
+	if err != nil && (goneREST(stderr) || forbidden(stderr)) {
+		return fmt.Errorf("%w: %w", ErrIssueGone, err)
+	}
+	return err
+}
+
+// forbidden is a 403 that is not a rate limit or abuse block.
+func forbidden(stderr string) bool {
+	low := strings.ToLower(stderr)
+	return strings.Contains(low, "http 403") && !strings.Contains(low, "rate limit") && !strings.Contains(low, "abuse")
+}
+
 // verdictsQuery lists an issue's comments with the hidden state, which only
 // GraphQL exposes.
 const verdictsQuery = `query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {

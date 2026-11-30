@@ -537,6 +537,28 @@ func Test0006_5(t *testing.T) {
 			sees(t, out, code, 1, "24 is listed but is not a sub-issue of this epic", "26 is listed but cannot be read",
 				"sub-issue \\#23 is not listed under")
 		}},
+		{"an Epic that lists issues of another private repository the token cannot list as sub-issues", func(t *testing.T) {
+			t.Parallel()
+			body := epicBody("1. #22\n2. may-journal/other#9\n3. may-journal/hidden#4\n4. may-journal/stray#5")
+			saved := append([]response{
+				{Match: []string{"repos/may-journal/other/issues/9"}, Stdout: "may-journal/example#21\n"},
+				{Match: []string{"repos/may-journal/hidden/issues/4"}, Stderr: "gh: Not Found (HTTP 404)\n", Exit: 1},
+				{Match: []string{"repos/may-journal/stray/issues/5"}, Stdout: "\n"},
+			}, epicGitHub("22")...)
+			out, code, _ := judgeKind(t, body, nil, saved)
+			sees(t, out, code, 1, "may-journal/stray\\#5 is listed but is not a sub-issue of this epic")
+			if strings.Contains(out, "other\\#9") || strings.Contains(out, "hidden\\#4 is listed but is not") || !strings.Contains(out, "hidden\\#4 is listed but its sub-issue link cannot be verified") {
+				t.Errorf("want its own parent to vouch for other#9 and hidden#4 left unverifiable, not missing:\n%s", out)
+			}
+		}},
+		{"an Epic that lists a cross-repo issue whose read fails for another reason, such as a rate limit", func(t *testing.T) {
+			t.Parallel()
+			saved := append([]response{
+				{Match: []string{"repos/may-journal/other/issues/9"}, Stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)\n", Exit: 1},
+			}, epicGitHub("22")...)
+			out, code, _ := judgeKind(t, epicBody("1. #22\n2. may-journal/other#9"), nil, saved)
+			sees(t, out, code, 1, "cannot read the parent of may-journal/other\\#9")
+		}},
 		{"an issue of a kind that has only a template, or a Plan whose repo template adds a section", func(t *testing.T) {
 			t.Parallel()
 			template := "---\nname: Research\nlabels: Research\n---\n\n<!-- Pitch. -->\n> REPLACE-ME\n\n## Background\n<!-- Context. -->\n\n## What to find out\n<!-- Questions. -->\n- REPLACE-ME\n"
