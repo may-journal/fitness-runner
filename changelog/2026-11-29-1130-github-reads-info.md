@@ -6,4 +6,4 @@
 - Feat: `pr-check`, `plan-check` and `close-check` report an unreachable GitHub, and an unreadable event payload, as info with exit 0.
 - Feat: a linked issue, a changelog read or an Epic's sub-issues that GitHub cannot be reached for counts as info, not a finding.
 - Test: requirement 0006 proves each case, and an issue that is gone still fails.
-- Test: the product edit trap changes its acceptance step with strings.Replace, since requirements pairs a changed test with a changed acceptance.
+- Test: the product edit trap and the `adder` fixture change an acceptance and wrap `vitestFile` tests in a describe.
