@@ -827,6 +827,18 @@ func Test0006_7(t *testing.T) {
 			local, localCode = entryLocal(t, repo, pr)
 			sees(t, local, localCode, 0, "pr-check #1")
 		}},
+		{"a PR whose files GitHub fails to list once, under load or for good", func(t *testing.T) {
+			t.Parallel()
+			repo, _ := entryCommits(t, nil, entryFileBody(entryFirstFile),
+				map[string]string{entryFirstFile: entryFileText(entryFirst, "Feat: add one file.")})
+			files := []string{"repos/" + repoPR + "/pulls/1/files", "startswith"}
+			busy := response{Match: files, Stderr: "gh: Server Error: Sorry, this diff is temporarily unavailable due to heavy server load. (HTTP 500)\n", Exit: 1, Times: 1}
+			out, code := entryActions(t, repo, entryFileBody(entryFirstFile), busy)
+			sees(t, out, code, 0, "tries again", "Passed.")
+			missing := response{Match: files, Stderr: "gh: Not Found (HTTP 404)\n", Exit: 1, Times: 1}
+			out, code = entryActions(t, repo, entryFileBody(entryFirstFile), missing)
+			sees(t, out, code, 1, "cannot read the changelog/ files of PR")
+		}},
 		{"a PR description that links a different changelog entry or none, or copies one of its bullets", func(t *testing.T) {
 			t.Parallel()
 			added := map[string]string{entryFirstFile: entryFileText(entryFirst, "Feat: add one file to the app.")}

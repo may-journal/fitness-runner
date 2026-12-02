@@ -48,6 +48,9 @@ type response struct {
 	Wait int `json:"wait"`
 	// Token, when set, also requires the call's GH_TOKEN to equal it.
 	Token string `json:"token"`
+	// Times, when set, answers only the first that many matching calls, as
+	// a service that recovers after a blip does.
+	Times int `json:"times"`
 }
 
 // replay answers one call from $FITNESS_REPLAY/<name>.json, the first
@@ -65,7 +68,7 @@ func replay(name string, args []string) int {
 	raw, _ := os.ReadFile(filepath.Join(dir, name+".json"))
 	_ = json.Unmarshal(raw, &saved)
 	for _, r := range saved {
-		if r.answers(call) {
+		if r.answers(name, call) {
 			time.Sleep(time.Duration(r.Wait) * time.Second)
 			writeFiles(r.Files)
 			fmt.Print(r.Stdout)
@@ -138,10 +141,16 @@ func writeFiles(files map[string]string) {
 	}
 }
 
-// answers reports whether r answers call: every Match string appears in it,
-// and it runs with r's Token, when set, as GH_TOKEN.
-func (r response) answers(call string) bool {
-	return matches(call, r.Match) && (r.Token == "" || os.Getenv("GH_TOKEN") == r.Token)
+// answers reports whether r answers name's call. Every Match string appears
+// in it, it runs with r's Token as GH_TOKEN when set, and r is fresh.
+func (r response) answers(name, call string) bool {
+	return matches(call, r.Match) && (r.Token == "" || os.Getenv("GH_TOKEN") == r.Token) && r.fresh(name)
+}
+
+// fresh reports whether r still answers name's calls. It has no Times, or
+// it matched at most Times of the calls logged so far.
+func (r response) fresh(name string) bool {
+	return r.Times == 0 || replays{dir: os.Getenv("FITNESS_REPLAY")}.count(name, r.Match...) <= r.Times
 }
 
 // matches reports whether every want appears in call.

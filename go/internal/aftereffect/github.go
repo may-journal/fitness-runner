@@ -190,20 +190,47 @@ func (g Client) gh(args ...string) ([]byte, error) {
 	return out, err
 }
 
-// run is gh that also returns the run's stderr, for callers that classify
-// a failure further.
+// run is gh returning stderr too, and tries a read again after a failure
+// that may pass. Callers classify a failure further from stderr.
 func (g Client) run(args ...string) ([]byte, string, error) {
 	ctx := g.ctx
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	cmd := exec.CommandContext(ctx, "gh", args...)
-	cmd.Stderr = os.Stderr
-	o := checkkit.Exec(cmd)
+	read := reads(args)
+	var o checkkit.Outcome
+	_ = checkkit.Retry(ctx, "a GitHub read", func() (bool, error) {
+		cmd := exec.CommandContext(ctx, "gh", args...)
+		cmd.Stderr = os.Stderr
+		o = checkkit.Exec(cmd)
+		return read && o.SpawnErr == nil && checkkit.Transient(o.Stderr), o.Err
+	})
 	if err := checkkit.GHErr(ctx, o); err != nil {
 		return nil, o.Stderr, err
 	}
 	return []byte(o.Stdout), o.Stderr, nil
+}
+
+// writeFlags are the gh api flags that name a method or send a body.
+var writeFlags = []string{"-X", "--method", "--input"}
+
+// fieldFlags send a field, which makes a REST call a POST but leaves a
+// GraphQL query a read.
+var fieldFlags = []string{"-f", "-F", "--field", "--raw-field"}
+
+// reads reports whether a gh call only reads. It names no method, runs no
+// GraphQL mutation and sends no field outside a GraphQL query.
+func reads(args []string) bool {
+	mutation := slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "query=mutation") })
+	if mutation || hasFlag(args, writeFlags) {
+		return false
+	}
+	return slices.Contains(args, "graphql") || !hasFlag(args, fieldFlags)
+}
+
+// hasFlag reports whether args hold one of flags.
+func hasFlag(args, flags []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool { return slices.Contains(flags, a) })
 }
 
 // ErrIssueGone marks a GraphQL issue query that found no such issue in the

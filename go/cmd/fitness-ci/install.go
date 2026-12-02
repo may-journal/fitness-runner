@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/may-journal/fitness-runner/go/pkg/actions"
+	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
 
 func init() {
@@ -131,7 +133,7 @@ func installSource(_ actions.Step, args []string) error {
 // installRef builds every command at ref. A merged pull request's head is
 // gone with its branch, so a failed build retries on its merge commit.
 func installRef(ref string) error {
-	if goDirect.Run("go", "install", sourceModule+"@"+ref) == nil {
+	if goInstall(ref) == nil {
 		return nil
 	}
 	merge, number := mergeCommitFor(ref)
@@ -139,7 +141,19 @@ func installRef(ref string) error {
 		return actions.Fail("go install of " + ref + " failed, and it is not the head of a merged fitness-runner pull request, so no other commit stands in for it.")
 	}
 	actions.Notice(fmt.Sprintf("Pull request %s merged and its head %s is gone, so fitness builds from its merge commit %s.", number, ref, merge))
-	return goDirect.Run("go", "install", sourceModule+"@"+merge)
+	return goInstall(merge)
+}
+
+// goInstall builds every command at ref, trying again while GitHub is out
+// of reach or too busy to answer.
+func goInstall(ref string) error {
+	return checkkit.Retry(context.Background(), "go install of "+ref, func() (bool, error) {
+		out, err := goDirect.Combined("go", "install", sourceModule+"@"+ref)
+		if out != "" {
+			fmt.Fprintln(os.Stderr, out)
+		}
+		return checkkit.Transient(out), err
+	})
 }
 
 // mergeCommitFor finds the fitness-runner pull request the event names. It
