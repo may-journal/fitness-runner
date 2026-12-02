@@ -129,6 +129,9 @@ type Client struct {
 	issues map[int]*issueResult
 	// mu guards issues, so callers may read issues in parallel.
 	mu *sync.Mutex
+	// retry tries a read again after a failure that may pass. Only a
+	// workflow client does, so a local push never waits out a dead network.
+	retry bool
 }
 
 // issueResult is one cached issue read; once makes parallel callers of the
@@ -174,7 +177,7 @@ func NewClient() (Client, error) {
 	if repo == "" {
 		return Client{}, fmt.Errorf("GITHUB_REPOSITORY is not set")
 	}
-	return Client{repo: repo}, nil
+	return Client{repo: repo, retry: true}, nil
 }
 
 // api runs `gh api` against a path under the repository.
@@ -190,14 +193,14 @@ func (g Client) gh(args ...string) ([]byte, error) {
 	return out, err
 }
 
-// run is gh returning stderr too, and tries a read again after a failure
-// that may pass. Callers classify a failure further from stderr.
+// run is gh returning stderr too, so callers classify a failure further. A
+// workflow client tries a read again after a failure that may pass.
 func (g Client) run(args ...string) ([]byte, string, error) {
 	ctx := g.ctx
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	read := reads(args)
+	read := g.retry && reads(args)
 	var o checkkit.Outcome
 	_ = checkkit.Retry(ctx, "a GitHub read", func() (bool, error) {
 		cmd := exec.CommandContext(ctx, "gh", args...)
@@ -218,14 +221,21 @@ var writeFlags = []string{"-X", "--method", "--input"}
 // GraphQL query a read.
 var fieldFlags = []string{"-f", "-F", "--field", "--raw-field"}
 
-// reads reports whether a gh call only reads. It names no method, runs no
-// GraphQL mutation and sends no field outside a GraphQL query.
+// reads reports whether a gh call only reads. It is a gh api call that
+// names no method, runs no mutation and sends no field outside GraphQL.
 func reads(args []string) bool {
-	mutation := slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "query=mutation") })
-	if mutation || hasFlag(args, writeFlags) {
+	if !slices.Equal(args[:min(1, len(args))], []string{"api"}) || hasFlag(args, writeFlags) || slices.ContainsFunc(args, mutation) {
 		return false
 	}
 	return slices.Contains(args, "graphql") || !hasFlag(args, fieldFlags)
+}
+
+// mutation reports whether a gh api argument sends a GraphQL mutation, or
+// a query from a file that might hold one.
+func mutation(arg string) bool {
+	query, ok := strings.CutPrefix(arg, "query=")
+	query = strings.TrimSpace(query)
+	return ok && (strings.HasPrefix(query, "mutation") || strings.HasPrefix(query, "@"))
 }
 
 // hasFlag reports whether args hold one of flags.

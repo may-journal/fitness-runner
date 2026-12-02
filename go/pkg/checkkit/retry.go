@@ -21,11 +21,12 @@ var transientText = []string{
 	"connection reset", "connection timed out", "i/o timeout", "tls handshake timeout",
 	"temporarily unavailable", "bad gateway", "service unavailable",
 	"gateway timeout", "too many requests", "error connecting to",
+	"unexpected eof", "client.timeout exceeded",
 }
 
-// transientStatus is an HTTP 5xx or 429 status as gh, git and go print it,
-// such as "HTTP 500" or "returned error: 502".
-var transientStatus = regexp.MustCompile(`(http(/[0-9.]+)?|returned error:) (5[0-9][0-9]|429)\b`)
+// transientStatus is an HTTP 5xx or 429 status as gh, git and go print it.
+// Examples are "HTTP 500", "returned error: 502" and "status code: 503".
+var transientStatus = regexp.MustCompile(`(http(/[0-9.]+)?|returned error:|status code:) (5[0-9][0-9]|429)\b`)
 
 // Transient reports whether a failed call's output names a failure that may
 // pass on its own. A 4xx answer or a failed login is never transient.

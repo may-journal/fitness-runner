@@ -48,8 +48,8 @@ type response struct {
 	Wait int `json:"wait"`
 	// Token, when set, also requires the call's GH_TOKEN to equal it.
 	Token string `json:"token"`
-	// Times, when set, answers only the first that many matching calls, as
-	// a service that recovers after a blip does.
+	// Times, when set, answers only while at most that many logged calls
+	// hold every Match string. Calls another response answered count too.
 	Times int `json:"times"`
 }
 
