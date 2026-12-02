@@ -51,3 +51,4 @@ posted comments and bodies
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges its changelog entry
          1. THEN it passes at most one new entry file of its own that the body links
+         2. THEN in Actions it reads the files again after GitHub was briefly too busy

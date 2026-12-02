@@ -376,6 +376,10 @@ ProxyFor is the proxy `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` name for target
 
 Requiring reports whether d declares r.
 
+## Retry
+
+Retry runs try until it succeeds, fails for good, ctx ends or the waits run out, and returns the last try's error. It waits 2 s, then 5 s, so try runs at most three times.
+
 ## SandboxText
 
 SandboxText returns the first sandbox phrase in output, matched without case, or empty when there is none.
@@ -391,6 +395,10 @@ StagedFiles returns the staged paths the runner provided (may be empty).
 ## ToolMissing
 
 ToolMissing is the internal error for a tool the check needs but cannot find.
+
+## Transient
+
+Transient reports whether a failed call's output names a failure that may pass on its own. That is a dropped or refused connection, HTTP 5xx or 429. A 4xx answer or a failed login is never transient.
 
 ## Unreachable
 

@@ -101,6 +101,21 @@ func Test0007_2(t *testing.T) {
 				t.Errorf("go did not fetch may-journal modules straight from GitHub: %q", rp.calls("go"))
 			}
 		}},
+		{"a head `go install` cannot reach github.com for at first, and a head it is refused", func(t *testing.T) {
+			t.Parallel()
+			blip := "fatal: unable to access 'https://github.com/may-journal/fitness-runner/': Failed to connect to github.com port 443 after 5 ms: Could not connect to server\n"
+			out, code, rp, _ := installDeleted(t, "may-journal/fitness-runner", "deadbeef", `{}`, []response{{Match: []string{"install", "@deadbeef"}, Stderr: blip, Exit: 1, Times: 1}, {Match: []string{"install"}}, {Match: []string{"env", "GOPATH"}, Stdout: "/gopath\n"}}, nil)
+			sees(t, out, code, 0, "tries again")
+			if rp.count("go", "install", "@deadbeef") != 2 {
+				t.Errorf("go install must try once more after GitHub was out of reach: %q", rp.calls("go"))
+			}
+			refused := "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n"
+			out, code, rp, _ = installDeleted(t, "may-journal/fitness-runner", "deadbeef", `{}`, []response{{Match: []string{"install", "@deadbeef"}, Stderr: refused, Exit: 1}}, nil)
+			sees(t, out, code, 1, "go install of deadbeef failed")
+			if rp.count("go", "install") != 1 {
+				t.Errorf("go install must not try again when GitHub refuses it: %q", rp.calls("go"))
+			}
+		}},
 		{"a merged fitness-runner pull request, from a review or comment, whose head `go install` cannot fetch", func(t *testing.T) {
 			t.Parallel()
 			for _, event := range []string{`{"pull_request":{"number":7}}`, `{"issue":{"number":7}}`} {

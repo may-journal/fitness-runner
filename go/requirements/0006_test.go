@@ -827,6 +827,26 @@ func Test0006_7(t *testing.T) {
 			local, localCode = entryLocal(t, repo, pr)
 			sees(t, local, localCode, 0, "pr-check #1")
 		}},
+		{"a PR whose files GitHub fails to list once, under load or for good, in Actions or on a local push", func(t *testing.T) {
+			t.Parallel()
+			repo, pr := entryCommits(t, nil, entryFileBody(entryFirstFile),
+				map[string]string{entryFirstFile: entryFileText(entryFirst, "Feat: add one file.")})
+			files := []string{"repos/" + repoPR + "/pulls/1/files", "startswith"}
+			for _, blip := range []string{"gh: Server Error: Sorry, this diff is temporarily unavailable due to heavy server load. (HTTP 500)", "non-200 OK status code: 502 Bad Gateway", "unexpected EOF"} {
+				busy := response{Match: files, Stderr: blip + "\n", Exit: 1, Times: 1}
+				out, code := entryActions(t, repo, entryFileBody(entryFirstFile), busy)
+				sees(t, out, code, 0, "tries again", "Passed.")
+			}
+			missing := response{Match: files, Stderr: "gh: Not Found (HTTP 404)\n", Exit: 1, Times: 1}
+			out, code := entryActions(t, repo, entryFileBody(entryFirstFile), missing)
+			sees(t, out, code, 1, "cannot read the changelog/ files of PR")
+			busyIssue := response{Match: []string{"issues/11"}, Stderr: "gh: Server Error (HTTP 500)\n", Exit: 1, Times: 1}
+			local, localCode := entryLocal(t, repo, pr, busyIssue)
+			sees(t, local, localCode, 1, "cannot validate linked issue")
+			if strings.Contains(local, "tries again") {
+				t.Errorf("a local push must not wait to try GitHub again:\n%s", local)
+			}
+		}},
 		{"a PR description that links a different changelog entry or none, or copies one of its bullets", func(t *testing.T) {
 			t.Parallel()
 			added := map[string]string{entryFirstFile: entryFileText(entryFirst, "Feat: add one file to the app.")}
