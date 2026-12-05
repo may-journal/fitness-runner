@@ -1,11 +1,15 @@
 package comments
 
 import (
-	"bytes"
+	"bufio"
+	"cmp"
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/may-journal/fitness-runner/go/pkg/mdx"
@@ -64,18 +68,21 @@ type built struct {
 // own views.
 func ShareViews(root string, files []string) Shared {
 	none := Shared{Remove: func() {}}
-	views := par.Map(len(files), 0, func(i int) built { return buildViews(root, files[i]) })
 	dir, err := os.MkdirTemp("", "fitness-views-*")
 	if err != nil {
 		return none
 	}
 	remove := func() { _ = os.RemoveAll(dir) }
-	if writePack(dir, filepath.Clean(root), views) != nil {
+	if writeViews(dir, root, files) != nil {
 		remove()
 		return none
 	}
 	return Shared{Env: []string{ViewsEnv + "=" + dir}, Remove: remove}
 }
+
+// viewBatch is how many files' views a run holds in memory at once. A batch
+// is read side by side, then written to the pack.
+const viewBatch = 128
 
 // buildViews reads the file at rel and builds both its views. A file no
 // reader covers gets none, as it is its own code view.
@@ -84,12 +91,14 @@ func buildViews(root, rel string) built {
 	if !ok || !mdx.IsMarkdown(rel) && Lang(rel, data) == "" {
 		return built{}
 	}
-	b := built{rel: rel, info: info, code: CodeView(rel, data)}
-	if !mdx.IsMarkdown(rel) {
-		blocks := Source(rel, data)
-		placeSource(blocks, data, b.code)
-		b.comments, _ = json.Marshal(blocks)
+	if mdx.IsMarkdown(rel) {
+		return built{rel: rel, info: info, code: CodeView(rel, data)}
 	}
+	read, _ := readSource(rel, data)
+	b := built{rel: rel, info: info, code: read.codeView()}
+	blocks := read.blocks()
+	read.place(blocks, b.code)
+	b.comments, _ = json.Marshal(blocks)
 	return b
 }
 
@@ -108,29 +117,66 @@ func readViewed(root, rel string) (fs.FileInfo, []byte, bool) {
 	return info, data, err == nil
 }
 
-// writePack writes the views back to back in one file, and the index.
-func writePack(dir, root string, views []built) error {
-	var pack bytes.Buffer
-	index := viewIndex{Root: root, Files: map[string]entry{}}
-	for _, v := range views {
-		if v.info == nil {
-			continue
-		}
-		e := entry{Mod: v.info.ModTime().UnixNano(), Size: v.info.Size()}
-		e.Code = packed{int64(pack.Len()), int64(len(v.code))}
-		pack.Write(v.code)
-		e.Comments = packed{int64(pack.Len()), int64(len(v.comments))}
-		pack.Write(v.comments)
-		index.Files[v.rel] = e
-	}
-	encoded, err := json.Marshal(index)
+// writeViews writes the views of files to one pack file under dir, then
+// the index.
+func writeViews(dir, root string, files []string) error {
+	pack, err := os.OpenFile(filepath.Join(dir, packFile), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, packFile), pack.Bytes(), 0o600); err != nil {
+	entries, err := packViews(pack, root, files)
+	if err := errors.Join(err, pack.Close()); err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(viewIndex{Root: filepath.Clean(root), Files: entries})
+	if err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, indexFile), encoded, 0o600)
+}
+
+// packViews builds the views of files a batch at a time and appends them to
+// pack. It returns where the pack holds each file's views, so a run never
+// holds more than a batch.
+func packViews(pack io.Writer, root string, files []string) (map[string]entry, error) {
+	out := &packWriter{w: bufio.NewWriter(pack)}
+	entries := map[string]entry{}
+	for batch := range slices.Chunk(files, viewBatch) {
+		views := par.Map(len(batch), 0, func(i int) built { return buildViews(root, batch[i]) })
+		for _, v := range views {
+			if v.info != nil {
+				entries[v.rel] = out.add(v)
+			}
+		}
+	}
+	return entries, errors.Join(out.err, out.w.Flush())
+}
+
+// packWriter appends views to the pack, counting the bytes before each one
+// and keeping the first write error.
+type packWriter struct {
+	w   *bufio.Writer
+	at  int64
+	err error
+}
+
+// add writes one file's views and returns where the pack holds them.
+func (p *packWriter) add(v built) entry {
+	return entry{
+		Mod:      v.info.ModTime().UnixNano(),
+		Size:     v.info.Size(),
+		Code:     p.write(v.code),
+		Comments: p.write(v.comments),
+	}
+}
+
+// write appends one view and returns its place in the pack.
+func (p *packWriter) write(view []byte) packed {
+	at := p.at
+	n, err := p.w.Write(view)
+	p.at += int64(n)
+	p.err = cmp.Or(p.err, err)
+	return packed{At: at, Len: int64(len(view))}
 }
 
 // CodeFile is the code view of the file at rel under root, from the runner's

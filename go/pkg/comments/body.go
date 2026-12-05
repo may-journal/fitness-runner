@@ -8,13 +8,13 @@ import (
 )
 
 // measureBodies sets each placed block's body totals from the file's code view: its comment blocks, their words and its code tokens.
-// A nil view is built from src, only when some block sits in a body.
-func measureBodies(blocks []Block, src, view []byte) {
+// A nil view is built from the file, only when some block sits in a body.
+func (s source) measureBodies(blocks []Block, view []byte) {
 	totals := commentTotals(blocks)
 	if len(totals) == 0 {
 		return
 	}
-	rows := lines(viewOf(blocks[0].Path, src, view))
+	rows := lines(s.viewOr(view))
 	for _, t := range totals {
 		t.Tokens = tokens(strings.Join(rows[t.From:min(t.To-1, len(rows))], "\n"))
 	}
@@ -25,10 +25,10 @@ func measureBodies(blocks []Block, src, view []byte) {
 	}
 }
 
-// viewOf is view, or the code view of src, the file at rel, when view is nil.
-func viewOf(rel string, src, view []byte) []byte {
+// viewOr is view, or the file's code view when view is nil.
+func (s source) viewOr(view []byte) []byte {
 	if view == nil {
-		return CodeView(rel, src)
+		return s.codeView()
 	}
 	return view
 }

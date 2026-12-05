@@ -154,9 +154,10 @@ func readBlocks(root, rel string, place bool) ([]Block, error) {
 	if err != nil {
 		return nil, err
 	}
-	blocks := Source(rel, src)
+	read, _ := readSource(rel, src)
+	blocks := read.blocks()
 	if place {
-		placeSource(blocks, src, nil)
+		read.place(blocks, nil)
 	}
 	return blocks, nil
 }
@@ -176,14 +177,42 @@ func uncovered(rel string) bool {
 // Source returns the comment blocks of one file. It skips tool directives
 // and a license header.
 func Source(rel string, src []byte) []Block {
-	lang := Lang(rel, src)
-	read, ok := readers[lang]
-	if !ok {
-		return nil
+	read, _ := readSource(rel, src)
+	return read.blocks()
+}
+
+// source is one file read once. Its blocks, its code view and its function
+// bodies come from the same notes and the same parse.
+type source struct {
+	rel, lang string
+	src       []byte
+	notes     []note
+	// parsed is the parse of a Go file, or nil for any other language and
+	// for Go that does not parse.
+	parsed *goFile
+}
+
+// readSource reads the comments of the file at rel holding src, or reports
+// false when no reader covers it.
+func readSource(rel string, src []byte) (source, bool) {
+	s := source{rel: rel, lang: Lang(rel, src), src: src}
+	if s.lang == "go" {
+		s.notes, s.parsed = readGo(src)
+		return s, true
 	}
-	blocks := withoutLicense(join(read(src)))
+	read, ok := readers[s.lang]
+	if ok {
+		s.notes = read(src)
+	}
+	return s, ok
+}
+
+// blocks returns the file's comment blocks as Source describes them, or nil
+// for a file no reader covers.
+func (s source) blocks() []Block {
+	blocks := withoutLicense(join(s.notes))
 	for i := range blocks {
-		blocks[i].Path, blocks[i].Lang = rel, lang
+		blocks[i].Path, blocks[i].Lang = s.rel, s.lang
 	}
 	return blocks
 }
@@ -260,13 +289,24 @@ type offsets struct {
 }
 
 func newOffsets(src string) offsets {
-	starts := []int{0}
+	return offsets{src: src, starts: lineStarts(src)}
+}
+
+// lineStarts lists the byte offset each line of src starts at.
+func lineStarts[T string | []byte](src T) []int {
+	count := 1
+	for i := range len(src) {
+		if src[i] == '\n' {
+			count++
+		}
+	}
+	starts := make([]int, 1, count)
 	for i := range len(src) {
 		if src[i] == '\n' {
 			starts = append(starts, i+1)
 		}
 	}
-	return offsets{src: src, starts: starts}
+	return starts
 }
 
 // note is the note for the comment from byte start to end.
@@ -351,7 +391,8 @@ func directive(text string) bool {
 	if goDirective.MatchString(text) || strings.HasPrefix(text, "#!") {
 		return true
 	}
-	words := strings.TrimSpace(strings.Split(strip(text), "\n")[0])
+	first, _, _ := strings.Cut(strip(text), "\n")
+	words := strings.TrimSpace(first)
 	return spellDirective.MatchString(words) || shellDirective.MatchString(words) || toolPrefix(words)
 }
 
