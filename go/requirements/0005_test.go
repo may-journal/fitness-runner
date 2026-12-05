@@ -370,6 +370,19 @@ func Test0005_5(t *testing.T) {
 				t.Fatalf("detached run queried GitHub: %q", rp.calls("gh"))
 			}
 		}},
+		{"a PR closing a Plan, checked twice: the second run starts its issue read early and reads the issue once", func(t *testing.T) {
+			t.Parallel()
+			repo := branchRepo(t, nil)
+			pr := branchAnswer(t, repo, "test(app): add one file", prPR(11))
+			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr, issuePR(t, 11, planBody("- [x] Write the tests."), "Plan"))})
+			first, code := fitness(t, repo, rp.env, "branch-check")
+			sees(t, first, code, code, "pr-check #1", "plan-check #11")
+			second, again := fitness(t, repo, rp.env, "branch-check")
+			sees(t, second, again, code, "pr-check #1", "plan-check #11")
+			if reads := rp.count("gh", "issues/11"); reads != 2 {
+				t.Errorf("two runs must read issue 11 once each, got %d reads: %q", reads, rp.calls("gh"))
+			}
+		}},
 		{"two open PRs matching the branch", func(t *testing.T) {
 			t.Parallel()
 			repo := branchRepo(t, nil)

@@ -12,12 +12,20 @@ import (
 	"github.com/may-journal/fitness-runner/go/internal/distribution"
 )
 
-// branchHint is what local-branch read for one branch last time: the base
-// repo of its PR and the issues it then read there. It only says which
-// reads to start early, and every judgment still reads GitHub anew.
+// branchHint is what local-branch read for one branch last time. It only
+// says which reads to start early, and every judgment reads GitHub anew.
 type branchHint struct {
-	Repo   string `json:"repo"`
-	Issues []int  `json:"issues"`
+	// Repo is the base repo of the branch's PR.
+	Repo string `json:"repo"`
+	// Issues are the issues read there, and Heads says whether the open
+	// pull requests' heads were read too.
+	Issues []int `json:"issues"`
+	Heads  bool  `json:"heads"`
+}
+
+// same reports whether two hints start the same reads.
+func (h branchHint) same(other branchHint) bool {
+	return h.Repo == other.Repo && h.Heads == other.Heads && slices.Equal(h.Issues, other.Issues)
 }
 
 // hintFile is where the cache keeps the hint for branch of the checkout at
@@ -49,8 +57,7 @@ func readHint(root, branch string) branchHint {
 // A failed write only costs the next run its early start.
 func keepHint(root, branch string, was, now branchHint) {
 	file := hintFile(root, branch)
-	same := was.Repo == now.Repo && slices.Equal(was.Issues, now.Issues)
-	if raw, err := json.Marshal(now); file != "" && !same && err == nil {
+	if raw, err := json.Marshal(now); file != "" && !was.same(now) && err == nil {
 		writeHint(file, raw)
 	}
 }
@@ -64,11 +71,15 @@ func writeHint(file string, raw []byte) {
 	}
 }
 
-// startHinted starts reading the issues hint names, beside the PR read
-// that says whether the branch still closes them.
+// startHinted starts the reads hint names, beside the PR read that says
+// whether the branch still needs them.
 func startHinted(ctx context.Context, hint branchHint, clients repoClients) {
-	if hint.Repo == "" || len(hint.Issues) == 0 {
+	if hint.Repo == "" {
 		return
 	}
-	go readIssues(hint.Issues, clients.get(ctx, hint.Repo))
+	gh := clients.get(ctx, hint.Repo)
+	go readIssues(hint.Issues, gh)
+	if hint.Heads {
+		go gh.OpenHeads()
+	}
 }
