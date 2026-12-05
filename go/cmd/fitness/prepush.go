@@ -39,7 +39,30 @@ func hookPrePush() int {
 		fmt.Fprintln(os.Stderr, "pre-push: cannot read push updates:", err)
 		return 1
 	}
-	return checkPushedBranches(updates)
+	if code := checkPushedBranches(updates); code != 0 {
+		return code
+	}
+	return runPushLocal(updates)
+}
+
+// runPushLocal runs the repo's .githooks/pre-push.local unless the push only
+// deletes branches.
+func runPushLocal(updates []string) int {
+	if allDeletes(updates) {
+		return 0
+	}
+	return runLocalHook(".githooks/pre-push.local")
+}
+
+// allDeletes reports whether every push update deletes its remote ref, which
+// has nothing for the repo's own pre-push.local to test.
+func allDeletes(updates []string) bool {
+	for _, u := range updates {
+		if f := strings.Fields(u); len(f) >= 2 && f[1] != zeroSha {
+			return false
+		}
+	}
+	return true
 }
 
 // checkPushedBranches runs one meta-check over the actual pushed destinations.

@@ -177,7 +177,7 @@ func amendArgs(args string) bool {
 }
 
 // hookPreCommit runs file checks, then the repo's own build and tests via an
-// optional .githooks/pre-commit.local. The requirements check judges an
+// optional .githooks/pre-commit.local; pre-push runs .githooks/pre-push.local. The requirements check judges an
 // amend on everything it changes since the amended commit's parent.
 func hookPreCommit() int {
 	_ = os.Setenv("FITNESS_INTERNAL_HOOK", "pre-commit")
@@ -185,13 +185,12 @@ func hookPreCommit() int {
 	if code := run(nil); code != 0 {
 		return code
 	}
-	return runLocalHook()
+	return runLocalHook(".githooks/pre-commit.local")
 }
 
-// runLocalHook runs an executable .githooks/pre-commit.local, a repo's own build
-// or tests, and refuses the commit once the test total stops it.
-func runLocalHook() int {
-	const path = ".githooks/pre-commit.local"
+// runLocalHook runs the executable at path, a repo's own build or tests, such as
+// .githooks/pre-commit.local, and refuses once the test total stops it.
+func runLocalHook(path string) int {
 	info, err := os.Stat(path)
 	if err != nil || info.Mode()&0o100 == 0 {
 		return 0
