@@ -88,7 +88,10 @@ func keepPreamble(kept map[*ast.CommentGroup]bool, gen *ast.GenDecl) {
 // as text. The parser drops carriage returns, so a block comment's length
 // is read up to its */ instead.
 func goCommentLen(rest, text string) int {
-	if end := strings.Index(rest, "*/"); strings.HasPrefix(text, "/*") && end >= 0 {
+	if !strings.HasPrefix(text, "/*") {
+		return len(text)
+	}
+	if end := strings.Index(rest, "*/"); end >= 0 {
 		return end + 2
 	}
 	return len(text)

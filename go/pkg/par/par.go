@@ -4,6 +4,7 @@ package par
 
 import (
 	"context"
+	"iter"
 	"runtime"
 	"sync"
 )
@@ -89,6 +90,63 @@ func (s *stopper) finish(i int, err error) {
 		if cancel != nil {
 			cancel()
 		}
+	}
+}
+
+// Ordered runs fn over the indices 0..n-1 on a bounded worker pool and
+// yields the results in index order as they are ready. At most window
+// results exist at once, so a long input never sits in memory whole.
+func Ordered[T any](n, workers, window int, fn func(i int) T) iter.Seq[T] {
+	return func(yield func(T) bool) {
+		calls := make(chan call[T])
+		results := make(chan chan T, max(window, 1))
+		stop := make(chan struct{})
+		defer close(stop)
+		for range clampWorkers(workers, n) {
+			go answer(calls, fn)
+		}
+		go queue(n, calls, results, stop)
+		for out := range results {
+			if !yield(<-out) {
+				return
+			}
+		}
+	}
+}
+
+// call is one index Ordered hands a worker, and where its result goes.
+type call[T any] struct {
+	i   int
+	out chan T
+}
+
+// answer runs fn for each call and sends its result.
+func answer[T any](calls <-chan call[T], fn func(i int) T) {
+	for c := range calls {
+		c.out <- fn(c.i)
+	}
+}
+
+// queue lines up each index's result in order before a worker takes its
+// call, so results never holds more than its window.
+func queue[T any](n int, calls chan<- call[T], results chan<- chan T, stop <-chan struct{}) {
+	defer close(calls)
+	defer close(results)
+	for i := range n {
+		c := call[T]{i: i, out: make(chan T, 1)}
+		if !offer(results, c.out, stop) || !offer(calls, c, stop) {
+			return
+		}
+	}
+}
+
+// offer sends v unless stop closes first, and reports whether it was sent.
+func offer[V any](to chan<- V, v V, stop <-chan struct{}) bool {
+	select {
+	case to <- v:
+		return true
+	case <-stop:
+		return false
 	}
 }
 

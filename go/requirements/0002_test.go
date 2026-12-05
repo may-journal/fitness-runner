@@ -234,6 +234,32 @@ func Test0002_3(t *testing.T) {
 			out, code = runDiscovery(t, bundle, repo, nil, "older")
 			sees(t, out, code, 0, "All 1 checks passed")
 		}},
+		{"a compiled check program, then another program put under its name", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", nil)
+			bundle := bundleDiscovery(t)
+			env := []string{"FITNESS_CACHE_DIR=" + t.TempDir()}
+			listed := func() string {
+				out, code := runDiscovery(t, bundle, repo, env, "list")
+				sees(t, out, code, 0, "swap")
+				for _, row := range strings.Split(out, "\n") {
+					if strings.HasPrefix(row, "swap ") {
+						return row
+					}
+				}
+				return out
+			}
+			first := placeCompiled(t, bundle, "swap", "gofmt")
+			for range 2 {
+				if row := listed(); !strings.Contains(row, first) {
+					t.Errorf("the list must describe swap as its program does, %q:\n%s", first, row)
+				}
+			}
+			second := placeCompiled(t, bundle, "swap", "cspell")
+			if row := listed(); !strings.Contains(row, second) || strings.Contains(row, first) {
+				t.Errorf("the list must describe swap as the new program does, %q:\n%s", second, row)
+			}
+		}},
 		{"one installed check", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)

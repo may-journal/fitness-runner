@@ -129,6 +129,9 @@ type Client struct {
 	issues map[int]*issueResult
 	// mu guards issues, so callers may read issues in parallel.
 	mu *sync.Mutex
+	// heads holds the open pull requests' head commits once read. A nil
+	// one makes the client read them each time.
+	heads *headsResult
 	// retry tries a read again after a failure that may pass. Only a
 	// workflow client does, so a local push never waits out a dead network.
 	retry bool
@@ -143,10 +146,18 @@ type issueResult struct {
 	err    error
 }
 
+// headsResult is one cached read of the open pull requests' heads; once
+// makes callers side by side share a single read.
+type headsResult struct {
+	once  sync.Once
+	heads []PRHead
+	err   error
+}
+
 // ReadOnlyClient shares a bounded context and caches issue reads for local
 // judgments. Workflow clients retain their existing effects.
 func ReadOnlyClient(ctx context.Context, repo string) Client {
-	return Client{repo: repo, ctx: ctx, issues: map[int]*issueResult{}, mu: &sync.Mutex{}}
+	return Client{repo: repo, ctx: ctx, issues: map[int]*issueResult{}, mu: &sync.Mutex{}, heads: &headsResult{}}
 }
 
 // Seed records issue n as already read, so a ReadOnlyClient answers from it
@@ -382,8 +393,18 @@ type PRHead struct {
 	SHA    string `json:"sha"`
 }
 
-// OpenHeads returns each open pull request with its head commit.
+// OpenHeads returns each open pull request with its head commit. A
+// read-only client reads them once.
 func (g Client) OpenHeads() ([]PRHead, error) {
+	if g.heads == nil {
+		return g.readHeads()
+	}
+	g.heads.once.Do(func() { g.heads.heads, g.heads.err = g.readHeads() })
+	return g.heads.heads, g.heads.err
+}
+
+// readHeads reads each open pull request's head commit from GitHub.
+func (g Client) readHeads() ([]PRHead, error) {
 	out, err := g.api("--paginate", "--jq", ".[] | {number, sha: .head.sha}", "pulls?state=open&per_page=100")
 	if err != nil {
 		return nil, err

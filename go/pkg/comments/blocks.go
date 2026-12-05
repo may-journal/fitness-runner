@@ -334,19 +334,30 @@ func swiftNotes(src []byte) []note {
 func join(notes []note) []Block {
 	var blocks []Block
 	var prev note
+	// rows are the lines of the block being joined, written to its Text
+	// once it ends, so a long block is copied once.
+	var rows []string
+	end := func() {
+		if len(rows) > 1 {
+			blocks[len(blocks)-1].Text = strings.Join(rows, "\n")
+		}
+		rows = rows[:0]
+	}
 	for _, n := range notes {
 		if directive(n.text) {
 			continue
 		}
+		text := strip(n.text)
 		if continues(prev, n) {
-			last := &blocks[len(blocks)-1]
-			last.Text += "\n" + strip(n.text)
-			last.End = n.end
+			blocks[len(blocks)-1].End = n.end
 		} else {
-			blocks = append(blocks, Block{Line: n.line, End: n.end, Kind: kind(n), Text: strip(n.text)})
+			end()
+			blocks = append(blocks, Block{Line: n.line, End: n.end, Kind: kind(n), Text: text})
 		}
+		rows = append(rows, text)
 		prev = n
 	}
+	end()
 	return blocks
 }
 

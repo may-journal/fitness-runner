@@ -91,6 +91,7 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, cl
 	}
 	own, others := localPlans(plans, repo)
 	nums := append(b.closedIssues(pr.Body), own...)
+	readAhead(pr, uniqueIssues(nums), gh)
 	errs := judgeBranchPR(pr, gh, b)
 	issues, readErrs := readIssues(uniqueIssues(nums), gh)
 	errs = append(errs, readErrs...)
@@ -99,6 +100,15 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, cl
 	errs = append(errs, otherErrs...)
 	errs, info := splitInfo(errs)
 	return checkkit.Result{Ok: len(errs) == 0, Errors: errs, Info: info, FilesChecked: 1 + len(issues) + otherChecked}
+}
+
+// readAhead starts the GitHub reads the judgments below ask for, side by
+// side. The client keeps each answer, so each judgment finds its own waiting.
+func readAhead(pr *branchPR, issues []int, gh aftereffect.Client) {
+	go readIssues(issues, gh)
+	if pr.EntryFiles != nil && len(addedEntries(*pr.EntryFiles)) > 0 {
+		go gh.OpenHeads()
+	}
 }
 
 // judgeOtherPlans judges the Plans the branch names in other repos of its

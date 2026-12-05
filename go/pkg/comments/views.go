@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"github.com/may-journal/fitness-runner/go/pkg/mdx"
@@ -80,8 +79,8 @@ func ShareViews(root string, files []string) Shared {
 	return Shared{Env: []string{ViewsEnv + "=" + dir}, Remove: remove}
 }
 
-// viewBatch is how many files' views a run holds in memory at once. A batch
-// is read side by side, then written to the pack.
+// viewBatch is how many files' views a run holds in memory at once, built
+// and waiting for their turn in the pack.
 const viewBatch = 128
 
 // buildViews reads the file at rel and builds both its views. A file no
@@ -135,18 +134,15 @@ func writeViews(dir, root string, files []string) error {
 	return os.WriteFile(filepath.Join(dir, indexFile), encoded, 0o600)
 }
 
-// packViews builds the views of files a batch at a time and appends them to
-// pack. It returns where the pack holds each file's views, so a run never
-// holds more than a batch.
+// packViews builds the views of files side by side, appends them to pack in
+// order and returns where it holds each. At most a batch waits for the pack,
+// so a run never holds them all.
 func packViews(pack io.Writer, root string, files []string) (map[string]entry, error) {
 	out := &packWriter{w: bufio.NewWriter(pack)}
 	entries := map[string]entry{}
-	for batch := range slices.Chunk(files, viewBatch) {
-		views := par.Map(len(batch), 0, func(i int) built { return buildViews(root, batch[i]) })
-		for _, v := range views {
-			if v.info != nil {
-				entries[v.rel] = out.add(v)
-			}
+	for v := range par.Ordered(len(files), 0, viewBatch, func(i int) built { return buildViews(root, files[i]) }) {
+		if v.info != nil {
+			entries[v.rel] = out.add(v)
 		}
 	}
 	return entries, errors.Join(out.err, out.w.Flush())

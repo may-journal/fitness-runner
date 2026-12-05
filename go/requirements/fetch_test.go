@@ -143,6 +143,26 @@ func scriptDiscovery(describe, said string) string {
 		"echo '{\"ok\":false,\"errors\":[\"" + said + "\"],\"filesChecked\":1}'\nexit 1\n"
 }
 
+// placeCompiled puts the installed program of check in folder under name,
+// in place of any program there, and returns the summary it describes.
+func placeCompiled(t *testing.T, folder, name, check string) string {
+	t.Helper()
+	program, err := os.ReadFile(installedCheck(t, check))
+	mustDo(t, err)
+	placed := filepath.Join(folder, "fitness-check-"+name)
+	_ = os.Remove(placed)
+	mustDo(t, os.WriteFile(placed, program, 0o755))
+	out, _ := execute(t, func() *exec.Cmd { return exec.Command(placed, "--describe") })
+	var described struct {
+		Summary string `json:"summary"`
+	}
+	mustDo(t, json.Unmarshal([]byte(out), &described))
+	if described.Summary == "" {
+		t.Fatalf("check %s describes no summary:\n%s", check, out)
+	}
+	return described.Summary
+}
+
 // bundleDiscovery places the installed runner alone in a fresh folder, as a clean
 // install of the engine leaves it, and returns the folder.
 func bundleDiscovery(t *testing.T) string {
