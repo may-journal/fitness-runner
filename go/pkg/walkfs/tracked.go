@@ -79,8 +79,32 @@ type Shared struct {
 // ShareTracked writes root's tracked regular files to a temporary file so no
 // check stats them again; on failure checks list their own.
 func ShareTracked(root string) (Shared, error) {
+	return PrepareTracked(root)()
+}
+
+// PrepareTracked starts listing root's tracked files now and returns the
+// func that shares the list, to call once. Only that call writes the file,
+// so a run that never asks leaves none behind.
+func PrepareTracked(root string) func() (Shared, error) {
+	type snapshot struct {
+		content []byte
+		paths   []string
+		err     error
+	}
+	ready := make(chan snapshot, 1)
+	go func() {
+		content, paths, err := trackedSnapshot(filepath.Clean(root))
+		ready <- snapshot{content, paths, err}
+	}()
+	return func() (Shared, error) {
+		s := <-ready
+		return shareSnapshot(s.content, s.paths, s.err)
+	}
+}
+
+// shareSnapshot writes a listed snapshot to the temporary file checks read.
+func shareSnapshot(content []byte, paths []string, err error) (Shared, error) {
 	none := Shared{Remove: func() {}}
-	content, paths, err := trackedSnapshot(filepath.Clean(root))
 	if content == nil {
 		return none, err
 	}

@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/distribution"
 )
@@ -50,6 +52,9 @@ func readHint(root, branch string) branchHint {
 	if raw, err := os.ReadFile(file); err != nil || json.Unmarshal(raw, &hint) != nil {
 		return branchHint{}
 	}
+	// A hint in use stays new, so the cache's prune keeps it.
+	now := time.Now()
+	_ = os.Chtimes(file, now, now)
 	return hint
 }
 
@@ -64,10 +69,19 @@ func keepHint(root, branch string, was, now branchHint) {
 
 // writeHint puts raw at file through a rename, so no run reads half of it.
 func writeHint(file string, raw []byte) {
-	tmp := file + ".tmp"
-	made := os.MkdirAll(filepath.Dir(file), 0o700) == nil
-	if !made || os.WriteFile(tmp, raw, 0o600) != nil || os.Rename(tmp, file) != nil {
-		_ = os.Remove(tmp)
+	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".hint-*")
+	if err != nil {
+		return
+	}
+	_, err = tmp.Write(raw)
+	if err = cmp.Or(err, tmp.Close()); err == nil {
+		err = os.Rename(tmp.Name(), file)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
 	}
 }
 

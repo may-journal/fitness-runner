@@ -124,16 +124,11 @@ A check's `requires` names what it needs beyond its documents, and a run lacking
 
 A local run of two or more checks reuses a check's last clean pass while its inputs hash the same. It starts no process for that check. A clean pass exits 0 with no error, note or line on stderr, and a run reuses it for up to a day.
 
-The inputs are the check's program, its `--describe` answer and the run's arguments. They hold `PATH`, `HOME` and every `FITNESS_` and `GIT_` variable. They also hold the size, time and inode of each file the check reads.
-
-| The check | Reads |
-| --- | --- |
-| Requires `repo`, or has no `files` or `exclude` pattern | Every tracked file. |
-| Any other | The files of the run that its patterns find, the list of tracked paths, and `.fitnessrc.json`. |
+The inputs are the check's program, its `--describe` answer and the run's arguments. They hold `PATH`, `HOME` and every `FITNESS_` and `GIT_` variable. They also hold the size, time and inode of every tracked file and of the run's own files. So a change to any of them starts every check again.
 
 ### What never reuses a pass
 
-A test runner or a script never does. Nor does a check that requires `diff`, `history`, `github` or `network`, so a check that reads any of those must declare it. A check whose verdict follows something else a run cannot see, such as the clock, sets `cache` to `never`.
+A test runner or a script never does. Nor does a check that requires `diff`, `history`, `github` or `network`, so a check that reads any of those must declare it. A check whose verdict follows something else a run cannot see, such as the clock or an ignored file, sets `cache` to `never`.
 
 A run in GitHub Actions reuses nothing. Neither does a run of one check, such as `fitness cspell`, or any run with `FITNESS_NO_CACHE` set. A reused pass shows as any pass does, with its saved file count.
 

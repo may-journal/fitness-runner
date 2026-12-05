@@ -365,8 +365,8 @@ func Test0003_3(t *testing.T) {
 			if c := reported(t, report, "cspell"); c.Reused || c.Ok {
 				t.Errorf("cspell must run again and fail on the changed file, got %+v:\n%s", c, out)
 			}
-			if c := reported(t, report, "markdown-links"); !c.Reused {
-				t.Errorf("markdown-links reads no text file, so its pass must stand, got %+v", c)
+			if c := reported(t, report, "markdown-links"); c.Reused {
+				t.Errorf("a changed tracked file must start every check again, got %+v", c)
 			}
 		}},
 		{"a repo whose checks passed, then a run in GitHub Actions and one with FITNESS_NO_CACHE", func(t *testing.T) {

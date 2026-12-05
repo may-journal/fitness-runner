@@ -25,8 +25,8 @@ type savedDescribe struct {
 }
 
 // describeSlot is where one program's handshake is kept, and the stamp of
-// its program file now. The answer lives beside the program, or in the
-// cache folder where the program's folder takes no file.
+// its program file now. The answer lives beside a program in a folder
+// fitness manages, and in the cache folder for any other.
 type describeSlot struct {
 	beside, file string
 	stamp        savedDescribe
@@ -67,11 +67,23 @@ func slotFor(prog checkkit.Program) (slot describeSlot, ok bool) {
 	}
 	sum := sha256.Sum256([]byte(prog.Path + "\x00" + prog.Name))
 	slot.file = filepath.Join(cache, distribution.DescribesFolder, hex.EncodeToString(sum[:])+".json")
-	if real, err := filepath.EvalSymlinks(prog.Path); err == nil {
-		slot.beside = filepath.Join(filepath.Dir(real), "."+filepath.Base(real)+"."+hex.EncodeToString(sum[:4])+".describe.json")
+	if folder := filepath.Dir(prog.Path); ownFolder(folder, cache) {
+		slot.beside = filepath.Join(folder, "."+filepath.Base(prog.Path)+"."+hex.EncodeToString(sum[:4])+".describe.json")
 	}
 	slot.stamp = savedDescribe{Path: prog.Path, Size: info.Size(), Mod: info.ModTime().UnixNano(), Inode: inodeOf(info), Protocol: checkkit.Protocol}
 	return slot, true
+}
+
+// ownFolder reports whether fitness manages folder, so it may keep a file
+// there: the folder of installed checks, or one inside the cache.
+func ownFolder(folder, cache string) bool {
+	if configured := os.Getenv(checkkit.ChecksDirEnv); configured != "" {
+		if abs, err := filepath.Abs(configured); err == nil && abs == folder {
+			return true
+		}
+	}
+	rel, err := filepath.Rel(cache, folder)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // read returns the handshake the slot holds, beside the program or in the

@@ -16,7 +16,6 @@ import (
 	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/comments"
-	"github.com/may-journal/fitness-runner/go/pkg/conf"
 	"github.com/may-journal/fitness-runner/go/pkg/lang"
 	"github.com/may-journal/fitness-runner/go/pkg/par"
 	"github.com/may-journal/fitness-runner/go/pkg/walkfs"
@@ -176,17 +175,17 @@ func reusable(c resolved) bool {
 	})
 }
 
-// treeStamps are the size, time and inode of the files a run can read,
-// which stand for their content. It also holds the hashes built from them.
+// treeStamps are the size, time and inode of every tracked file and of the
+// run's own files, which stand for their content.
 type treeStamps struct {
 	root    string
 	tracked []string
 	stamps  map[string]string
-	// whole hashes every tracked file's stamp, and names their paths alone.
-	whole, names string
-	scoped       []string
-	isScoped     bool
-	staged       []string
+	// whole hashes every tracked file's path and stamp.
+	whole    string
+	scoped   []string
+	isScoped bool
+	staged   []string
 }
 
 // inputKeys hashes the inputs of each reusable check, as the Reused passes
@@ -221,17 +220,16 @@ func stampTree(root string, tracked, env []string) treeStamps {
 			t.staged = lines(list)
 		}
 	}
-	paths := slices.Concat(tracked, t.scoped, t.staged, []string{conf.FileName})
+	paths := slices.Concat(tracked, t.scoped, t.staged)
 	stamps := par.Map(len(paths), 0, func(i int) string { return stampOf(root, paths[i]) })
 	for i, path := range paths {
 		t.stamps[path] = stamps[i]
 	}
-	whole, names := sha256.New(), sha256.New()
+	whole := sha256.New()
 	for _, path := range tracked {
 		writeField(whole, path, t.stamps[path])
-		writeField(names, path)
 	}
-	t.whole, t.names = hex.EncodeToString(whole.Sum(nil)), hex.EncodeToString(names.Sum(nil))
+	t.whole = hex.EncodeToString(whole.Sum(nil))
 	return t
 }
 
@@ -254,41 +252,22 @@ func stampOf(root, rel string) string {
 func (t treeStamps) keyOf(c resolved, shared string) string {
 	slot, stamped := slotFor(c.prog)
 	desc, err := json.Marshal(c.desc)
-	patterns, patternErr := checkkit.PatternsOf(c.desc)
-	if !stamped || err != nil || patternErr != nil {
+	if !stamped || err != nil {
 		return ""
 	}
 	h := sha256.New()
-	writeField(h, "pass 1", version, fmt.Sprint(checkkit.Protocol), c.name, c.prog.Path, c.prog.Name, string(desc), shared)
+	writeField(h, "pass 2", version, fmt.Sprint(checkkit.Protocol), c.name, c.prog.Path, c.prog.Name, string(desc), shared)
 	writeField(h, fmt.Sprint(slot.stamp.Size, slot.stamp.Mod, slot.stamp.Inode), strings.Join(checkDirEnv(c.name), "\n"))
-	writeField(h, fmt.Sprint(t.isScoped), t.names, t.stamps[conf.FileName])
-	t.writeRead(h, c, &patterns)
+	writeField(h, fmt.Sprint(t.isScoped), t.whole)
+	t.writeFiles(h, t.scoped)
+	t.writeFiles(h, t.staged)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// writeRead hashes the files c reads. A check requiring repo, or with no
-// pattern, reads every tracked file, and any other the run's files its
-// patterns find.
-func (t treeStamps) writeRead(h hash.Hash, c resolved, patterns *checkkit.Patterns) {
-	read := t.tracked
-	if t.isScoped {
-		read = t.scoped
-	}
-	if checkkit.Requiring(checkkit.Effective(c.desc), checkkit.RequiresRepo) || !patterns.Filters() {
-		writeField(h, "repo", t.whole)
-		patterns = nil
-	}
-	t.writeFiles(h, read, patterns)
-	t.writeFiles(h, t.staged, patterns)
-}
-
-// writeFiles hashes each of paths that reaches patterns, or every one for
-// nil patterns, with its stamp, and then where the list ends.
-func (t treeStamps) writeFiles(h hash.Hash, paths []string, patterns *checkkit.Patterns) {
+// writeFiles hashes each of paths with its stamp, then where the list ends.
+func (t treeStamps) writeFiles(h hash.Hash, paths []string) {
 	for _, path := range paths {
-		if patterns == nil || patterns.Matches(path) {
-			writeField(h, path, t.stamps[path])
-		}
+		writeField(h, path, t.stamps[path])
 	}
 	writeField(h, "end")
 }

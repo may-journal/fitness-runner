@@ -167,9 +167,8 @@ type Describe struct {
 	// the engine's schema, `fitness config` and `fitness explain` show.
 	Config []ConfigKey `json:"config,omitempty"`
 	// Cache is CacheNever for a check whose verdict follows something a run
-	// cannot see, such as the clock or a tool's own state. Empty lets a
-	// local run reuse the check's last clean pass while its inputs stay the
-	// same, as docs/check-protocol.md lists.
+	// cannot see, such as the clock or an ignored file. Empty lets a local
+	// run reuse the check's last clean pass, as docs/check-protocol.md says.
 	Cache string `json:"cache,omitempty"`
 }
 

@@ -395,7 +395,6 @@ func runSelected(s setup, argv []string) int {
 		env, passthrough, err = singleCheckArgs(s.root, checks, passthrough, hasAllFlag(argv), s.scope)
 	}
 	if err != nil {
-		dropTracked()
 		s.cleanup()
 		report.Error("fitness setup", err)
 		return 1
@@ -410,18 +409,17 @@ func runSelected(s setup, argv []string) int {
 // selection of its checks. A run of the whole suite also shares the tracked
 // files, so it starts listing them too.
 func startGitReads(root string, argv []string) {
-	gitx.Repo(root).Ahead(gitx.StagedCall, gitx.SSHCommandCall)
+	gitx.Repo(root).Ahead(gitx.OpeningCalls()...)
 	if spec, _ := parseArgv(argv); spec == "" {
-		trackedAhead = sync.OnceValues(func() (walkfs.Shared, error) { return walkfs.ShareTracked(root) })
-		go trackedAhead()
+		trackedAhead = walkfs.PrepareTracked(root)
 	}
 }
 
-// trackedAhead is the shared tracked-file list a suite run builds while it
-// selects its checks, or nil once a stage took it.
+// trackedAhead shares the tracked-file list a suite run lists while it
+// selects its checks, or is nil once a stage took it.
 var trackedAhead func() (walkfs.Shared, error)
 
-// takeTracked returns the list startGitReads started, or lists the tracked
+// takeTracked shares the list startGitReads started, or lists the tracked
 // files now when it started none.
 func takeTracked(root string) (walkfs.Shared, error) {
 	if started := trackedAhead; started != nil {
@@ -429,16 +427,6 @@ func takeTracked(root string) (walkfs.Shared, error) {
 		return started()
 	}
 	return walkfs.ShareTracked(root)
-}
-
-// dropTracked removes the list startGitReads started when no stage took it.
-func dropTracked() {
-	if started := trackedAhead; started != nil {
-		trackedAhead = nil
-		if shared, _ := started(); shared.Remove != nil {
-			shared.Remove()
-		}
-	}
 }
 
 // runChecks runs checks in one pool with env and passthrough, prints the
@@ -520,7 +508,6 @@ func prepareRun(root string, checks []resolved, cleanup func()) (kept []resolved
 		tracked, err = shareTrackedFiles(root, kept)
 	}
 	if err != nil {
-		dropTracked()
 		cleanup()
 		return nil, walkfs.Shared{}, err
 	}
@@ -994,7 +981,6 @@ func waitDescribe(cmd *exec.Cmd) (ok, overran bool) {
 // A run of one check lists its own.
 func shareTrackedFiles(root string, checks []resolved) (walkfs.Shared, error) {
 	if len(checks) < 2 {
-		dropTracked()
 		return walkfs.Shared{Remove: func() {}}, nil
 	}
 	return takeTracked(root)

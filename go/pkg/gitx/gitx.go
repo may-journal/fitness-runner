@@ -109,14 +109,21 @@ func (r Repo) Ahead(calls ...[]string) {
 	}
 }
 
-// The calls a run of checks opens with, for Ahead: the staged files, the
-// user's ssh command, and the index's path. The index's entries are never
-// read ahead, since a shared list must be read after the index's stamp.
+// The calls a run of checks opens with, for Ahead: the staged files and
+// the user's ssh command.
 var (
 	StagedCall     = []string{"diff", "--cached", "--name-only"}
 	SSHCommandCall = []string{"config", "--get", "core.sshCommand"}
-	IndexPathCall  = []string{"rev-parse", "--path-format=absolute", "--git-path", "index"}
 )
+
+// OpeningCalls are the calls a run of checks will ask r, for Ahead. The
+// ssh command is among them only when the environment names none.
+func OpeningCalls() [][]string {
+	if envSSH() {
+		return [][]string{StagedCall}
+	}
+	return [][]string{StagedCall, SSHCommandCall}
+}
 
 // input runs one git call under Deadline, with stdin as its input.
 func (r Repo) input(stdin string, args ...string) (string, error) {

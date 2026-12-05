@@ -29,7 +29,7 @@ runs
       1. WHEN I run fitness on a folder or a text or the repo
          1. THEN only the checks the input reaches run
          2. THEN each skip says why
-         3. THEN a clean pass whose inputs stay the same is reused
+         3. THEN a clean pass is reused while no tracked file changes
 4. Overlaps slow checks
    1. GIVEN Developer has slow checks
       1. WHEN fitness runs

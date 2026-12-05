@@ -136,14 +136,13 @@ type headRead struct {
 	err  error
 }
 
-// warmBranchReads starts the three git reads local-branch opens with side
-// by side: the origin, the current branch and the remote config. Each
-// later ask joins its read.
+// warmBranchReads starts the current branch and remote config reads that
+// local-branch opens with, beside its read of the origin. Each later ask
+// joins its read.
 func warmBranchReads(ctx context.Context, root string) {
 	if os.Getenv("FITNESS_INTERNAL_HOOK") != "" || report.Enabled() {
 		return
 	}
-	go gitx.OriginSlug(root)
 	go branchName(ctx, root)()
 	go remoteConfig(ctx, root)()
 }
