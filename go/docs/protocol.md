@@ -206,6 +206,10 @@ Matches reports whether path reaches the check: Files finds it, or is empty, and
 
 Met reports whether tracked holds a file Needs finds, or Needs is empty.
 
+## Patterns.Needs
+
+Needs reports whether path matches the Needs pattern, false without one.
+
 ## Patterns.ReachedBy
 
 ReachedBy reports whether a run of paths reaches the check. A nil paths is a run of the whole repo, which every check reaches.
@@ -332,6 +336,10 @@ IsInternal reports whether err, or an error it wraps, is internal.
 ## IssueBodyPath
 
 IssueBodyPath is the virtual path of an issue body of kind label kind, such as Plan. An unlabeled issue's kind is `issue`.
+
+## JudgesGit
+
+JudgesGit reports whether d reads the commit message or the branch history. Its Files finds their paths by their folder.
 
 ## JudgesText
 

@@ -48,7 +48,7 @@ func Effective(d Describe) Describe {
 	}
 	// A check never meets a virtual document it does not read.
 	d.Exclude = excluding(d.Exclude, BodyPattern, JudgesText(d))
-	d.Exclude = excluding(d.Exclude, GitPattern, finds(d.Files, ".git/", CommitMessagePath, HistoryPath))
+	d.Exclude = excluding(d.Exclude, GitPattern, JudgesGit(d))
 	d.Requires = scopeRequires(d)
 	return d
 }
@@ -77,6 +77,12 @@ func scopeRequires(d Describe) []Requirement {
 // Blob or scope blob, or its own Files finds the body paths by their folder.
 func JudgesText(d Describe) bool {
 	return d.Blob || d.Scope == ScopeBlob || finds(d.Files, ".fitness/", PullBodyPath, CommentBodyPath, IssueBodyPath(""), BlobPath)
+}
+
+// JudgesGit reports whether d reads the commit message or the branch
+// history. Its Files finds their paths by their folder.
+func JudgesGit(d Describe) bool {
+	return finds(d.Files, ".git/", CommitMessagePath, HistoryPath)
 }
 
 // finds reports whether pattern names virtual folder. Its literal prefix

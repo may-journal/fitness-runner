@@ -112,6 +112,11 @@ func (p Patterns) Met(tracked []string) bool {
 	return p.needs == nil || slices.ContainsFunc(tracked, p.needs.MatchString)
 }
 
+// Needs reports whether path matches the Needs pattern, false without one.
+func (p Patterns) Needs(path string) bool {
+	return p.needs != nil && p.needs.MatchString(path)
+}
+
 // Requiring reports whether d declares r.
 func Requiring(d Describe, r Requirement) bool {
 	return slices.Contains(d.Requires, r)

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
@@ -66,11 +67,29 @@ func namedFile(root, path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	listed, err := gitx.Repo(root).FilesUnder(literalPathspec + rel)
+	listed, err := listedOnce(root, rel)
 	if err != nil {
 		return nil, fmt.Errorf("--file %s: %w", path, err)
 	}
 	return listed, nil
+}
+
+// namedOnce holds what git listed for each named file, by root and path. A
+// hook names its file and then runs on it, and asks git once.
+var namedOnce sync.Map
+
+// listedOnce lists rel when git tracks it or would add it, asking git once
+// for each file of a root.
+func listedOnce(root, rel string) ([]string, error) {
+	key := root + "\x00" + rel
+	if listed, ok := namedOnce.Load(key); ok {
+		return listed.([]string), nil
+	}
+	listed, err := gitx.Repo(root).FilesUnder(literalPathspec + rel)
+	if err == nil {
+		namedOnce.Store(key, listed)
+	}
+	return listed, err
 }
 
 // fileInRepo returns path as a slash path relative to root, or an error

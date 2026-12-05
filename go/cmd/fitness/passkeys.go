@@ -1,0 +1,234 @@
+package main
+
+import (
+	"cmp"
+	"crypto/sha1"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"hash"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
+	"github.com/may-journal/fitness-runner/go/pkg/comments"
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
+	"github.com/may-journal/fitness-runner/go/pkg/gitx"
+	"github.com/may-journal/fitness-runner/go/pkg/lang"
+	"github.com/may-journal/fitness-runner/go/pkg/par"
+	"github.com/may-journal/fitness-runner/go/pkg/walkfs"
+)
+
+// treeContent names the content of every file a run may judge: the tracked
+// files, the scoped files and the staged files.
+type treeContent struct {
+	root    string
+	tracked []string
+	// ids maps each path to its content: the blob the index holds, or a
+	// hash of a file git finds changed.
+	ids map[string]string
+	// whole hashes every tracked path with its content, and names every
+	// tracked path alone.
+	whole, names string
+	scoped       []string
+	isScoped     bool
+	staged       []string
+}
+
+// config names the content of the repo's config file, tracked or not.
+func (t treeContent) config() string {
+	return t.ids[conf.FileName]
+}
+
+// inputKeys hashes the inputs of each reusable check, as the Reused passes
+// section of docs/check-protocol.md lists them.
+func inputKeys(root string, checks []resolved, passthrough, env []string, tracked walkfs.Shared) map[string]string {
+	var able []resolved
+	for _, c := range checks {
+		if reusable(c) {
+			able = append(able, c)
+		}
+	}
+	if len(able) == 0 {
+		return map[string]string{}
+	}
+	tree := readTree(root, tracked, env)
+	shared := sharedInputs(passthrough, env)
+	reads := tree.readsOf(able)
+	out := make(map[string]string, len(able))
+	for _, c := range able {
+		out[c.name] = keyOf(c, shared, reads[patternsKey(c.desc)])
+	}
+	return out
+}
+
+// readTree names the content of the tracked files and the run's own. It
+// reads only the files git finds changed and those the index does not hold.
+func readTree(root string, tracked walkfs.Shared, env []string) treeContent {
+	t := treeContent{root: root, tracked: tracked.Paths, ids: map[string]string{}}
+	t.scoped = scopedFiles(env)
+	t.isScoped = t.scoped != nil
+	for _, entry := range env {
+		if list, ok := strings.CutPrefix(entry, "FITNESS_STAGED_FILES="); ok {
+			t.staged = lines(list)
+		}
+	}
+	paths := unstaged(root, tracked, slices.Concat(tracked.Paths, t.scoped, t.staged, []string{conf.FileName}))
+	hashed := par.Map(len(paths), 0, func(i int) string { return fileID(root, paths[i], tracked.Blobs) })
+	for i, file := range paths {
+		t.ids[file] = hashed[i]
+	}
+	whole, names := sha256.New(), sha256.New()
+	for _, file := range tracked.Paths {
+		t.ids[file] = cmp.Or(t.ids[file], tracked.Blobs[file])
+		writeField(whole, file, t.ids[file])
+		writeField(names, file)
+	}
+	t.whole, t.names = hex.EncodeToString(whole.Sum(nil)), hex.EncodeToString(names.Sum(nil))
+	return t
+}
+
+// unstaged lists the files to read: those git finds changed, and each of
+// judged with no blob in the index. Git's failure lists every tracked file.
+func unstaged(root string, tracked walkfs.Shared, judged []string) []string {
+	changed, err := gitx.Repo(root).Unstaged()
+	if err != nil {
+		changed = tracked.Paths
+	}
+	for _, file := range judged {
+		if tracked.Blobs[file] == "" {
+			changed = append(changed, file)
+		}
+	}
+	slices.Sort(changed)
+	return slices.Compact(changed)
+}
+
+// fileID names one file's content as git names a blob of it, so a file
+// keeps its name once it is staged. A file that cannot be read is missing.
+func fileID(root, rel string, blobs map[string]string) string {
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+	if err != nil {
+		return "missing"
+	}
+	h := sha1.New()
+	if len(blobs[rel]) == hex.EncodedLen(sha256.Size) {
+		h = sha256.New()
+	}
+	fmt.Fprintf(h, "blob %d\x00", len(data))
+	h.Write(data)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// patternsKey names the patterns that decide which files d reads, so the
+// checks that share them hash those files once.
+func patternsKey(d checkkit.Describe) string {
+	d = checkkit.Effective(d)
+	return strings.Join([]string{fmt.Sprint(checkkit.Requiring(d, checkkit.RequiresRepo)), d.Files, d.Exclude, d.Needs}, "\x00")
+}
+
+// readsOf hashes, for each distinct patternsKey among checks, the content
+// of the files such a check reads.
+func (t treeContent) readsOf(checks []resolved) map[string]string {
+	var kinds []checkkit.Describe
+	seen := map[string]bool{}
+	for _, c := range checks {
+		if key := patternsKey(c.desc); !seen[key] {
+			seen[key] = true
+			kinds = append(kinds, c.desc)
+		}
+	}
+	hashes := par.Map(len(kinds), 0, func(i int) string { return t.readBy(kinds[i]) })
+	out := make(map[string]string, len(kinds))
+	for i, d := range kinds {
+		out[patternsKey(d)] = hashes[i]
+	}
+	return out
+}
+
+// readBy hashes the content a check described by d reads. That is every
+// tracked file when it requires the repo, else those its patterns find.
+func (t treeContent) readBy(d checkkit.Describe) string {
+	h := sha256.New()
+	p, err := checkkit.PatternsOf(d)
+	if err != nil || checkkit.Requiring(checkkit.Effective(d), checkkit.RequiresRepo) {
+		writeField(h, "repo", fmt.Sprint(t.isScoped), t.whole, t.config())
+		t.writeFiles(h, t.scoped)
+		t.writeFiles(h, t.staged)
+		return hex.EncodeToString(h.Sum(nil))
+	}
+	reads := func(file string) bool { return p.Matches(file) || p.Needs(file) || readByAll(file) }
+	writeField(h, "files", fmt.Sprint(t.isScoped), t.names, t.config())
+	for _, list := range [][]string{t.tracked, t.scoped, t.staged} {
+		t.writeFiles(h, slices.DeleteFunc(slices.Clone(list), func(file string) bool { return !reads(file) }))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// readByAll reports a file every check reads whatever its patterns. Such a
+// file is the config, or an attributes file, which marks generated files.
+func readByAll(file string) bool {
+	return file == conf.FileName || path.Base(file) == ".gitattributes"
+}
+
+// keyOf hashes c's inputs, given the hash of the files it reads. It returns
+// "" when c's program has no stamp, as a script has none.
+func keyOf(c resolved, shared, reads string) string {
+	slot, stamped := slotFor(c.prog)
+	desc, err := json.Marshal(c.desc)
+	if !stamped || err != nil {
+		return ""
+	}
+	h := sha256.New()
+	writeField(h, "pass 3", version, fmt.Sprint(checkkit.Protocol), c.name, c.prog.Path, c.prog.Name, string(desc), shared)
+	writeField(h, fmt.Sprint(slot.stamp.Size, slot.stamp.Mod, slot.stamp.Inode), strings.Join(checkDirEnv(c.name), "\n"))
+	writeField(h, reads)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// writeFiles hashes each of paths with its content, then where the list ends.
+func (t treeContent) writeFiles(h hash.Hash, paths []string) {
+	for _, file := range paths {
+		writeField(h, file, t.ids[file])
+	}
+	writeField(h, "end")
+}
+
+// volatileEnv are the variables that name a run's own temporary files or
+// its moment, whose content the tree's hashes already stand for.
+var volatileEnv = []string{
+	walkfs.TrackedFilesEnv, comments.ViewsEnv, checkkit.ScopeFileEnv, lang.TestScanEnv, changedFilesEnv,
+	"FITNESS_STAGED_FILES", checkkit.NetworkEnv, deadlineEnv, "FITNESS_CACHE_DIR", noCacheEnv,
+	"FITNESS_PUSH_PLANS_FILE", "FITNESS_PUSH_BRANCHES",
+}
+
+// sharedInputs hashes what every check of the run receives alike: the
+// arguments, and each variable that steers a check or finds its tools.
+func sharedInputs(passthrough, env []string) string {
+	h := sha256.New()
+	writeField(h, passthrough...)
+	kept := slices.DeleteFunc(slices.Clone(env), func(entry string) bool { return !steers(entry) })
+	slices.Sort(kept)
+	writeField(h, kept...)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// steers reports whether an env entry may change a check's verdict and
+// names no file of the run's own.
+func steers(entry string) bool {
+	name, _, _ := strings.Cut(entry, "=")
+	prefixed := strings.HasPrefix(name, "FITNESS_") || strings.HasPrefix(name, "GIT_")
+	return (prefixed || name == "PATH" || name == "HOME") && !slices.Contains(volatileEnv, name)
+}
+
+// writeField hashes each field with its length, so no two lists of fields
+// hash alike.
+func writeField(h hash.Hash, fields ...string) {
+	for _, field := range fields {
+		fmt.Fprintf(h, "%d:%s,", len(field), field)
+	}
+}

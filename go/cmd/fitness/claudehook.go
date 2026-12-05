@@ -170,6 +170,9 @@ func editJob(in claudeHookInput) (hookJob, bool, error) {
 	if !ok {
 		return hookJob{}, false, nil
 	}
+	// The run reads git as it starts, so those reads start now, beside
+	// the one that says whether git would add the file.
+	startGitReads(root, nil)
 	if _, err := namedFiles(root, []string{fileFlag + "=" + path}); err != nil {
 		return hookJob{}, false, nil
 	}
@@ -297,9 +300,19 @@ func (job hookJob) judge() (hookResult, error) {
 		}
 		args = append(args, "--policy=external", "--checks="+strings.Join(names, ","))
 	}
-	report, err := runChild(job.root, job.stdin, args, job.deadline)
+	report, err := job.run(args)
 	v := verdictOf(report)
 	return hookResult{reason: v.text(job.subject), failed: len(v.failed), lines: len(v.lines), ran: true}, err
+}
+
+// run runs fitness with args on the job's repo and returns its report. Only
+// a job with stdin or a deadline starts a second fitness, which the
+// deadline can stop.
+func (job hookJob) run(args []string) (runReport, error) {
+	if job.stdin != "" || job.deadline != 0 {
+		return runChild(job.root, job.stdin, args, job.deadline)
+	}
+	return runHere(job.root, args)
 }
 
 // judgeParts judges each body of a post alone and side by side. It blocks
@@ -399,6 +412,53 @@ func runChild(root, stdin string, args []string, deadline time.Duration) (runRep
 		return result, errors.New("fitness gave no report: " + strings.TrimSpace(cmp.Or(stderr.String(), fmt.Sprint(runErr))))
 	}
 	return result, nil
+}
+
+// runHere runs fitness with args in root inside this process, under the
+// environment runChild gives its own. It returns the report that run would
+// print, and nothing the run prints reaches the hook's output.
+func runHere(root string, args []string) (runReport, error) {
+	restore, err := silenced(root)
+	if err != nil {
+		return runReport{}, err
+	}
+	defer restore()
+	loadChecks(args)
+	argv, err := ready(args)
+	if err != nil {
+		return runReport{}, noReport(err)
+	}
+	result := runSuite(argv)
+	if result.err != nil {
+		return runReport{}, noReport(result.err)
+	}
+	return reportOf(result.rows, result.found, result.code == 0), nil
+}
+
+// noReport is the error of a run that ended before it could report.
+func noReport(err error) error {
+	return errors.New("fitness gave no report: fitness setup: " + err.Error())
+}
+
+// silenced moves this process into root with a child run's environment,
+// and sends stdout and stderr nowhere until the returned func runs.
+func silenced(root string) (restore func(), err error) {
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err = cmp.Or(err, os.Chdir(root)); err != nil {
+		return nil, err
+	}
+	for _, name := range []string{"FORCE_COLOR", "GITHUB_ACTIONS"} {
+		_ = os.Unsetenv(name)
+	}
+	for name, value := range map[string]string{"NO_COLOR": "1", "PWD": root, deadlineEnv: ""} {
+		_ = os.Setenv(name, value)
+	}
+	stdout, stderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = null, null
+	return func() {
+		os.Stdout, os.Stderr = stdout, stderr
+		_ = null.Close()
+	}, nil
 }
 
 // childGrace is how long past its deadline a run may take to report, and

@@ -872,6 +872,11 @@ type listedCheck struct {
 	Scope   string `json:"scope"`
 	Stage   string `json:"stage"`
 	Enabled bool   `json:"enabled"`
+	// Files and Exclude find the paths that reach the check, and Requires
+	// lists what else it needs, such as the whole repo.
+	Files    string   `json:"files"`
+	Exclude  string   `json:"exclude"`
+	Requires []string `json:"requires"`
 }
 
 // listJSON runs `fitness list --json` in repo and decodes what it printed
