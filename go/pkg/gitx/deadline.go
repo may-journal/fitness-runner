@@ -39,15 +39,17 @@ func (r Repo) TrackedFiles() ([]string, error) {
 }
 
 // IndexEntry is one index entry as `git ls-files --stage` prints it, with a
-// mode and a slash-separated repo path.
+// mode, the blob it names and a slash-separated repo path.
 type IndexEntry struct {
 	Mode string
+	// Blob is the object ID of the staged content.
+	Blob string
 	Path string
 }
 
-// IndexEntries returns every index entry with its mode, as `git ls-files
-// -z --stage` prints them, one per stage of an unmerged path. Git reads the
-// modes from the index, so it stats no file.
+// IndexEntries returns every index entry with its mode and blob, as `git
+// ls-files -z --stage` prints them, one per stage of an unmerged path. Git
+// reads both from the index, so it stats no file.
 func (r Repo) IndexEntries() ([]IndexEntry, error) {
 	out, err := r.run("ls-files", "-z", "--stage")
 	if err != nil {
@@ -57,12 +59,24 @@ func (r Repo) IndexEntries() ([]IndexEntry, error) {
 	entries := make([]IndexEntry, 0, len(lines))
 	for _, line := range lines {
 		meta, path, ok := strings.Cut(line, "\t")
-		mode, _, _ := strings.Cut(meta, " ")
+		mode, rest, _ := strings.Cut(meta, " ")
+		blob, _, _ := strings.Cut(rest, " ")
 		if ok {
-			entries = append(entries, IndexEntry{Mode: mode, Path: path})
+			entries = append(entries, IndexEntry{Mode: mode, Blob: blob, Path: path})
 		}
 	}
 	return entries, nil
+}
+
+// UnstagedCall lists the tracked files whose work tree copy differs from
+// the index, for Ahead.
+var UnstagedCall = []string{"diff-files", "--name-only", "-z"}
+
+// Unstaged returns the tracked paths git finds changed, deleted or newly
+// stamped since they were staged. Git compares each file's stamp with the
+// index, and reads only a file whose stamp differs.
+func (r Repo) Unstaged() ([]string, error) {
+	return r.rawNames(UnstagedCall...)
 }
 
 // GitPath returns the absolute path git uses for name inside the git

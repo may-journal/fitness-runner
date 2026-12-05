@@ -77,19 +77,24 @@ func printJSON(rows []render.Row, found [][]checkkit.Finding, totals render.Tota
 	if !formatJSON {
 		return
 	}
-	report := runReport{Ok: totals.Failure == 0, Checks: make([]checkReport, len(rows))}
+	out, err := json.MarshalIndent(reportOf(rows, found, totals.Failure == 0), "", "  ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fitness --format=json: "+err.Error())
+		return
+	}
+	fmt.Println(string(out))
+}
+
+// reportOf is the JSON report of a run's rows and their findings.
+func reportOf(rows []render.Row, found [][]checkkit.Finding, ok bool) runReport {
+	report := runReport{Ok: ok, Checks: make([]checkReport, len(rows))}
 	for i, row := range rows {
 		report.Checks[i] = checkReport{
 			Name: row.Name, Status: status(row), Skipped: row.Skipped, FilesChecked: row.FilesChecked, Ms: row.Ms,
 			Errors: nonNil(row.Errors), Info: row.Info, Findings: found[i],
 		}
 	}
-	out, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "fitness --format=json: "+err.Error())
-		return
-	}
-	fmt.Println(string(out))
+	return report
 }
 
 // status names a row's result as the table does.

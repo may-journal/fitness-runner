@@ -167,10 +167,16 @@ func main() {
 	}
 	args, off := withoutNoBuiltins(os.Args[1:])
 	noBuiltins = off
+	loadChecks(args)
+	os.Exit(dispatch(args))
+}
+
+// loadChecks readies the checks a command line needs before it runs. It
+// fetches the missing ones, prunes the cache and lists the catalog.
+func loadChecks(args []string) {
 	fetchMissingChecks(args)
 	pruneCache(args)
 	allChecks, installErr = catalog()
-	os.Exit(dispatch(args))
 }
 
 // localBranch is the one check the engine runs itself. Its package declares
@@ -376,18 +382,29 @@ func run(argv []string) int {
 	if hasBlobFlag(argv) {
 		return runBlob(argv)
 	}
+	return runSuite(argv).code
+}
+
+// runSuite runs the checks argv names on the repo's files, once ready took
+// the output format, and returns what the run found.
+func runSuite(argv []string) stageResult {
 	s, rest, err := runSetup(argv)
 	if err != nil {
-		report.Error("fitness setup", err)
-		return 1
+		return setupFailed(err)
 	}
 	return runSelected(s, rest)
+}
+
+// setupFailed reports err as a setup error and returns the failed run.
+func setupFailed(err error) stageResult {
+	report.Error("fitness setup", err)
+	return stageResult{code: 1, err: err}
 }
 
 // runSelected selects the checks argv names and runs them with the run's
 // environment. A failure to select them or to read git ends the run as a
 // setup error after the setup's cleanup.
-func runSelected(s setup, argv []string) int {
+func runSelected(s setup, argv []string) stageResult {
 	startGitReads(s.root, argv)
 	checks, passthrough, err := selectedChecks(s.root, argv)
 	var env []string
@@ -396,22 +413,24 @@ func runSelected(s setup, argv []string) int {
 	}
 	if err != nil {
 		s.cleanup()
-		report.Error("fitness setup", err)
-		return 1
+		return setupFailed(err)
 	}
 	if changed := pullRequestChanges(s, argv, env); len(changed) > 0 {
-		return runStages(s, checks, env, changed)
+		return stageResult{code: runStages(s, checks, env, changed)}
 	}
-	return runChecks(s.root, s.perfPath, checks, passthrough, env, s.cleanup)
+	return runStage(s.root, s.perfPath, checks, passthrough, env, s.cleanup, &runTotals{}, true)
 }
 
 // startGitReads starts the git reads every run opens with, beside the
-// selection of its checks. A run of the whole suite also shares the tracked
-// files, so it starts listing them too.
+// selection of its checks. A run of the whole suite also lists the tracked
+// files, and the changed ones that key a reused pass.
 func startGitReads(root string, argv []string) {
 	gitx.Repo(root).Ahead(gitx.OpeningCalls()...)
-	if spec, _ := parseArgv(argv); spec == "" {
+	if spec, _ := parseArgv(argv); spec == "" && trackedAhead == nil {
 		trackedAhead = walkfs.PrepareTracked(root)
+		if mayReuse() {
+			gitx.Repo(root).Ahead(gitx.UnstagedCall)
+		}
 	}
 }
 
@@ -437,11 +456,12 @@ func runChecks(root, perfPath string, checks []resolved, passthrough, env []stri
 }
 
 // stageResult is what one pass over the checks found: the exit code, the
-// table rows, and each row's findings.
+// table rows, and each row's findings. err is why a run could not set up.
 type stageResult struct {
 	code  int
 	rows  []render.Row
 	found [][]checkkit.Finding
+	err   error
 }
 
 // runStage runs checks as runChecks says, inside clock's totals, and
@@ -450,8 +470,7 @@ type stageResult struct {
 func runStage(root, perfPath string, checks []resolved, passthrough, env []string, cleanup func(), clock *runTotals, last bool) stageResult {
 	checks, env, tracked, err := readyStage(root, checks, env, cleanup)
 	if err != nil {
-		report.Error("fitness setup", err)
-		return stageResult{code: 1}
+		return setupFailed(err)
 	}
 	all := checks
 	checks, skipped := applicable(root, checks, env, tracked.Paths)
