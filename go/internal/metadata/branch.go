@@ -22,11 +22,12 @@ func LocalBranch(root string, args []string) (checkkit.Result, error) {
 	if len(args) != 0 {
 		return checkkit.Fail(0, "usage: fitness branch-check"), nil
 	}
+	ctx, cancel := context.WithDeadline(context.Background(), pushDeadline())
+	defer cancel()
+	warmBranchReads(ctx, root)
 	if skip, ok := skipBranch(root); ok {
 		return skip, nil
 	}
-	ctx, cancel := context.WithDeadline(context.Background(), pushDeadline())
-	defer cancel()
 	branches, err := branchContexts(ctx, root)
 	if err != nil {
 		return branchReadResult(err), nil
@@ -75,25 +76,30 @@ func (c repoClients) get(ctx context.Context, repo string) aftereffect.Client {
 }
 
 func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, clients repoClients) checkkit.Result {
+	hint := readHint(root, branch.Name)
+	startHinted(ctx, hint, clients)
 	pr, repo, err := pushedPR(ctx, root, branch.Name)
 	if err != nil || pr == nil {
-		return noBranchPR(root, branch.Name, err)
+		return noBranchPR(root, branch.Name, hint, err)
 	}
-	pr.BaseSHA = currentBase(ctx, root, repo, pr)
 	gh := clients.get(ctx, repo)
 	b := blobChecker{root}
+	closed := b.closedIssues(pr.Body)
+	go readIssues(uniqueIssues(closed), gh)
+	pr.BaseSHA = currentBase(ctx, root, repo, pr)
 	plans, err := branchPlans(ctx, root, repo, branch.Tip, pr)
+	if err == nil {
+		err = readBranchChangelog(ctx, root, branch.Tip, pr)
+	}
 	if err != nil {
 		return branchReadResult(err)
 	}
-	if err := readBranchChangelog(ctx, root, branch.Tip, pr); err != nil {
-		return branchReadResult(err)
-	}
 	own, others := localPlans(plans, repo)
-	nums := append(b.closedIssues(pr.Body), own...)
-	readAhead(pr, uniqueIssues(nums), gh)
+	nums := uniqueIssues(append(closed, own...))
+	readAhead(pr, nums, gh)
+	keepHint(root, branch.Name, hint, branchHint{Repo: repo, Issues: nums})
 	errs := judgeBranchPR(pr, gh, b)
-	issues, readErrs := readIssues(uniqueIssues(nums), gh)
+	issues, readErrs := readIssues(nums, gh)
 	errs = append(errs, readErrs...)
 	errs = append(errs, judgeBranchPlans(issues, repo, b)...)
 	otherErrs, otherChecked := judgeOtherPlans(ctx, others, clients, b)
@@ -138,9 +144,10 @@ func readBranchChangelog(ctx context.Context, root, tip string, pr *branchPR) er
 }
 
 // noBranchPR is the result for a branch whose PR read failed or found no
-// open PR, which skips the branch.
-func noBranchPR(root, branch string, err error) checkkit.Result {
+// open PR. Either skips the branch, and no open PR drops its hint.
+func noBranchPR(root, branch string, hint branchHint, err error) checkkit.Result {
 	if err == nil {
+		keepHint(root, branch, hint, branchHint{})
 		fmt.Fprintf(os.Stderr, "branch-check: no open PR for %s:%s; skipped.\n", gitx.OriginSlug(root), branch)
 	}
 	return branchReadResult(err)

@@ -30,6 +30,9 @@ type Check struct {
 	FilesChecked int    `json:"filesChecked"`
 	BinaryBytes  int64  `json:"binaryBytes"`
 	ErrorLines   int    `json:"errorLines"`
+	// Reused marks a check that started no process, since its last clean
+	// pass still stood.
+	Reused bool `json:"reused,omitempty"`
 }
 
 // Parse decodes a report, refusing JSON that holds no checks, since a

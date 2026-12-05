@@ -11,8 +11,10 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
+	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
 )
 
@@ -37,7 +39,7 @@ func discoverBranchPR(ctx context.Context, root, branch string) (*branchPR, stri
 	}
 	owner, _, _ := strings.Cut(source, "/")
 	query := "/pulls?state=open&head=" + url.QueryEscape(owner+":"+branch) + "&per_page=100"
-	repo, path := "", "repos/{owner}/{repo}"+query
+	repo, path := "", "repos/"+placeholderRepo(source)+query
 	if !oneUnresolvedRemote(ctx, root) {
 		var err error
 		if repo, err = branchRepository(ctx, root); err != nil {
@@ -51,6 +53,16 @@ func discoverBranchPR(ctx context.Context, root, branch string) (*branchPR, stri
 	}
 	pr, err := matchingPR(out, source, branch)
 	return pr, cmp.Or(repo, baseRepo(pr, source)), err
+}
+
+// placeholderRepo names source as the repo of the pulls read, so gh starts
+// no git to fill its placeholders. With GH_HOST set the placeholders stay,
+// since gh then reads the host from the remote too.
+func placeholderRepo(source string) string {
+	if os.Getenv("GH_HOST") != "" {
+		return "{owner}/{repo}"
+	}
+	return source
 }
 
 // baseRepo is the base repo the pull request names, else source, the
@@ -74,11 +86,66 @@ func branchPulls(ctx context.Context, root, path string) ([]byte, error) {
 	return branchOutput(ctx, root, "api", "--paginate", "--jq", filter, path)
 }
 
+// remoteConfigs holds each checkout's `git config --get-regexp ^remote\.`
+// read, started once, so the read may run beside other git calls.
+var remoteConfigs sync.Map
+
+// remoteConfig starts or joins the read of root's remote config and
+// returns its output, or false when git failed.
+func remoteConfig(ctx context.Context, root string) func() (string, bool) {
+	read, _ := remoteConfigs.LoadOrStore(root, sync.OnceValues(func() (string, bool) {
+		out, err := exec.CommandContext(ctx, "git", "-C", root, "config", "--get-regexp", `^remote\.`).Output()
+		return string(out), err == nil
+	}))
+	return read.(func() (string, bool))
+}
+
 // oneUnresolvedRemote reports whether the checkout has one remote and no
 // `gh repo set-default`, so the pulls read needs no `gh repo view`.
 func oneUnresolvedRemote(ctx context.Context, root string) bool {
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "config", "--get-regexp", `^remote\.`).Output()
-	return err == nil && os.Getenv("GH_REPO") == "" && remoteURLs(string(out)) == 1
+	out, ok := remoteConfig(ctx, root)()
+	return ok && os.Getenv("GH_REPO") == "" && remoteURLs(out) == 1
+}
+
+// branchNames holds each checkout's current-branch read, started once.
+var branchNames sync.Map
+
+// branchName starts or joins the read of root's current branch. Its exit
+// code tells a detached HEAD, exit 1, from a failed read.
+func branchName(ctx context.Context, root string) func() (string, int, error) {
+	read, _ := branchNames.LoadOrStore(root, sync.OnceValue(func() headRead {
+		cmd := exec.CommandContext(ctx, "git", "-C", root, "symbolic-ref", "--quiet", "--short", "HEAD")
+		out, err := cmd.Output()
+		code := -1
+		if cmd.ProcessState != nil {
+			code = cmd.ProcessState.ExitCode()
+		}
+		return headRead{strings.TrimSpace(string(out)), code, err}
+	}))
+	return func() (string, int, error) {
+		r := read.(func() headRead)()
+		return r.name, r.code, r.err
+	}
+}
+
+// headRead is one read of the current branch: its name, git's exit code
+// and git's error.
+type headRead struct {
+	name string
+	code int
+	err  error
+}
+
+// warmBranchReads starts the three git reads local-branch opens with side
+// by side: the origin, the current branch and the remote config. Each
+// later ask joins its read.
+func warmBranchReads(ctx context.Context, root string) {
+	if os.Getenv("FITNESS_INTERNAL_HOOK") != "" || report.Enabled() {
+		return
+	}
+	go gitx.OriginSlug(root)
+	go branchName(ctx, root)()
+	go remoteConfig(ctx, root)()
 }
 
 // remoteURLs counts the remote URLs in `git config --get-regexp` output, or
@@ -98,12 +165,11 @@ func remoteURLs(config string) int {
 }
 
 func currentBranch(ctx context.Context, root string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "symbolic-ref", "--quiet", "--short", "HEAD")
-	out, err := cmd.Output()
+	name, code, err := branchName(ctx, root)()
 	if err == nil {
-		return strings.TrimSpace(string(out)), nil
+		return name, nil
 	}
-	if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == 1 {
+	if code == 1 {
 		fmt.Fprintln(os.Stderr, "branch-check: detached HEAD; skipped.")
 		return "", nil
 	}

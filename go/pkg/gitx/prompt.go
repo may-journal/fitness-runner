@@ -2,7 +2,6 @@ package gitx
 
 import (
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 )
@@ -28,8 +27,8 @@ func ownSSH(dir string) bool {
 			return true
 		}
 	}
-	out, err := exec.Command("git", "-C", dir, "config", "--get", "core.sshCommand").Output()
-	return err == nil && strings.TrimSpace(string(out)) != ""
+	out, err := Repo(dir).run(SSHCommandCall...)
+	return err == nil && strings.TrimSpace(out) != ""
 }
 
 // DisablePrompts sets NoPrompt's settings in this process's environment, so

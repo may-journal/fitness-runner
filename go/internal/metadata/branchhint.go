@@ -1,0 +1,74 @@
+package metadata
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
+)
+
+// branchHint is what local-branch read for one branch last time: the base
+// repo of its PR and the issues it then read there. It only says which
+// reads to start early, and every judgment still reads GitHub anew.
+type branchHint struct {
+	Repo   string `json:"repo"`
+	Issues []int  `json:"issues"`
+}
+
+// hintFile is where the cache keeps the hint for branch of the checkout at
+// root, or "" without a cache folder.
+func hintFile(root, branch string) string {
+	cache, err := distribution.CacheDir()
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(root + "\x00" + branch))
+	return filepath.Join(cache, distribution.BranchHintsFolder, hex.EncodeToString(sum[:])+".json")
+}
+
+// readHint returns the hint kept for branch, empty when none is. A push
+// reads none, since its gate hands over what it read.
+func readHint(root, branch string) branchHint {
+	var hint branchHint
+	file := hintFile(root, branch)
+	if file == "" || os.Getenv("FITNESS_INTERNAL_HOOK") == "pre-push" {
+		return hint
+	}
+	if raw, err := os.ReadFile(file); err != nil || json.Unmarshal(raw, &hint) != nil {
+		return branchHint{}
+	}
+	return hint
+}
+
+// keepHint saves what this run read for branch when it differs from was.
+// A failed write only costs the next run its early start.
+func keepHint(root, branch string, was, now branchHint) {
+	file := hintFile(root, branch)
+	same := was.Repo == now.Repo && slices.Equal(was.Issues, now.Issues)
+	if raw, err := json.Marshal(now); file != "" && !same && err == nil {
+		writeHint(file, raw)
+	}
+}
+
+// writeHint puts raw at file through a rename, so no run reads half of it.
+func writeHint(file string, raw []byte) {
+	tmp := file + ".tmp"
+	made := os.MkdirAll(filepath.Dir(file), 0o700) == nil
+	if !made || os.WriteFile(tmp, raw, 0o600) != nil || os.Rename(tmp, file) != nil {
+		_ = os.Remove(tmp)
+	}
+}
+
+// startHinted starts reading the issues hint names, beside the PR read
+// that says whether the branch still closes them.
+func startHinted(ctx context.Context, hint branchHint, clients repoClients) {
+	if hint.Repo == "" || len(hint.Issues) == 0 {
+		return
+	}
+	go readIssues(hint.Issues, clients.get(ctx, hint.Repo))
+}
