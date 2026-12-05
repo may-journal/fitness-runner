@@ -16,7 +16,7 @@ func (s source) measureBodies(blocks []Block, view []byte) {
 	}
 	rows := lines(s.viewOr(view))
 	for _, t := range totals {
-		t.Tokens = tokens(strings.Join(rows[t.From:min(t.To-1, len(rows))], "\n"))
+		t.Tokens = rowTokens(rows[t.From:min(t.To-1, len(rows))])
 	}
 	for i := range blocks {
 		if t, ok := totals[blocks[i].Body.From]; ok {
@@ -54,15 +54,34 @@ func proseWords(text string) int {
 	return mdx.WordCount(strings.Join(mdx.BlankFenced(strings.Split(Markdown(text), "\n")), "\n"))
 }
 
-// tokens counts the tokens of code: each run of letters, digits and underscores, and each other visible character.
-func tokens(row string) int {
-	n := len(strings.FieldsFunc(row, func(r rune) bool { return !wordRune(r) }))
-	for _, r := range row {
-		if !wordRune(r) && !unicode.IsSpace(r) {
-			n++
-		}
+// rowTokens counts the tokens of rows, since no token spans a line break.
+func rowTokens(rows []string) int {
+	n := 0
+	for _, row := range rows {
+		n += tokens(row)
 	}
 	return n
+}
+
+// tokens counts the tokens of code: each run of letters, digits and underscores, and each other visible character.
+func tokens(row string) int {
+	n, inWord := 0, false
+	for _, r := range row {
+		word := wordRune(r)
+		if startsToken(r, word, inWord) {
+			n++
+		}
+		inWord = word
+	}
+	return n
+}
+
+// startsToken reports whether r opens a token: the first rune of a word, or any other visible character.
+func startsToken(r rune, word, inWord bool) bool {
+	if word {
+		return !inWord
+	}
+	return !unicode.IsSpace(r)
 }
 
 // wordRune reports a letter, digit or underscore, which a name or number is made of.

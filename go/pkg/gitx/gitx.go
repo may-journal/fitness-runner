@@ -15,9 +15,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -164,7 +166,7 @@ func (r Repo) detached() bool {
 // OriginSlug returns origin's lower-case GitHub owner/repo, empty when origin
 // is not on GitHub, and an error without origin.
 func (r Repo) OriginSlug() (string, error) {
-	out, err := r.run("remote", "get-url", "origin")
+	out, err := r.originURL()
 	if err != nil {
 		return "", err
 	}
@@ -173,6 +175,24 @@ func (r Repo) OriginSlug() (string, error) {
 		return "", nil
 	}
 	return strings.ToLower(m[1]), nil
+}
+
+// origins holds the origin address git gave for each repo, by absolute
+// path. A process that asks again starts no second git.
+var origins sync.Map
+
+// originURL is the address of r's origin as git prints it. An address is
+// kept once read, and a failed read is asked again.
+func (r Repo) originURL() (string, error) {
+	key, err := filepath.Abs(string(r))
+	if known, ok := origins.Load(key); ok && err == nil {
+		return known.(string), nil
+	}
+	out, runErr := r.run("remote", "get-url", "origin")
+	if runErr == nil && err == nil {
+		origins.Store(key, out)
+	}
+	return out, runErr
 }
 
 // Health is what a probe found wrong with a clone for checks that read its
@@ -191,7 +211,7 @@ func (r Repo) Probe() Health {
 		return Health{NotRepo: true}
 	}
 	shallow, _ := r.run("rev-parse", "--is-shallow-repository")
-	_, originErr := r.run("remote", "get-url", "origin")
+	_, originErr := r.originURL()
 	_, branchErr := r.run("symbolic-ref", "-q", "HEAD")
 	return Health{
 		Shallow:  strings.TrimSpace(shallow) == "true",

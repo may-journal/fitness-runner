@@ -433,7 +433,7 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	defer tracked.Remove()
 	defer stopOnInterrupt(tracked.Remove)()
 	hint := scopeHint(env, tracked.Files)
-	env = append(env, tracked.Env...)
+	env = append(append(env, tracked.Env...), lateNetworkEnv(checks)...)
 
 	start := time.Now()
 	fmt.Fprintln(os.Stderr, "Running checks:")
@@ -826,7 +826,7 @@ func isScript(bin string) bool {
 
 // describeCheck runs one check's --describe handshake.
 func describeCheck(name string, prog checkkit.Program) resolved {
-	desc, describeErr, overran := describe(prog)
+	desc, describeErr, overran := describeOnce(prog)
 	r := asLocal(resolved{name: name, prog: prog, desc: desc, describeErr: describeErr, overran: overran})
 	if describeErr == "" {
 		r.needs = cmp.Or(r.needs, protocolMismatch(name, desc), unhonored(name, desc))
@@ -897,26 +897,38 @@ func describeBuiltin(name string, prog checkkit.Program) (resolved, bool) {
 	return resolved{name: name, prog: prog, desc: desc}, true
 }
 
+// describeFailed starts the info note of a check that gave no metadata.
+const describeFailed = "--describe gave no metadata, so the check ran with defaults: "
+
 // describe asks a check binary for its metadata, returning the zero value and
 // an info note on failure. The handshake gets its own short budget and kill,
 // and overran reports one killed at it.
 func describe(prog checkkit.Program) (d checkkit.Describe, note string, overran bool) {
-	const failed = "--describe gave no metadata, so the check ran with defaults: "
+	line, note, overran := describeLine(prog)
+	if note != "" {
+		return d, note, overran
+	}
+	if err := json.Unmarshal(line, &d); err != nil {
+		return checkkit.Describe{}, describeFailed + err.Error(), false
+	}
+	return d, "", false
+}
+
+// describeLine runs prog with --describe and returns the JSON line it printed,
+// or the note saying why it gave none.
+func describeLine(prog checkkit.Program) (line []byte, note string, overran bool) {
 	cmd := prog.Command("--describe")
 	cmd.Env = append(os.Environ(), protocolVar())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	if err := cmd.Start(); err != nil {
-		return d, failed + err.Error(), false
+		return nil, describeFailed + err.Error(), false
 	}
 	if ok, overran := waitDescribe(cmd); !ok {
-		return d, failed + "it failed or ran past 2s", overran
+		return nil, describeFailed + "it failed or ran past 2s", overran
 	}
-	if err := json.Unmarshal(checkkit.LastJSONLine(stdout.Bytes()), &d); err != nil {
-		return checkkit.Describe{}, failed + err.Error(), false
-	}
-	return d, "", false
+	return checkkit.LastJSONLine(stdout.Bytes()), "", false
 }
 
 // waitDescribe waits for the handshake to exit cleanly within its short
@@ -1030,7 +1042,7 @@ func contextEnv(root string, checks []resolved, all bool, scope []string, msg st
 	env = append(append(env, gitx.NoPrompt(root)...), "GIT_OPTIONAL_LOCKS=0", "FITNESS_STAGED_FILES="+strings.Join(staged, "\n"))
 	env = append(env, scope...)
 	env = append(env, packages...)
-	env = append(env, networkEnv(root, checks, msg)...)
+	env = append(env, networkEnv(root, checks, msg, len(scope) > 0)...)
 	return append(env, "FITNESS_ENABLED_CHECKS="+strings.Join(checkNames(checks), "\n")), nil
 }
 
@@ -1137,26 +1149,52 @@ func runPool(root string, checks []resolved, passthrough, env []string, ends sta
 	}
 	sem := make(chan struct{}, par.Processes())
 	var wg sync.WaitGroup
-	for _, i := range startOrder(checks) {
-		c := checks[i]
-		release := acquire(sem, c)
-		fmt.Fprintf(os.Stderr, "  → %s\n", c.name)
+	start := func(i int, enter func() (release func())) {
 		wg.Add(1)
-		go func(i int, c resolved) {
+		go func() {
 			defer wg.Done()
-			defer release()
-			outcomes[i] = runOne(root, c, ends, passthrough, env, out.watch(i, heartbeat))
+			defer enter()()
+			outcomes[i] = runOne(root, checks[i], ends, passthrough, env, out.watch(i, heartbeat))
 			out.finish(i)
-		}(i, c)
+		}()
+	}
+	startWaiting(checks, start)
+	for _, i := range startOrder(checks) {
+		release := acquire(sem, checks[i])
+		fmt.Fprintf(os.Stderr, "  → %s\n", checks[i].name)
+		if !waitsOnline(checks[i]) {
+			start(i, func() func() { return release })
+		}
 	}
 	wg.Wait()
 	return outcomes
 }
 
+// startWaiting starts each check that waits on the network before any
+// other, one slot per core among themselves. Its progress line keeps its
+// place in the order, so it may print after the check began.
+func startWaiting(checks []resolved, start func(i int, enter func() (release func()))) {
+	slots := make(chan struct{}, par.Processes())
+	for i, c := range checks {
+		if waitsOnline(c) {
+			start(i, func() func() {
+				slots <- struct{}{}
+				return func() { <-slots }
+			})
+		}
+	}
+}
+
+// waitsOnline reports a fast check that reads GitHub or the network. It
+// outlasts the others while using no core.
+func waitsOnline(c resolved) bool {
+	return stageOf(c) != checkkit.StageTests && readsOnline(c.desc)
+}
+
 // acquire takes a pool slot for a fast check and returns what frees it. A
-// test runner takes none, so it never holds a slot the fast total counts on.
+// test runner or a check waiting on the network takes none.
 func acquire(sem chan struct{}, c resolved) (release func()) {
-	if stageOf(c) == checkkit.StageTests {
+	if stageOf(c) == checkkit.StageTests || waitsOnline(c) {
 		return func() {}
 	}
 	sem <- struct{}{}

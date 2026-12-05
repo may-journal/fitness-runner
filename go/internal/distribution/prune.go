@@ -1,6 +1,7 @@
 package distribution
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -88,7 +89,7 @@ func MarkUsed(program string) {
 // Prune deletes unused and superseded releases from cache once a day while
 // online, keeping inUse. online probes GitHub when no read answered lately.
 func Prune(cache string, inUse []string, online func() bool) []string {
-	if !dueForPrune(cache, online) {
+	if !holdsReleases(cache) || !dueForPrune(cache, online) {
 		return nil
 	}
 	recordFresh(cache, prunedName, true)
@@ -105,7 +106,40 @@ func Prune(cache string, inUse []string, online func() bool) []string {
 	p.prune(filepath.Join(root, checksFolder), nil)
 	p.prune(root, bundleKey)
 	p.prune(root, stagedSet)
+	pruneDescribes(filepath.Join(root, DescribesFolder))
 	return append(p.removed, pruneSuperseded(root, keep)...)
+}
+
+// DescribesFolder holds one saved `--describe` answer per check program,
+// under the cache folder.
+const DescribesFolder = "describes"
+
+// pruneDescribes deletes each saved answer in dir whose check program is
+// gone, and any file a stopped write left there.
+func pruneDescribes(dir string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		file := filepath.Join(dir, e.Name())
+		var saved struct {
+			Path string `json:"path"`
+		}
+		data, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(data, &saved) != nil || !exists(saved.Path) {
+			_ = os.Remove(file)
+		}
+	}
+}
+
+// holdsReleases reports whether cache holds anything a prune could delete:
+// a release, a check folder, or one a stopped prune set aside. A cache with
+// none is left alone, so its runs never probe GitHub for a prune.
+func holdsReleases(cache string) bool {
+	entries, _ := os.ReadDir(cache)
+	return slices.ContainsFunc(entries, func(e os.DirEntry) bool {
+		name := e.Name()
+		return name == checksFolder || name == checkSetsFolder ||
+			bundleKey.MatchString(name) || stagedSet.MatchString(name) || asideName.MatchString(name)
+	})
 }
 
 // dueForPrune reports whether a day passed since the last prune and GitHub

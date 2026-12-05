@@ -104,6 +104,7 @@ classDiagram
         +Keys
     }
     Describe --> ConfigKey : BB
+    runPool --> Requirement : CC
 
     style CheckBinary fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style Describe fill:#6d28d9,stroke:#4c1d95,color:#ffffff
@@ -195,6 +196,7 @@ Numbers on classes and letters on relationships match the callout table.
 | Z   | A check's metadata lists its requirements as typed values. | A misspelled requirement fails to build, and an unknown one skips the check. |
 | AA  | Resolution maps a check's deprecated scope onto its requirements, as scope `github` requires `github`. | Old checks keep their meaning under the new fields. |
 | BB  | A check's metadata lists the config keys it reads. | One check owns each key. |
+| CC  | The pool starts the checks that require GitHub or the network first, outside its slots. | They wait on an answer and use no core, so the run never ends late for them. |
 
 ## Monorepo layout
 

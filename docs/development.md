@@ -17,6 +17,10 @@ The spell-check dictionaries under [internal/spell/dict](https://github.com/may-
 
 See [docs/architecture-index.md](architecture-index.md) for the C4 model ([docs/architecture/](architecture/)). Every check but `local-branch` is its own program in [fitness-checks](https://github.com/may-journal/fitness-checks); `go/cmd/fitness-check-local-branch` holds the one the engine judges.
 
+## Comparing two builds
+
+Before any check starts, a run builds a code view and a comment view of each file and shares them. `sh scripts/views-digest.sh <fitness binary> <work tree>` prints the hash of that pack and its index. Run it with two builds on one tree; equal hashes mean both hand the checks the same bytes.
+
 ## Generated docs
 
 People edit the runner's docs as Markdown in [go/docs](../go/docs), which the binary embeds. That holds the topics, the llms page, and the rule of `local-branch`. Only the code's own facts are generated, by one command: `go -C go generate ./cmd/fitness`.
