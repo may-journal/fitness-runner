@@ -47,3 +47,10 @@ commits and pushes
    1. GIVEN Developer works with Claude Code in a fitness repo
       1. WHEN Claude edits or stops or starts a session
          1. THEN the hook shows the red checks Claude must fix
+8. Runs the repo's own tests before a push
+   1. GIVEN Developer has an executable `.githooks/pre-push.local`
+      1. WHEN I push a branch
+         1. THEN it runs after the shared checks
+         2. THEN a failing one refuses the push
+      2. WHEN I push only a branch deletion
+         1. THEN it does not run
