@@ -1132,6 +1132,19 @@ var zorp = 1
 			out, code := withPartner(t, example(t, "happyRepo", inComments(strings.TrimSpace(longSentence))), "prose-budget")
 			sees(t, out, code, 1, atEachFile("a sentence has 30 words (max 23)")...)
 		}},
+		{"300 commented Go files, the first and the last with a sentence past its limit: each is judged as it is alone", func(t *testing.T) {
+			t.Parallel()
+			long := "package many\n\n// " + strings.TrimSpace(longSentence) + "\nfunc Long() {}\n"
+			files := map[string]string{"many/a_first.go": long, "many/z_last.go": long}
+			for i := range 300 {
+				files[fmt.Sprintf("many/f%03d.go", i)] = fmt.Sprintf("package many\n\n// F%d returns %d.\nfunc F%d() int { return %d }\n", i, i, i, i)
+			}
+			out, code := withPartner(t, example(t, "happyRepo", files), "prose-budget")
+			sees(t, out, code, 1, "many/a_first.go:3: a sentence has 30 words (max 23)", "many/z_last.go:3: a sentence has 30 words (max 23)")
+			if found := strings.Count(out, "a sentence has"); found != 2 {
+				t.Errorf("the run must find the two long sentences alone, got %d findings:\n%s", found, out)
+			}
+		}},
 		{"wraps code duplicated in two files in duplicate-code ignore markers", func(t *testing.T) {
 			t.Parallel()
 			marked := "// duplicate-code:ignore-start\n" + dupClone + "// duplicate-code:ignore-end\n"

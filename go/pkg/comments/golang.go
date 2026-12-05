@@ -11,18 +11,44 @@ import (
 // goNotes reads the comments of Go source through go/parser. A file the
 // parser rejects, such as a template, is read by the C-style lexer.
 func goNotes(src []byte) []note {
+	notes, _ := readGo(src)
+	return notes
+}
+
+// goFile is one parse of a Go file, which its notes and its function bodies
+// share.
+type goFile struct {
+	fset *token.FileSet
+	file *ast.File
+}
+
+// parseGo parses Go source once, comments included, and reports whether it
+// parses. It resolves no identifiers, which no reader here looks at.
+func parseGo(src []byte) (goFile, bool) {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "", src, parser.ParseComments)
-	if err != nil {
-		return cNotes(lines(src), Lexer{})
+	file, err := parser.ParseFile(fset, "", src, parser.ParseComments|parser.SkipObjectResolution)
+	return goFile{fset: fset, file: file}, err == nil
+}
+
+// readGo reads the comments of Go source as goNotes does. It also returns
+// the parse they came from, or nil for a file that does not parse.
+func readGo(src []byte) ([]note, *goFile) {
+	parsed, ok := parseGo(src)
+	if !ok {
+		return cNotes(lines(src), Lexer{}), nil
 	}
+	return parsed.notes(src), &parsed
+}
+
+// notes turns each comment of the parsed src into a note.
+func (g goFile) notes(src []byte) []note {
 	text := string(src)
 	offs := newOffsets(text)
-	kept := goCodeGroups(file)
+	kept := goCodeGroups(g.file)
 	var notes []note
-	for _, group := range file.Comments {
+	for _, group := range g.file.Comments {
 		for _, c := range group.List {
-			start := fset.Position(c.Pos()).Offset
+			start := g.fset.Position(c.Pos()).Offset
 			n := offs.note(start, start+goCommentLen(text[start:], c.Text))
 			n.code = kept[group]
 			notes = append(notes, n)

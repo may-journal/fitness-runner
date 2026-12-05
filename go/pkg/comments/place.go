@@ -2,28 +2,27 @@ package comments
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"regexp"
 	"strings"
 )
 
-// placeSource places the blocks of one file holding src, then measures their function bodies from view, its code view or nil.
-func placeSource(blocks []Block, src, view []byte) {
+// place places the file's blocks, then measures their function bodies from view, its code view or nil.
+func (s source) place(blocks []Block, view []byte) {
 	if len(blocks) == 0 {
 		return
 	}
-	place := placer(blocks[0].Lang, src)
+	place := s.placer()
 	for i := range blocks {
 		place(&blocks[i])
 	}
-	measureBodies(blocks, src, view)
+	s.measureBodies(blocks, view)
 }
 
-// placer returns the function that places a block of src, an inline one always in a body.
-func placer(lang string, src []byte) func(b *Block) {
-	rows := lines(src)
-	found, braced := bodies(lang, src, rows)
+// placer returns the function that places a block of the file, an inline one always in a body.
+func (s source) placer() func(b *Block) {
+	lang := s.lang
+	rows := lines(s.src)
+	found, braced := s.bodies(rows)
 	return func(b *Block) {
 		sp, in := found.within(b.Line)
 		b.Body = Body{From: sp.from, To: sp.to}
@@ -36,18 +35,18 @@ func placer(lang string, src []byte) func(b *Block) {
 	}
 }
 
-// bodies returns a brace language's function bodies, through the parser for Go that parses.
-func bodies(lang string, src []byte, rows []string) (spans, bool) {
-	if lang == "go" {
-		if found, ok := goBodies(src); ok {
-			return found, true
+// bodies returns a brace language's function bodies, from the file's parse for Go that parses.
+func (s source) bodies(rows []string) (spans, bool) {
+	if s.lang == "go" {
+		if s.parsed != nil {
+			return s.parsed.bodies(), true
 		}
 		return braceBodies(lexedCode(rows, Lexer{})), true
 	}
-	if lang == "swift" {
-		return braceBodies(swiftCode(src)), true
+	if s.lang == "swift" {
+		return braceBodies(swiftCode(s.src)), true
 	}
-	lex, ok := lexers[lang]
+	lex, ok := lexers[s.lang]
 	if !ok {
 		return nil, false
 	}
@@ -76,21 +75,16 @@ func (sp span) encloses(line int) bool {
 	return sp.from < line && line < sp.to
 }
 
-// goBodies returns a Go file's function bodies, or false when it does not parse.
-func goBodies(src []byte) (spans, bool) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "", src, parser.SkipObjectResolution)
-	if err != nil {
-		return nil, false
-	}
+// bodies returns the parsed Go file's function bodies.
+func (g goFile) bodies() spans {
 	var found spans
-	ast.Inspect(file, func(n ast.Node) bool {
+	ast.Inspect(g.file, func(n ast.Node) bool {
 		if body := funcBody(n); body != nil {
-			found = append(found, span{fset.Position(body.Lbrace).Line, fset.Position(body.Rbrace).Line})
+			found = append(found, span{g.fset.Position(body.Lbrace).Line, g.fset.Position(body.Rbrace).Line})
 		}
 		return true
 	})
-	return found, true
+	return found
 }
 
 // funcBody returns the body of a function declaration or literal, or nil.

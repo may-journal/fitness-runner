@@ -55,3 +55,4 @@ runs
       1. WHEN `fitness comments` or a check reads it
          1. THEN comments are judged as prose
          2. THEN commented-out code is no code
+         3. THEN each of hundreds of files is judged as it is alone
