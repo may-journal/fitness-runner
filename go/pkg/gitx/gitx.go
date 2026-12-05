@@ -67,9 +67,62 @@ func gitReason(o checkkit.Outcome) string {
 	return o.Err.Error()
 }
 
-// run runs one git call under Deadline.
+// run runs one git call under Deadline, or joins the same call when Ahead
+// started it.
 func (r Repo) run(args ...string) (string, error) {
+	if started, ok := ahead.LoadAndDelete(r.callKey(args)); ok {
+		call := started.(*earlyCall)
+		<-call.done
+		return call.out, call.err
+	}
 	return r.input("", args...)
+}
+
+// ahead holds the git calls Ahead started, by repo and arguments.
+var ahead sync.Map
+
+// earlyCall is one git call started ahead of its ask, and its answer once
+// done closes.
+type earlyCall struct {
+	done chan struct{}
+	out  string
+	err  error
+}
+
+// callKey names one git call on r.
+func (r Repo) callKey(args []string) string {
+	return string(r) + "\x00" + strings.Join(args, "\x00")
+}
+
+// Ahead starts each of calls now, side by side. The next ask for the same
+// call on r joins it, and any later ask runs git again.
+func (r Repo) Ahead(calls ...[]string) {
+	for _, args := range calls {
+		call := &earlyCall{done: make(chan struct{})}
+		if _, loaded := ahead.LoadOrStore(r.callKey(args), call); loaded {
+			continue
+		}
+		go func() {
+			call.out, call.err = r.input("", args...)
+			close(call.done)
+		}()
+	}
+}
+
+// The calls a run of checks opens with, for Ahead: the staged files and
+// the user's ssh command.
+var (
+	StagedCall     = []string{"diff", "--cached", "--name-only"}
+	SSHCommandCall = []string{"config", "--get", "core.sshCommand"}
+)
+
+// OpeningCalls are the calls a run of checks will ask r, for Ahead. The
+// ssh command is among them only when the environment names none.
+func OpeningCalls() [][]string {
+	if envSSH() {
+		return [][]string{StagedCall}
+	}
+	return [][]string{StagedCall, SSHCommandCall}
 }
 
 // input runs one git call under Deadline, with stdin as its input.
@@ -90,7 +143,7 @@ func (r Repo) names(args ...string) ([]string, error) {
 
 // StagedFiles returns `git diff --cached --name-only`.
 func (r Repo) StagedFiles() ([]string, error) {
-	return r.names("diff", "--cached", "--name-only")
+	return r.names(StagedCall...)
 }
 
 // StagedSince returns what the index changes since rev.

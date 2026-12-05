@@ -24,11 +24,12 @@ type savedDescribe struct {
 	Line     json.RawMessage `json:"describe"`
 }
 
-// describeSlot is where the cache keeps one program's handshake, and the
-// stamp of its program file now.
+// describeSlot is where one program's handshake is kept, and the stamp of
+// its program file now. The answer lives beside a program in a folder
+// fitness manages, and in the cache folder for any other.
 type describeSlot struct {
-	file  string
-	stamp savedDescribe
+	beside, file string
+	stamp        savedDescribe
 }
 
 // describeOnce answers a compiled check's handshake from the cache while its
@@ -66,16 +67,41 @@ func slotFor(prog checkkit.Program) (slot describeSlot, ok bool) {
 	}
 	sum := sha256.Sum256([]byte(prog.Path + "\x00" + prog.Name))
 	slot.file = filepath.Join(cache, distribution.DescribesFolder, hex.EncodeToString(sum[:])+".json")
+	if folder := filepath.Dir(prog.Path); ownFolder(folder, cache) {
+		slot.beside = filepath.Join(folder, "."+filepath.Base(prog.Path)+"."+hex.EncodeToString(sum[:4])+".describe.json")
+	}
 	slot.stamp = savedDescribe{Path: prog.Path, Size: info.Size(), Mod: info.ModTime().UnixNano(), Inode: inodeOf(info), Protocol: checkkit.Protocol}
 	return slot, true
 }
 
-// read returns the handshake the slot holds when its stamp matches the
-// program file now.
+// ownFolder reports whether fitness manages folder, so it may keep a file
+// there: the folder of installed checks, or one inside the cache.
+func ownFolder(folder, cache string) bool {
+	if configured := os.Getenv(checkkit.ChecksDirEnv); configured != "" {
+		if abs, err := filepath.Abs(configured); err == nil && abs == folder {
+			return true
+		}
+	}
+	rel, err := filepath.Rel(cache, folder)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// read returns the handshake the slot holds, beside the program or in the
+// cache, when its stamp matches the program file now.
 func (s describeSlot) read() (d checkkit.Describe, ok bool) {
+	for _, file := range []string{s.beside, s.file} {
+		if d, ok = s.readFrom(file); ok {
+			return d, true
+		}
+	}
+	return d, false
+}
+
+// readFrom returns the handshake file holds when its stamp matches.
+func (s describeSlot) readFrom(file string) (d checkkit.Describe, ok bool) {
 	var saved savedDescribe
-	raw, err := os.ReadFile(s.file)
-	if err != nil || json.Unmarshal(raw, &saved) != nil || !saved.sameFile(s.stamp) {
+	raw, err := os.ReadFile(file)
+	if file == "" || err != nil || json.Unmarshal(raw, &saved) != nil || !saved.sameFile(s.stamp) {
 		return d, false
 	}
 	err = json.Unmarshal(saved.Line, &d)
@@ -97,23 +123,26 @@ func inodeOf(info os.FileInfo) uint64 {
 	return 0
 }
 
-// save keeps line, the program's handshake answer, in the slot. A failed
-// write only costs the next run a handshake.
+// save keeps line, the program's handshake answer, beside the program, or
+// in the cache when that folder takes no file. A failed write only costs
+// the next run a handshake.
 func (s describeSlot) save(line []byte) {
 	s.stamp.Line = line
 	raw, err := json.Marshal(s.stamp)
-	if err != nil || os.MkdirAll(filepath.Dir(s.file), 0o700) != nil {
+	if err != nil || s.beside != "" && replaceFile(s.beside, raw) {
 		return
 	}
-	replaceFile(s.file, raw)
+	if os.MkdirAll(filepath.Dir(s.file), 0o700) == nil {
+		replaceFile(s.file, raw)
+	}
 }
 
-// replaceFile writes data to file through a rename, so a run beside this
-// one never reads half of it.
-func replaceFile(file string, data []byte) {
-	tmp, err := os.CreateTemp(filepath.Dir(file), "describe-*")
+// replaceFile writes data to file through a rename and reports whether it
+// did. A run beside this one never reads half of it.
+func replaceFile(file string, data []byte) bool {
+	tmp, err := os.CreateTemp(filepath.Dir(file), ".fitness-write-*")
 	if err != nil {
-		return
+		return false
 	}
 	_, err = tmp.Write(data)
 	if err = cmp.Or(err, tmp.Close()); err == nil {
@@ -122,4 +151,5 @@ func replaceFile(file string, data []byte) {
 	if err != nil {
 		_ = os.Remove(tmp.Name())
 	}
+	return err == nil
 }

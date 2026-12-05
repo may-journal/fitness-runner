@@ -90,6 +90,7 @@ func buildPerfReport(checks []resolved, outcomes []outcome, rows []render.Row, e
 			FilesChecked: rows[i].FilesChecked,
 			BinaryBytes:  fileBytes(c.prog.Path),
 			ErrorLines:   len(rows[i].Errors),
+			Reused:       c.reused != nil,
 		}
 	}
 	return r

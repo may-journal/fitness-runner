@@ -2,7 +2,6 @@ package gitx
 
 import (
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 )
@@ -23,13 +22,16 @@ func NoPrompt(dir string) []string {
 
 // ownSSH reports whether the user chose the ssh command git runs.
 func ownSSH(dir string) bool {
-	for _, name := range []string{"GIT_SSH_COMMAND", "GIT_SSH"} {
-		if os.Getenv(name) != "" {
-			return true
-		}
+	if envSSH() {
+		return true
 	}
-	out, err := exec.Command("git", "-C", dir, "config", "--get", "core.sshCommand").Output()
-	return err == nil && strings.TrimSpace(string(out)) != ""
+	out, err := Repo(dir).run(SSHCommandCall...)
+	return err == nil && strings.TrimSpace(out) != ""
+}
+
+// envSSH reports whether the environment names the ssh command git runs.
+func envSSH() bool {
+	return os.Getenv("GIT_SSH_COMMAND") != "" || os.Getenv("GIT_SSH") != ""
 }
 
 // DisablePrompts sets NoPrompt's settings in this process's environment, so

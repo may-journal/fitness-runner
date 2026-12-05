@@ -344,6 +344,38 @@ func Test0003_3(t *testing.T) {
 				}
 			}
 		}},
+		{"a repo whose checks passed, run again with nothing changed", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", map[string]string{"notes.txt": "Some notes.\n"})
+			_, first := withReport(t, repo)
+			_, second := withReport(t, repo)
+			for _, name := range []string{"cspell", "markdown-links"} {
+				reusedPass(t, reported(t, first, name), reported(t, second, name))
+			}
+			if c := reported(t, second, "semantic-commit"); c.Reused {
+				t.Errorf("a check that reads the history must run every time, got %+v", c)
+			}
+		}},
+		{"a repo whose checks passed, then a text file that gains an unknown word", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", map[string]string{"notes.txt": "Some notes.\n"})
+			withReport(t, repo)
+			write(t, repo, map[string]string{"notes.txt": "Some notes.\n\nThe zorbleflux sits here.\n"})
+			out, report := withReport(t, repo)
+			if c := reported(t, report, "cspell"); c.Reused || c.Ok {
+				t.Errorf("cspell must run again and fail on the changed file, got %+v:\n%s", c, out)
+			}
+			if c := reported(t, report, "markdown-links"); c.Reused {
+				t.Errorf("a changed tracked file must start every check again, got %+v", c)
+			}
+		}},
+		{"a repo whose checks passed, then a run in GitHub Actions and one with FITNESS_NO_CACHE", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", nil)
+			withReport(t, repo)
+			noneReused(t, repo, "GITHUB_ACTIONS=true", "GITHUB_WORKSPACE="+repo)
+			noneReused(t, repo, "FITNESS_NO_CACHE=1")
+		}},
 	}.run(t)
 }
 

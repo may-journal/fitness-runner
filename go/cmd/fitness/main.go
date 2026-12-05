@@ -128,6 +128,9 @@ type resolved struct {
 	// required makes the check's internal error fail the run, as
 	// requiredChecks or --require asked.
 	required bool
+	// reused is the check's saved clean pass when its inputs still hash the
+	// same, so this stage starts no process for it.
+	reused *savedPass
 }
 
 // outcome is one finished check, in dispatch order.
@@ -385,6 +388,7 @@ func run(argv []string) int {
 // environment. A failure to select them or to read git ends the run as a
 // setup error after the setup's cleanup.
 func runSelected(s setup, argv []string) int {
+	startGitReads(s.root, argv)
 	checks, passthrough, err := selectedChecks(s.root, argv)
 	var env []string
 	if err == nil {
@@ -399,6 +403,30 @@ func runSelected(s setup, argv []string) int {
 		return runStages(s, checks, env, changed)
 	}
 	return runChecks(s.root, s.perfPath, checks, passthrough, env, s.cleanup)
+}
+
+// startGitReads starts the git reads every run opens with, beside the
+// selection of its checks. A run of the whole suite also shares the tracked
+// files, so it starts listing them too.
+func startGitReads(root string, argv []string) {
+	gitx.Repo(root).Ahead(gitx.OpeningCalls()...)
+	if spec, _ := parseArgv(argv); spec == "" {
+		trackedAhead = walkfs.PrepareTracked(root)
+	}
+}
+
+// trackedAhead shares the tracked-file list a suite run lists while it
+// selects its checks, or is nil once a stage took it.
+var trackedAhead func() (walkfs.Shared, error)
+
+// takeTracked shares the list startGitReads started, or lists the tracked
+// files now when it started none.
+func takeTracked(root string) (walkfs.Shared, error) {
+	if started := trackedAhead; started != nil {
+		trackedAhead = nil
+		return started()
+	}
+	return walkfs.ShareTracked(root)
 }
 
 // runChecks runs checks in one pool with env and passthrough, prints the
@@ -428,8 +456,9 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	all := checks
 	checks, skipped := applicable(root, checks, env, tracked.Paths)
 	checks, failedFetches := withoutFailedFetches(checks)
-	tracked, env = withViews(root, checks, env, tracked)
-	tracked, env = withTestScan(root, checks, env, tracked)
+	checks, passes := reusePasses(root, checks, passthrough, env, tracked)
+	tracked, env = withViews(root, started(checks), env, tracked)
+	tracked, env = withTestScan(root, started(checks), env, tracked)
 	defer tracked.Remove()
 	defer stopOnInterrupt(tracked.Remove)()
 	hint := scopeHint(env, tracked.Files)
@@ -439,6 +468,7 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	fmt.Fprintln(os.Stderr, "Running checks:")
 	outcomes := runPool(root, checks, passthrough, env, clock.start(start))
 	clock.spend(start, checks, outcomes)
+	passes.keep(checks, outcomes)
 
 	rows, totals := summarize(checks, outcomes, hint)
 	totals.Ms = time.Since(start).Milliseconds()
@@ -953,7 +983,7 @@ func shareTrackedFiles(root string, checks []resolved) (walkfs.Shared, error) {
 	if len(checks) < 2 {
 		return walkfs.Shared{Remove: func() {}}, nil
 	}
-	return walkfs.ShareTracked(root)
+	return takeTracked(root)
 }
 
 // running holds the process group of every running check, so an interrupt
@@ -1154,7 +1184,7 @@ func runPool(root string, checks []resolved, passthrough, env []string, ends sta
 		go func() {
 			defer wg.Done()
 			defer enter()()
-			outcomes[i] = runOne(root, checks[i], ends, passthrough, env, out.watch(i, heartbeat))
+			outcomes[i] = runOrReuse(root, checks[i], ends, passthrough, env, out.watch(i, heartbeat))
 			out.finish(i)
 		}()
 	}
@@ -1220,6 +1250,15 @@ func stageRank(c resolved) int {
 		return 0
 	}
 	return 1
+}
+
+// runOrReuse answers with c's saved pass when the stage reuses it, and
+// runs the check otherwise.
+func runOrReuse(root string, c resolved, ends stageEnds, passthrough, env []string, w watch) outcome {
+	if c.reused != nil {
+		return reusedOutcome(c.reused, w.stderr)
+	}
+	return runOne(root, c, ends, passthrough, env, w)
 }
 
 // runOne execs a single check in its own process group, and kills the group

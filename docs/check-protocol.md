@@ -120,6 +120,18 @@ Org mode runs every check, so each owes the runner one more rule. In a repo it d
 
 A check's `requires` names what it needs beyond its documents, and a run lacking one lists the check as skipped, saying why. `fitness --blob` skips one requiring `repo`, `diff` or `history`, and a run of no changed files, such as `--all` or `--dir`, one requiring `diff`. When the GitHub probe gets no answer, a run skips an uncached one requiring `github` or `network`. A cached one runs and judges what it can, while any run skips a requirement this fitness does not know.
 
+## Reused passes
+
+A local run of two or more checks reuses a check's last clean pass while its inputs hash the same. It starts no process for that check. A clean pass exits 0 with no error, note or line on stderr, and a run reuses it for up to a day.
+
+The inputs are the check's program, its `--describe` answer and the run's arguments. They hold `PATH`, `HOME` and every `FITNESS_` and `GIT_` variable. They also hold the size, time and inode of every tracked file and of the run's own files. So a change to any of them starts every check again.
+
+### What never reuses a pass
+
+A test runner or a script never does. Nor does a check that requires `diff`, `history`, `github` or `network`, so a check that reads any of those must declare it. A check whose verdict follows something else a run cannot see, such as the clock or an ignored file, sets `cache` to `never`.
+
+A run in GitHub Actions reuses nothing. Neither does a run of one check, such as `fitness cspell`, or any run with `FITNESS_NO_CACHE` set. A reused pass shows as any pass does, with its saved file count.
+
 ## Changed files
 
 A scoped run lists changed files in `FITNESS_CHANGED_FILES`: the staged files locally, or a pull request's diff against its base. A push to `main` or `fitness --all` leaves it unset, so every file is checked.

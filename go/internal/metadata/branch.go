@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
+	"github.com/may-journal/fitness-runner/go/pkg/par"
 )
 
 // LocalBranch judges live metadata through the normal check result protocol.
@@ -22,11 +24,12 @@ func LocalBranch(root string, args []string) (checkkit.Result, error) {
 	if len(args) != 0 {
 		return checkkit.Fail(0, "usage: fitness branch-check"), nil
 	}
+	ctx, cancel := context.WithDeadline(context.Background(), pushDeadline())
+	defer cancel()
+	warmBranchReads(ctx, root)
 	if skip, ok := skipBranch(root); ok {
 		return skip, nil
 	}
-	ctx, cancel := context.WithDeadline(context.Background(), pushDeadline())
-	defer cancel()
 	branches, err := branchContexts(ctx, root)
 	if err != nil {
 		return branchReadResult(err), nil
@@ -75,25 +78,27 @@ func (c repoClients) get(ctx context.Context, repo string) aftereffect.Client {
 }
 
 func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, clients repoClients) checkkit.Result {
+	hint := readHint(root, branch.Name)
+	startHinted(ctx, hint, clients)
 	pr, repo, err := pushedPR(ctx, root, branch.Name)
 	if err != nil || pr == nil {
-		return noBranchPR(root, branch.Name, err)
+		return noBranchPR(root, branch.Name, hint, err)
 	}
-	pr.BaseSHA = currentBase(ctx, root, repo, pr)
 	gh := clients.get(ctx, repo)
 	b := blobChecker{root}
-	plans, err := branchPlans(ctx, root, repo, branch.Tip, pr)
+	closed := b.closedIssues(pr.Body)
+	go readIssues(uniqueIssues(closed), gh)
+	pr.BaseSHA = currentBase(ctx, root, repo, pr)
+	plans, err := readBranch(ctx, root, repo, branch.Tip, pr)
 	if err != nil {
 		return branchReadResult(err)
 	}
-	if err := readBranchChangelog(ctx, root, branch.Tip, pr); err != nil {
-		return branchReadResult(err)
-	}
 	own, others := localPlans(plans, repo)
-	nums := append(b.closedIssues(pr.Body), own...)
-	readAhead(pr, uniqueIssues(nums), gh)
+	nums := uniqueIssues(append(closed, own...))
+	heads := readAhead(pr, nums, gh)
+	keepHint(root, branch.Name, hint, branchHint{Repo: repo, Issues: nums, Heads: heads})
 	errs := judgeBranchPR(pr, gh, b)
-	issues, readErrs := readIssues(uniqueIssues(nums), gh)
+	issues, readErrs := readIssues(nums, gh)
 	errs = append(errs, readErrs...)
 	errs = append(errs, judgeBranchPlans(issues, repo, b)...)
 	otherErrs, otherChecked := judgeOtherPlans(ctx, others, clients, b)
@@ -103,12 +108,15 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, cl
 }
 
 // readAhead starts the GitHub reads the judgments below ask for, side by
-// side. The client keeps each answer, so each judgment finds its own waiting.
-func readAhead(pr *branchPR, issues []int, gh aftereffect.Client) {
+// side, and reports whether the open heads are among them. The client
+// keeps each answer, so each judgment finds its own waiting.
+func readAhead(pr *branchPR, issues []int, gh aftereffect.Client) (heads bool) {
 	go readIssues(issues, gh)
-	if pr.EntryFiles != nil && len(addedEntries(*pr.EntryFiles)) > 0 {
+	heads = pr.EntryFiles != nil && len(addedEntries(*pr.EntryFiles)) > 0
+	if heads {
 		go gh.OpenHeads()
 	}
+	return heads
 }
 
 // judgeOtherPlans judges the Plans the branch names in other repos of its
@@ -124,23 +132,33 @@ func judgeOtherPlans(ctx context.Context, others map[string][]int, clients repoC
 	return errs, checked
 }
 
-// readBranchChangelog gives pr the local tip's entry files and commits, so
-// pr-check judges them before the push.
-func readBranchChangelog(ctx context.Context, root, tip string, pr *branchPR) error {
-	files, err := branchEntryFiles(ctx, root, tip, pr)
-	pr.EntryFiles = &files
-	if err != nil {
+// readBranch reads the branch's Plan trailers, entry files and commits
+// from git side by side. It gives pr the local tip's entry files and
+// commits, so pr-check judges them before the push.
+func readBranch(ctx context.Context, root, repo, tip string, pr *branchPR) ([]gitx.PlanRef, error) {
+	var plans []gitx.PlanRef
+	var files []aftereffect.FileChange
+	var commits []string
+	errs := par.Map(3, 3, func(i int) (err error) {
+		switch i {
+		case 0:
+			plans, err = branchPlans(ctx, root, repo, tip, pr)
+		case 1:
+			files, err = branchEntryFiles(ctx, root, tip, pr)
+		default:
+			commits, err = branchCommits(ctx, root, tip, pr)
+		}
 		return err
-	}
-	commits, err := branchCommits(ctx, root, tip, pr)
-	pr.Commits = &commits
-	return err
+	})
+	pr.EntryFiles, pr.Commits = &files, &commits
+	return plans, cmp.Or(errs...)
 }
 
 // noBranchPR is the result for a branch whose PR read failed or found no
-// open PR, which skips the branch.
-func noBranchPR(root, branch string, err error) checkkit.Result {
+// open PR. Either skips the branch, and no open PR drops its hint.
+func noBranchPR(root, branch string, hint branchHint, err error) checkkit.Result {
 	if err == nil {
+		keepHint(root, branch, hint, branchHint{})
 		fmt.Fprintf(os.Stderr, "branch-check: no open PR for %s:%s; skipped.\n", gitx.OriginSlug(root), branch)
 	}
 	return branchReadResult(err)

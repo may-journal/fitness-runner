@@ -21,6 +21,10 @@ See [docs/architecture-index.md](architecture-index.md) for the C4 model ([docs/
 
 Before any check starts, a run builds a code view and a comment view of each file and shares them. `sh scripts/views-digest.sh <fitness binary> <work tree>` prints the hash of that pack and its index. Run it with two builds on one tree; equal hashes mean both hand the checks the same bytes.
 
+`sh scripts/edit-hook-time.sh <fitness binary> <checks folder>` times the Claude Code edit hook on one new Markdown file in a temporary repo. Each run gets a new cache folder, as requirement 0005.7 gives it, and `KEEP_CACHE=1` shares one. The checks folder is the one `sh tests/install-checks.sh` prints.
+
+`sh scripts/report-diff.sh <base fitness> <new fitness> <work tree>` runs `fitness --all` with both builds and prints `same` when their reports match once times are masked. It runs the new build twice, so the last run reuses saved passes, and prints each run's wall time and peak memory.
+
 ## Generated docs
 
 People edit the runner's docs as Markdown in [go/docs](../go/docs), which the binary embeds. That holds the topics, the llms page, and the rule of `local-branch`. Only the code's own facts are generated, by one command: `go -C go generate ./cmd/fitness`.
