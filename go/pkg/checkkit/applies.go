@@ -57,7 +57,7 @@ func PatternsOf(d Describe) (Patterns, error) {
 		if field.pattern == "" {
 			continue
 		}
-		re, err := regexp.Compile(field.pattern)
+		re, err := compile(field.pattern)
 		if err != nil {
 			return Patterns{}, fmt.Errorf("%s pattern %q does not compile: %w", field.name, field.pattern, err)
 		}
