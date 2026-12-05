@@ -163,6 +163,16 @@ func placeCompiled(t *testing.T, folder, name, check string) string {
 	return described.Summary
 }
 
+// placeScript puts a script check in folder under name, in place of any
+// program there, that describes summary.
+func placeScript(t *testing.T, folder, name, summary string) {
+	t.Helper()
+	placed := filepath.Join(folder, "fitness-check-"+name)
+	_ = os.Remove(placed)
+	script := scriptDiscovery(`{"name":"`+name+`","summary":"`+summary+`"}`, name+" ran")
+	mustDo(t, os.WriteFile(placed, []byte(script), 0o755))
+}
+
 // bundleDiscovery places the installed runner alone in a fresh folder, as a clean
 // install of the engine leaves it, and returns the folder.
 func bundleDiscovery(t *testing.T) string {
