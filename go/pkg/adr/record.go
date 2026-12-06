@@ -26,7 +26,7 @@ type Record struct {
 
 // numberPrefix matches what comes before the decision in an ADR title: the
 // ADR word, its number and a separator.
-var numberPrefix = regexp.MustCompile(`(?i)^(?:ADR\b[\s#:-]*)?(?:\d+(?:\s*[—–:.\-]+\s*|\s+))?`)
+var numberPrefix = regexp.MustCompile(`(?i)^(?:ADR\b[\s#:-]*)?(?:\d+(?:\s*[\x{2014}\x{2013}:.\-]+\s*|\s+))?`)
 
 // statusLine matches a `Status: accepted` line and takes its text.
 var statusLine = regexp.MustCompile(`(?i)^[\s>*_-]*status[\s*_]*:[\s*_]*(.*?)[\s*_]*$`)
@@ -103,5 +103,5 @@ func statusOf(text string) (string, string) {
 	if !ok {
 		status, note = "Proposed", strings.TrimSpace(text)
 	}
-	return status, strings.TrimLeft(strings.TrimSpace(note), ";,:— ")
+	return status, strings.TrimLeft(strings.TrimSpace(note), ";,:\u2014 ")
 }

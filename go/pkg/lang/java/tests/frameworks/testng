@@ -2,11 +2,15 @@
 # and through Gradle's useTestNG(). Both write JUnit XML beside TestNG's own
 # testng-results.xml, which the check does not read.
 # cspell:ignore testng
+
 name: TestNG
 group: org.testng
 import: org.testng
+
 hint: Gradle runs TestNG tests only when the test task calls useTestNG()
-# @Test on a class runs each of its public methods as a test, but not the
-# @BeforeTest and @AfterTest setup methods, which carry their own marks.
+
+# @Test on a class runs each of its public methods as a test. The
+# @BeforeTest and @AfterTest setup methods carry their own marks, so they
+# are no tests.
 tests: Test
 classes: Test

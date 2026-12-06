@@ -25,7 +25,7 @@ Numbers match the callout table. "Screen" is what the person reads: terminal out
 
 | #   | Description | Why                                                        |
 | --- | ----------- | ---------------------------------------------------------- |
-| 1   | Persona     | Developer or AI agent — same CLI, same exit-code contract. |
+| 1   | Persona     | Developer or AI agent: same CLI, same exit-code contract. |
 | 2   | Screen      | What the person reads in the terminal or on GitHub.        |
 | 3   | Action      | A command, edit or post the person makes.                  |
 | 4   | System      | A step fitness, a hook or a workflow takes for them.       |

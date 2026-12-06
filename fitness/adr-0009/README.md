@@ -1,4 +1,4 @@
-# 0009 — Repos add local checks; only external policy replaces or disables a bundled one
+# 0009: Repos add local checks; only external policy replaces or disables a bundled one
 
 A repo adds checks, and the org bar stays whole.
 

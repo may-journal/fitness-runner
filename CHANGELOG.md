@@ -848,7 +848,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 - Feat: publish reusable `pr-check` and `plan-check` workflows (`workflow_call`) that install the checks and validate a calling repo's PR or Plan bodies.
 - Feat: a repo adopts them by calling the workflows instead of copying the logic.
-- Docs: add `docs/adoption.md` — the reusable-workflow callers, the version policy, and the org-wide rollout path (org required workflow plus the org `.github` repo).
+- Docs: add `docs/adoption.md`: the reusable-workflow callers, the version policy, and the org-wide rollout path (org required workflow plus the org `.github` repo).
 - Chore: fitness-runner keeps its own `pr-check` and `plan-check` built from source, so it tests its unreleased changes while others call the reusable ones.
 
 ### 2026.09.26.1611
@@ -925,7 +925,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.09.23.2217
 
-- Chore: delete `.github/scripts/update-tap.sh` — the repo no longer generates or pushes a Homebrew formula.
+- Chore: delete `.github/scripts/update-tap.sh`, since the repo no longer generates or pushes a Homebrew formula.
 - Chore: remove the `tap` job from `.github/workflows/release.yml`, so a version tag publishes the `go install` source and per-platform tarballs only.
 - Docs: drop the Homebrew tap from the README Distribution section and the architecture index; the tracking issue (#47) is closed as won't-do.
 
@@ -991,7 +991,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 - Feat: the repo is public, so `go install github.com/may-journal/fitness-runner/go/cmd/...` resolves through the Go module proxy; all 32 binaries install and run from a clean environment.
 - Chore: the Homebrew tap is deferred to issue #47; its release automation is in place and skips politely until the tap exists.
-- Docs: plan 03 flips the public-flip and go-install verification boxes — only the tap items remain open, each annotated with the issue.
+- Docs: plan 03 flips the public-flip and go-install verification boxes; only the tap items remain open, each annotated with the issue.
 
 ### 2026.07.19.0852
 
@@ -1004,21 +1004,21 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 - Fix: release versions derive from the changelog heading instead of hand-cut semver: timestamp `2026.07.19.0837` maps to tag `go/v0.20260719.837`.
 - Fix: the major stays 0 because Go reserves higher majors for `/vN` module paths, and date and minute keep their ordering.
-- Feat: add `.github/scripts/release-tag.sh` — prints the tag for the newest heading; the release workflow refuses any tag that does not match it.
-- Docs: README and plan 03 state the one-version rule — the pre-commit stamper owns the version, releases only transcribe it.
+- Feat: add `.github/scripts/release-tag.sh`, which prints the tag for the newest heading; the release workflow refuses any tag that does not match it.
+- Docs: README and plan 03 state the one-version rule: the pre-commit stamper owns the version, releases only transcribe it.
 
 ### 2026.07.19.0837
 
 - Feat: add the release workflow: every `go/vX.Y.Z` tag cross-compiles static tarballs for darwin and linux on both architectures, plus a checksums file.
 - Feat: it publishes a GitHub Release with the newest CHANGELOG section as its notes.
 - Feat: add `.github/scripts/update-tap.sh`, which pushes a Homebrew formula built from the release checksums to `may-journal/homebrew-tap`; the job skips until `TAP_PUSH_TOKEN` exists.
-- Docs: add `docs/plans/03-publish.md` — the publishing milestone in the may-journals template: pre-flight history audit, release automation, brew tap, verification last.
+- Docs: add `docs/plans/03-publish.md`, the publishing milestone in the may-journals template: pre-flight history audit, release automation, brew tap, verification last.
 
 ### 2026.07.19.0821
 
 - Docs: README gains a Distribution section: three decided channels layered on one artifact host.
 - Docs: they are `go install` via the Go module proxy, GitHub Releases with per-platform tarballs, and a Homebrew tap the release workflow bumps.
-- Docs: the upgrade story is stated per channel — re-run with `@latest`, grab the next release, or `brew upgrade`.
+- Docs: the upgrade story is stated per channel: re-run with `@latest`, grab the next release, or `brew upgrade`.
 - Docs: the CHANGELOG timestamp stays the internal version; releases are semver tags in `go/vX.Y.Z` subdirectory-module form, used as plain `@vX.Y.Z`.
 
 ### 2026.07.19.0812
@@ -1041,7 +1041,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 - Docs: rename the research doc to `docs/research/0001-prose-cognitive-complexity.md`.
 - Docs: research docs now carry a `NNNN-` number prefix, matching the ADR convention (`docs/architecture/adr/0001-...`), so they order by arrival.
-- Chore: a pure `git mv` — content, front matter, and relative paths are unchanged.
+- Chore: a pure `git mv`: content, front matter, and relative paths are unchanged.
 
 ### 2026.07.18.1930
 
@@ -1052,7 +1052,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.07.18.1909
 
-- Feat: `changelog-bullets` now judges every `###` section of CHANGELOG.md, not only the newest — count errors name their section.
+- Feat: `changelog-bullets` now judges every `###` section of CHANGELOG.md, not only the newest; count errors name their section.
 - Docs: rewrite the entire changelog history into compliance (219 findings to zero), keeping every heading byte-identical and facts and issue refs intact.
 - Docs: essays split into typed bullets, and thin sections fill from their commits' real diffs.
 - Docs: the check README now documents whole-file semantics.
@@ -1060,23 +1060,23 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.07.18.1848
 
-- Feat: add the `changelog-bullets` check — the newest CHANGELOG section must be 3-5 bullets, each under 365 characters, each with a semantic type prefix.
+- Feat: add the `changelog-bullets` check: the newest CHANGELOG section must be 3-5 bullets, each under 365 characters, each with a semantic type prefix.
 - Chore: enable it in this repo's dogfood list (19 checks) and add it to the catalog (29 names).
-- Docs: rewrite the previous entry to comply — it was one 1,230-character bullet, precisely the style this check exists to end.
+- Docs: rewrite the previous entry to comply; it was one 1,230-character bullet, precisely the style this check exists to end.
 
 ### 2026.07.18.1844
 
 - Perf: cspell lookups binary-search the embedded sorted dictionary bytes with a `sync.Map` memo: zero startup parsing, 7.2x faster on small repos, ~30ms here.
 - Perf: jscpd hashes tokens directly (FNV-1a 64) without a shared intern map, so hashing runs in parallel: 2.3x faster at half the memory.
-- Docs: both changes proven behavior-identical — a 216k-word differential test for the spell engine and byte-identical clone statistics on two corpora.
+- Docs: both changes proven behavior-identical: a 216k-word differential test for the spell engine and byte-identical clone statistics on two corpora.
 - Fix: the earlier "27ms process baseline" was a shell-timer artifact (node startup inside the timed window); the real baseline is ~3ms.
 
 ### 2026.07.18.1821
 
-- Perf: parallelize file scanning inside the heavy checks — the full 18-check dogfood suite drops from ~111ms to ~68-76ms.
+- Perf: parallelize file scanning inside the heavy checks: the full 18-check dogfood suite drops from ~111ms to ~68-76ms.
 - Feat: add `internal/par`, a generic deterministic worker pool: results keep input order, so parallelism never changes a check's output; ordering tests pin it.
 - Refactor: the pool backs `walkfs.ScanFiles`, the cspell per-file loop, jscpd's read-and-lex phase (detection stays serial on shared hash tables), and `go-complexity` parsing.
-- Chore: `go-complexity` flagged the new pool's own `Map` at 6 before it could land — the clamp logic became a helper.
+- Chore: `go-complexity` flagged the new pool's own `Map` at 6 before it could land, so the clamp logic became a helper.
 
 ### 2026.07.18.1819
 
@@ -1103,12 +1103,12 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 ### 2026.07.18.1721
 
 - Fix: `go build -o bin` fails when the gitignored `bin/` directory does not exist yet, breaking fresh clones, the pre-commit hook, and CI alike.
-- Build: every build command — hooks, CI, README, architecture docs — now runs `mkdir -p bin` first.
+- Build: every build command (hooks, CI, README, architecture docs) now runs `mkdir -p bin` first.
 - Test: the release gate checks the linux platform entries with a strings.HasPrefix filter, since darwin no longer verifies.
 
 ### 2026.07.18.1720
 
-- Feat: the repo is npm-free — plan 02 complete and archived; cloning and building requires exactly one tool: Go.
+- Feat: the repo is npm-free and plan 02 is complete and archived; cloning and building requires exactly one tool: Go.
 - Feat: `go/internal/sharedconf` embeds the shared configs, cached on demand by content key, as the fallback after local config and an installed `@mayjournal/fitness-shared`.
 - Feat: the Go `fitness-stamp-changelog` restamps the first heading of a staged CHANGELOG.md and re-stages it; the timestamp is now the version.
 - Chore: deleted package.json, package-lock.json, `node_modules`, .npmrc, .nvmrc, node scripts, npm publish workflows, the node CI action, and `@mayjournal/fitness-shared`; CI is two Go jobs.
@@ -1116,7 +1116,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.07.18.1556
 
-- Feat: retire the TypeScript implementation — the Go suite is now the only fitness runner.
+- Feat: retire the TypeScript implementation; the Go suite is now the only fitness runner.
 - Chore: deleted `packages/runner`, `packages/checks` (26 TypeScript checks), `packages/checks-bundle`, the legacy `.fitnessrc.js`, and the go-parity harness (26/27 byte-parity proven first).
 - Docs: each check's rule docs moved to `go/cmd/fitness-check-<name>/README.md`, the `read-repo-first` banner points there, and README and the C4 docs are rewritten for Go.
 - Refactor: `packages/shared` survives as a configs-only npm package of eslint, prettier, vitest, and cspell data; build machinery, bin scripts, and runtime sources go.
@@ -1124,13 +1124,13 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.07.18.1524
 
-- Chore: merge the go-rewrite branch to main — a fast-forward (the branch was strictly ahead), so no merge commit and no hook exception needed.
+- Chore: merge the go-rewrite branch to main: a fast-forward (the branch was strictly ahead), so no merge commit and no hook exception needed.
 - Docs: archive the completed milestone plan to `plans/archive/01-go-rewrite.md` with `status: completed` front matter per the plan-doc convention.
 - Docs: the README Go-runner section now links to the archived plan.
 
 ### 2026.07.18.1521
 
-- Feat: land plan 01 section 5 — lock it in; plan 01 is fully checked off.
+- Feat: land plan 01 section 5 and lock it in; plan 01 is fully checked off.
 - Feat: the go-parity harness (`npm run parity:go`) diffs every Go check's ok, errors, and filesChecked against its TypeScript twin; 27/27 agree, jscpd counts excepted.
 - Ci: CI gains `go` (gofmt/vet/build/test), `go-parity`, and `fitness-ts` jobs; the `fitness` job now runs the Go suite.
 - Feat: dogfood cutover: `.fitnessrc.json` carries the full 23-check list, and `npm run fitness` runs the Go runner (~1.9s vs ~6.5s for TypeScript); `npm run fitness:ts` stays CI-gated.
@@ -1181,7 +1181,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 - Docs: add `plans/01-go-rewrite.md`, the milestone plan to rebuild the runner and every check in Go as zero-dependency static binaries.
 - Docs: one stdlib-only binary per check plus a `fitness` runner, speaking an exec protocol with JSON results.
 - Docs: checks port one at a time with TypeScript parity; the dep-heavy four (prettier, eslint, vitest-coverage-full, swiftlint) come last, each decided on arrival.
-- Docs: the plan follows the may-journals template — numbered title, Goal, numbered checkbox sections, verification last.
+- Docs: the plan follows the may-journals template: numbered title, Goal, numbered checkbox sections, verification last.
 - Chore: bump `@typescript-eslint/eslint-plugin` + `@typescript-eslint/parser` 8.63.0 → 8.64.0, `eslint-plugin-jsdoc` 63.0.13 → 63.1.0, and `knip` 6.26.0 → 6.27.0 to satisfy `dependency-currency`; full build/fitness/lint suite verified on the updated tree.
 
 ### 2026.07.10.2041
@@ -1247,12 +1247,12 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 - Chore: Prettier uses `prettier-plugin-packagejson` for conventional `package.json` field order; `package-lock.json` joins `.prettierignore`.
 - Refactor: one source of truth for check registration: `Check.folder` plus a registry-built `RunContext.checkFolderByName` replace `CHECK_TO_FOLDER`; a test keeps enum and registry in sync.
 - Refactor: shared `quoteForShell` (`src/utils/shellQuote.ts`) used by eslint, prettier, and cspell; a shared Vitest config loader (`src/checks/vitest-config`) used by both coverage checks.
-- Refactor: shared exec helpers — `execSyncResult()` with `EXEC_OPTS`, and `buildExecCheckResult()` — adopted by eslint, prettier, cspell, vitest-coverage-full, and changelog-updated.
+- Refactor: shared exec helpers (`execSyncResult()` with `EXEC_OPTS`, and `buildExecCheckResult()`) adopted by eslint, prettier, cspell, vitest-coverage-full, and changelog-updated.
 - Fix: `markdown-no-bold-italic` ignores emphasis inside link blocks `[text](url)` so underscores in URLs or link text are not falsely flagged.
 
 ### 2026.03.07.1431
 
-- Fix: the runner dedupes `config.checks` by name — `checksFromConfigList` keeps the first occurrence, so a check listed multiple times in `.fitnessrc` runs once.
+- Fix: the runner dedupes `config.checks` by name: `checksFromConfigList` keeps the first occurrence, so a check listed multiple times in `.fitnessrc` runs once.
 - Test: the release gate checks the linux platform entries with a strings.HasPrefix filter, since darwin no longer verifies.
 - Refactor: extract `runImpl` to satisfy the eslint complexity ceiling.
 
@@ -1307,19 +1307,19 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 ### 2026.02.22.1359
 
 - Fix: make the README Mermaid flowchart edge labels readable; the theme gains `textColor` and `labelColor`, so yes/no arrow labels stop blending in.
-- Docs: reroute the context edges — `buildContext(staged, inlineFragment, checks, passthrough)` now feeds `runChecks`, and the single-check `contextInline` fragment hangs off the resolved checks.
+- Docs: reroute the context edges: `buildContext(staged, inlineFragment, checks, passthrough)` now feeds `runChecks`, and the single-check `contextInline` fragment hangs off the resolved checks.
 - Docs: annotate `getStagedContext()` with its mechanism (`git diff --cached` → stagedFiles).
 
 ### 2026.02.22.1332
 
-- Feat: the runner uses check-registered `contextInline` — no check-name logic remains in the runner.
+- Feat: the runner uses check-registered `contextInline`, so no check-name logic remains in the runner.
 - Feat: the `Check` type gains optional `contextInline` (argName, contextKey); `ContextInline` is exported.
 - Feat: `semantic-commit` registers `--message` → `proposedCommitMessage`; the commit-msg hook uses `--message="$(cat "$1")"`.
 - Docs: update README and the flow diagram.
 
 ### 2026.02.22.1322
 
-- Docs: the runner-no-check-names plan lands on check-registered context — `contextInline` (and a future `contextPath`) on the `Check` type.
+- Docs: the runner-no-check-names plan lands on check-registered context: `contextInline` (and a future `contextPath`) on the `Check` type.
 - Docs: `.fitnessrc` needs no change under the chosen approach.
 - Docs: the plan doc slims from exploratory options down to the decision (139 lines removed).
 
@@ -1331,14 +1331,14 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.02.22.1247
 
-- Refactor: abstract check dependencies out of the runner — `getColumns` moves to `src/utils/terminal` so the runner has no check-specific imports.
+- Refactor: abstract check dependencies out of the runner: `getColumns` moves to `src/utils/terminal` so the runner has no check-specific imports.
 - Refactor: `read-repo-first` no longer exports `getColumns`.
 - Test: the release gate checks the linux platform entries with a strings.HasPrefix filter, since darwin no longer verifies.
 
 ### 2026.02.22.1241
 
 - Docs: align the README Mermaid code-flow diagram with the real runner flow.
-- Docs: nodes now name the actual functions — `resolveCheckSpec`, `resolveChecksBySpec`, `buildContext`.
+- Docs: nodes now name the actual functions: `resolveCheckSpec`, `resolveChecksBySpec`, `buildContext`.
 - Docs: the spec-defined branch appears in the flow.
 
 ### 2026.02.16.1646
@@ -1357,7 +1357,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 ### 2026.02.16.1900
 
 - Refactor: `changelog-updated` exports its human-facing message consts (`MSG_*`).
-- Refactor: the implementation reuses the exported consts — one source for the copy.
+- Refactor: the implementation reuses the exported consts: one source for the copy.
 - Test: the release gate checks the linux platform entries with a strings.HasPrefix filter, since darwin no longer verifies.
 
 ### 2026.02.16.1800
@@ -1376,23 +1376,23 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 - Feat: ESLint adds natural ascending `sort-keys` for object keys in `.ts`/`.cjs`/`.js`/`.mjs`; the ESLint check covers `.cjs`/`.js`/`.mjs`, and object literals are reordered.
 - Feat: add Prettier (`eslint-config-prettier`, sort-json, CI format job, exported config); the Prettier check runs `prettier --check` on staged files or repo, skipping without config.
-- Feat: the runner renders table feedback — a colspan row per failed check, errors contextual to the row, dynamic width via `getColumns` from read-repo-first.
+- Feat: the runner renders table feedback: a colspan row per failed check, errors contextual to the row, dynamic width via `getColumns` from read-repo-first.
 - Docs: sync main and checks READMEs with the registry, add rules-front-matter README and `fitnessFunctions` to the eslint-check README, and update the flow diagram.
-- Fix: `rules-front-matter` rejects empty `fitnessFunctions` and `relatedConfigurations` arrays — at least one entry per array.
+- Fix: `rules-front-matter` rejects empty `fitnessFunctions` and `relatedConfigurations` arrays; at least one entry per array.
 
 ### 2026.02.16.1500
 
 - Feat: results render in a cli-table3 table: Check, Status, Files, Time columns, bold white headers, chalk green/red for results, errors, and totals.
 - Feat: `read-repo-first` asks Y/N to confirm familiarity with checks, lists enabled ones with a plain-path Src column for IDE links, and runs first.
-- Fix: `read-repo-first` drops its TTY requirement — feedback displays for Agent/User contexts and always passes; the `FITNESS_READ_REPO_CI_ONLY_DO_NOT_USE_OTHERWISE` bypass leaves CI.
+- Fix: `read-repo-first` drops its TTY requirement: feedback displays for Agent/User contexts and always passes; the `FITNESS_READ_REPO_CI_ONLY_DO_NOT_USE_OTHERWISE` bypass leaves CI.
 - Chore: consolidate the cursor rules into `fitness-checks.mdc`, removing the per-check rule files.
 - Chore: add `eslint.config.d.ts` for ESM package compatibility; package and gitignore updates for the consolidated rules.
 
 ### 2026.02.16.1400
 
 - Feat: add `package.json` exports so downstream projects can reuse the shared configs.
-- Feat: the exported entries — `./eslint.config`, `./vitest.config`, `./tsconfig.cjs`, and `./cspell` (raw `cspell.json` data).
-- Build: ship the config files in the npm package — the `files` list adds them beside `dist`.
+- Feat: the exported entries: `./eslint.config`, `./vitest.config`, `./tsconfig.cjs`, and `./cspell` (raw `cspell.json` data).
+- Build: ship the config files in the npm package: the `files` list adds them beside `dist`.
 
 ### 2026.02.16.1300
 
@@ -1411,7 +1411,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.02.16.1005
 
-- Feat: the runner adds feedback dressing — "Please fix these items."
+- Feat: the runner adds feedback dressing: "Please fix these items."
 - Refactor: hoist the messages to shared consts.
 - Test: the release gate checks the linux platform entries with a strings.HasPrefix filter, since darwin no longer verifies.
 
@@ -1419,7 +1419,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 - Docs: add the `read-repo-first` check design doc (`plans/read-repo-first-check.md`).
 - Docs: frame the problem as machine-checkable proxies for a behavioral rule, with four directions: structure-only validation, staged correlation, advisory no-op, and configurable hybrid.
-- Docs: draft recommendation — start with structure-only validation (numbered folders at the repo root) as the minimal viable check.
+- Docs: draft recommendation: start with structure-only validation (numbered folders at the repo root) as the minimal viable check.
 
 ### 2026.02.15.1700
 
@@ -1438,7 +1438,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.02.15.1500
 
-- Refactor: the node-version check compares `.nvmrc` to the current Node only — the earlier nvm-subshell validation (with a process.version fallback) is removed.
+- Refactor: the node-version check compares `.nvmrc` to the current Node only; the earlier nvm-subshell validation (with a process.version fallback) is removed.
 - Ci: the CI script runs `nvm use` when available.
 - Fix: default the strategy matrix `fromJson(needs.discover.outputs.checks)` to `'[]'` when the checks output is empty.
 
@@ -1457,7 +1457,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.02.15.0100
 
-- Refactor: the runner takes a single CLI flag — `--check=` only.
+- Refactor: the runner takes a single CLI flag: `--check=` only.
 - Feat: the commit-msg path rides as a positional.
 - Feat: staged context is always built.
 - Test: the release gate checks the linux platform entries with a strings.HasPrefix filter, since darwin no longer verifies.
@@ -1471,12 +1471,12 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 ### 2026.02.15.1100
 
 - Feat: a commit-msg hook runs `semantic-commit`; the check merges into a single file; cursor rules point to the check READMEs.
-- Feat: the `changelog` check requires `### yyyy.mm.dd.HHMM` — every `###` heading must match, and the section format matches the package version.
+- Feat: the `changelog` check requires `### yyyy.mm.dd.HHMM`: every `###` heading must match, and the section format matches the package version.
 - Feat: `changelog-updated` suggests up to 10 random words from the staged diff when overlap is too low.
 - Chore: remove the duplicate check-node-version script and check-node; ci runs `npm run fitness` only.
 
 ### 2026.02.15.1000
 
 - Feat: add the fitness config (`.fitnessrc.ts`) and config loader; turn on all checks (changelog, semantic-commit).
-- Feat: add the `changelog-updated` check — fuzzy-matches the staged diff to the changelog, checking only changed lines, not the whole file.
+- Feat: add the `changelog-updated` check: fuzzy-matches the staged diff to the changelog, checking only changed lines, not the whole file.
 - Refactor: colocate tests with source; merge the runner tests.

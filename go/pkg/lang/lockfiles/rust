@@ -1,3 +1,3 @@
-# Cargo rewrites its lockfile on every build, and no language module covers
+# Cargo rewrites its lockfile on every build. No language module covers
 # Rust yet, so the lockfile is named here for the checks that skip lockfiles.
 Cargo.lock

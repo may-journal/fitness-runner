@@ -83,7 +83,7 @@ Numbers on nodes and letters on arrows match the callout table.
 | #   | Description                                                                                             | Why                                                         |
 | --- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | 1   | Developer or agent invokes `fitness`.                                                                   | Same entry as system context.                               |
-| 2   | `go/cmd/fitness` — `main.go` routes the subcommands, else argv, resolve, execute, render.               | No build step, no interpreter startup.                      |
+| 2   | `go/cmd/fitness`: `main.go` routes the subcommands, else argv, resolve, execute, render.               | No build step, no interpreter startup.                      |
 | 3   | Loads `.fitnessrc.json` (stdlib encoding/json); a lone legacy script config earns a migration hint.     | Config a compiled runner can parse anywhere.                |
 | 4   | Ordered check list: the CLI name, else `allChecks`, which the language module registry lists.           | One place for check resolution (single name or full list).  |
 | 5   | Bounded goroutine pool; a stage's total running out kills each of its checks' process groups.            | Parallelism bounds wall-clock at the slowest check.         |
@@ -116,8 +116,8 @@ Numbers on nodes and letters on arrows match the callout table.
 
 `go/cmd/fitness` produces an ordered name list. It resolves each name to a local check, else `local-branch`, which the engine judges itself, else an installed `fitness-check-<name>` program:
 
-1. A CLI name (`fitness prettier`) — run only that check; a name with no installed check is an error naming its install command.
-2. Otherwise — every installed check minus [ignores](../../go/pkg/lang/ignores): unclaimed ones sorted, then each [language module](../../go/pkg/lang/langs/langs.go)'s, sorted.
+1. A CLI name (`fitness prettier`) runs only that check; a name with no installed check is an error naming its install command.
+2. Otherwise, every installed check minus [ignores](../../go/pkg/lang/ignores): unclaimed ones sorted, then each [language module](../../go/pkg/lang/langs/langs.go)'s, sorted.
 
 Every check runs in every repo and passes clean with zero files when it does not apply. A name with no check of that name fails the run. A leftover `checks` key in `.fitnessrc.json` is ignored with a one-line stderr warning. Each language module reads its own check options from that file, so the shared loader names no language.
 
@@ -136,7 +136,7 @@ fitness-checks links the public `go/pkg` packages, such as the language modules,
 | `FITNESS_STAGED_FILES`   | git staged paths (node_modules stripped)    |
 | `FITNESS_CTX_MESSAGE`    | `--message` value for context-inline checks |
 
-Built by the runner before dispatch — not a separate registry.
+Built by the runner before dispatch, not a separate registry.
 
 ## Body mode
 

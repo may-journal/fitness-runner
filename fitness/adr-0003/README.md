@@ -1,4 +1,4 @@
-# 0003 — Every workflow provides native GitHub feedback
+# 0003: Every workflow provides native GitHub feedback
 
 Every workflow job reports its outcome natively.
 

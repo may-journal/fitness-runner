@@ -1,8 +1,8 @@
 name: Mint the automation App token
 description: >-
   Check that the automation App's secrets reached this repo, then mint a
-  one-hour App token, so a missing secret fails with its name instead of a
-  vague error from the token action.
+  one-hour App token. A missing secret then fails with its name instead of
+  a vague error from the token action.
 inputs:
   app-id:
     description: The App's id, from the AUTOMATION_APP_ID secret.

@@ -120,7 +120,7 @@ func Test0003_2(t *testing.T) {
 		{"asks for help", func(t *testing.T) {
 			t.Parallel()
 			out, code := fitness(t, example(t, "happyRepo", nil), nil, "--help")
-			sees(t, out, code, 0, "fitness — run the configured checks.", "fitness init")
+			sees(t, out, code, 0, "fitness: run the configured checks.", "fitness init")
 		}},
 		{"a hook name fitness does not know", func(t *testing.T) {
 			t.Parallel()
@@ -816,6 +816,19 @@ func Test0003_7(t *testing.T) {
 			}
 			if "# local-branch\n\n"+got.Body != repoFile(t, "go/docs/runner/local-branch.md") || !strings.Contains(got.Body, "## Usage") {
 				t.Errorf("the body is not go/docs/runner/local-branch.md after its title, with its usage:\n%s", got.Body)
+			}
+		}},
+		{"a repo with fitness installed: `--help`, `llms`, `docs` and `list` print no em dash", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", nil)
+			for _, command := range []string{"--help", "llms", "docs", "list"} {
+				out, code := fitness(t, repo, nil, command)
+				sees(t, out, code, 0)
+				for _, line := range strings.Split(out, "\n") {
+					if strings.ContainsRune(line, '—') {
+						t.Errorf("fitness %s prints an em dash: %q", command, line)
+					}
+				}
 			}
 		}},
 		{"mistypes a check name", func(t *testing.T) {

@@ -62,8 +62,8 @@ Numbers on nodes and letters on arrows match the callout table. Each container n
 | #   | Description                                                                                      | Why                                                         |
 | --- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
 | 1   | Same actor as system context.                                                                    | All runs start at the fitness binary.                       |
-| 2   | Same agent actor as system context.                                                              | Agents never link checks — they invoke the CLI.             |
-| 3   | `fitness` — the runner and `local-branch`. It runs each installed fitness-checks program as its own process. | The engine ships alone; checks still cannot share state. |
+| 2   | Same agent actor as system context.                                                              | Agents never link checks; they invoke the CLI.             |
+| 3   | `fitness`: the runner and `local-branch`. It runs each installed fitness-checks program as its own process. | The engine ships alone; checks still cannot share state. |
 | 4   | The installer, the release tool, and `fitness-ci`, which runs the workflow steps.                | Shipped beside the bundle or built by CI; not part of any run. |
 | 5   | Optional `.fitnessrc.json` with per-check options, and the files checks lint, format, or scan.   | Every check runs on every tracked file; no path is ignored. |
 | 6   | Installed checks exec these, the way each language module finds them.                            | Peer tools resolved at runtime, never bundled.              |
@@ -89,4 +89,4 @@ Numbers on nodes and letters on arrows match the callout table. Each container n
 
 There is no list of checks to keep in sync: each check detects whether its language, tool, config, or input is present. A leftover `checks` key is ignored with a one-line warning.
 
-Install and usage: [README.md](../../README.md). Artifacts ship through GitHub Releases and the public Go module proxy — see the README's Distribution section.
+Install and usage: [README.md](../../README.md). Artifacts ship through GitHub Releases and the public Go module proxy; see the README's Distribution section.
