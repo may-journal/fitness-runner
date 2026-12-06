@@ -3,6 +3,7 @@ package requirements
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -63,4 +64,28 @@ func keptPasses(t *testing.T, repo string, stood []string, file string) []string
 	}
 	slices.Sort(kept)
 	return kept
+}
+
+// declaredCheck is goCheck's files for a local Go check called name. Its
+// Check literal starts with fields, and it reads files ending in ext.
+func declaredCheck(t *testing.T, name, fields, ext string) map[string]string {
+	t.Helper()
+	files := goCheck(t, name, t.TempDir())
+	main := "fitness/" + name + "/main.go"
+	files[main] = strings.Replace(files[main], "check.Check{", "check.Check{"+fields, 1)
+	files[main] = strings.Replace(files[main], `ctx.Files(".md")`, `ctx.Files("`+ext+`")`, 1)
+	// A check that reads Go files reads its own source, so the source
+	// spells its marker in two halves.
+	files[main] = strings.NewReplacer(`"TODO"`, `"TO"+"DO"`, "a TODO", "a to-do marker").Replace(files[main])
+	return files
+}
+
+// namesReused runs the suite in repo after change, and asserts md-names
+// reused its pass when reused says so, and ran again otherwise.
+func namesReused(t *testing.T, repo string, reused bool, change string) {
+	t.Helper()
+	out, report := withReport(t, repo)
+	if c := reported(t, report, "md-names"); c.Reused != reused || !c.Ok {
+		t.Errorf("after %s, a check that reads only Markdown names must pass, reused %v, got %+v:\n%s", change, reused, c, out)
+	}
 }

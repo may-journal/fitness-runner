@@ -45,12 +45,12 @@ type passCache struct {
 // reusePasses marks each check whose inputs hash as they did at its last
 // clean pass, so the pool starts no process for it. The cache it returns
 // keeps the passes of the checks that do run.
-func reusePasses(root string, checks []resolved, passthrough, env []string, tracked walkfs.Shared) ([]resolved, passCache) {
+func reusePasses(root string, checks []resolved, passthrough, env []string, tracked walkfs.Shared, changed unstagedFiles) ([]resolved, passCache) {
 	cache := openPasses(root, tracked)
 	if cache.file == "" {
 		return checks, cache
 	}
-	cache.keys = inputKeys(root, checks, passthrough, env, tracked)
+	cache.keys = inputKeys(root, checks, passthrough, env, tracked, changed)
 	marked := slices.Clone(checks)
 	for i, c := range marked {
 		marked[i].reused = cache.standing(c.name)
@@ -165,8 +165,7 @@ func started(checks []resolved) []resolved {
 // reusable reports whether c's verdict follows only what a run can hash.
 // The Reused passes section of docs/check-protocol.md lists what never is.
 func reusable(c resolved) bool {
-	opted := c.desc.Cache == checkkit.CacheNever || stageOf(c) == checkkit.StageTests
-	if opted || c.describeErr != "" || c.pending {
+	if c.desc.Cache == checkkit.CacheNever || c.describeErr != "" || c.pending {
 		return false
 	}
 	return readsOnlyFiles(checkkit.Effective(c.desc))
