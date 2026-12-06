@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/comments"
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
@@ -106,10 +107,10 @@ func stagedFiles(env []string) []string {
 // unstagedFiles waits for the files `git diff-files` lists as changed.
 type unstagedFiles func() ([]string, error)
 
-// startUnstaged starts `git diff-files` in root when the run may reuse a
+// startUnstaged starts `git diff-files` in root when a check may reuse a
 // pass, so git answers while the run picks its checks.
-func startUnstaged(root string, tracked walkfs.Shared) unstagedFiles {
-	if !reusesPasses(tracked) {
+func startUnstaged(root string, checks []resolved, tracked walkfs.Shared) unstagedFiles {
+	if _, err := distribution.CacheDir(); err != nil || !reusesPasses(tracked) || !slices.ContainsFunc(checks, reusable) {
 		return gitx.Repo(root).Unstaged
 	}
 	done := make(chan struct{})
@@ -155,7 +156,7 @@ func fileID(root, rel string, blobs map[string]walkfs.IndexBlob) string {
 	info, err := os.Lstat(file)
 	data, readErr := os.ReadFile(file)
 	if err != nil || readErr != nil {
-		return "missing"
+		return missing
 	}
 	h := sha1.New()
 	if len(blobs[rel].ID) == hex.EncodedLen(sha256.Size) {
@@ -165,6 +166,9 @@ func fileID(root, rel string, blobs map[string]walkfs.IndexBlob) string {
 	h.Write(data)
 	return blobID(walkfs.IndexBlob{ID: hex.EncodeToString(h.Sum(nil)), Mode: gitMode(info.Mode())})
 }
+
+// missing names a file that cannot be read, such as one deleted from disk.
+const missing = "missing"
 
 // gitMode is the index mode git gives a regular file of mode.
 func gitMode(mode os.FileMode) string {
@@ -329,13 +333,16 @@ func keyOf(c resolved, shared, reads string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// writeNames hashes each of paths, with the content of each file every
-// check reads, then where the list ends.
+// writeNames hashes each of paths and whether it is on disk, then where the
+// list ends. A file every check reads keeps its content.
 func (t treeContent) writeNames(h hash.Hash, paths []string) {
 	for _, file := range paths {
-		if readByAll(file) {
+		switch {
+		case readByAll(file):
 			writeField(h, file, t.ids[file])
-		} else {
+		case t.ids[file] == missing:
+			writeField(h, file, missing)
+		default:
 			writeField(h, file)
 		}
 	}

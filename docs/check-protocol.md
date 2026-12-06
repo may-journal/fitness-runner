@@ -138,7 +138,7 @@ The run names a file by the blob and mode git's index holds for it. It reads onl
 
 ### Checks that read names
 
-A check that reads only paths, such as a filename rule, sets `cache` to `names`. It then reads the names its patterns find, `.fitnessrc.json` and each `.gitattributes` file, and never their content. So an edit starts it again only when the set of paths it finds changes. One that also requires `repo` reads the names of all tracked files.
+A check that reads only paths, such as a filename rule, sets `cache` to `names`. It then reads the names its patterns find and whether each is on disk, `.fitnessrc.json` and each `.gitattributes` file, and never their content. So an edit starts it again only when the set of paths it finds changes. One that also requires `repo` reads the names of all tracked files.
 
 ### What never reuses a pass
 

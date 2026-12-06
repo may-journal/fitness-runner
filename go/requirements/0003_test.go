@@ -440,6 +440,8 @@ func Test0003_3(t *testing.T) {
 			write(t, repo, map[string]string{"guide.md": "# Guide\n\nA guide.\n"})
 			git(t, repo, "add", "guide.md")
 			namesReused(t, repo, false, "a new Markdown file")
+			mustDo(t, os.Remove(filepath.Join(repo, "guide.md")))
+			namesReused(t, repo, false, "a Markdown file deleted from disk")
 		}},
 		{"a repo whose local script declares the files it reads, then one Go file changes, then one Markdown file", func(t *testing.T) {
 			t.Parallel()

@@ -472,7 +472,7 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	if err != nil {
 		return setupFailed(err)
 	}
-	changed := startUnstaged(root, tracked)
+	changed := startUnstaged(root, checks, tracked)
 	all := checks
 	checks, skipped := applicable(root, checks, env, tracked.Paths)
 	checks, failedFetches := withoutFailedFetches(checks)
