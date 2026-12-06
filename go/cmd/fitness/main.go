@@ -472,10 +472,11 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	if err != nil {
 		return setupFailed(err)
 	}
+	changed := startUnstaged(root, checks, tracked)
 	all := checks
 	checks, skipped := applicable(root, checks, env, tracked.Paths)
 	checks, failedFetches := withoutFailedFetches(checks)
-	checks, passes := reusePasses(root, checks, passthrough, env, tracked)
+	checks, passes := reusePasses(root, checks, passthrough, env, tracked, changed)
 	tracked, env = withViews(root, started(checks), env, tracked)
 	tracked, env = withTestScan(root, started(checks), env, tracked)
 	defer tracked.Remove()

@@ -413,6 +413,54 @@ func Test0003_3(t *testing.T) {
 			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
 			startsReaders(t, repo, stood, "notes.md", "gofmt", "go-rule")
 		}},
+		{"a repo whose local test runner declares it reads only Go files, then one Markdown file changes, then one Go file", func(t *testing.T) {
+			t.Parallel()
+			files := declaredCheck(t, "go-tests", "Tests: true, Files: `\\.go$`, ", ".go")
+			files["notes.md"], files["tool/main.go"] = "# Notes\n\nSome notes.\n", changedGo("one")
+			repo := example(t, "happyRepo", files)
+			withReport(t, repo)
+			_, warm := withReport(t, repo)
+			stood := reusedNames(warm)
+			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
+			startsReaders(t, repo, stood, "notes.md", "go-tests", "markdown-links")
+			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
+			startsReaders(t, repo, stood, "tool/main.go", "markdown-links", "go-tests")
+		}},
+		{"a repo whose local check reads only the names of Markdown files, then one Markdown file changes, then a Go file is added, then a Markdown file", func(t *testing.T) {
+			t.Parallel()
+			files := declaredCheck(t, "md-names", "Names: true, Files: `\\.md$`, ", ".md")
+			files["notes.md"], files["tool/main.go"] = "# Notes\n\nSome notes.\n", changedGo("one")
+			repo := example(t, "happyRepo", files)
+			withReport(t, repo)
+			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
+			namesReused(t, repo, true, "a Markdown file's new content")
+			write(t, repo, map[string]string{"tool/more.go": changedGo("more")})
+			git(t, repo, "add", "tool/more.go")
+			namesReused(t, repo, true, "a new Go file")
+			write(t, repo, map[string]string{"guide.md": "# Guide\n\nA guide.\n"})
+			git(t, repo, "add", "guide.md")
+			namesReused(t, repo, false, "a new Markdown file")
+			mustDo(t, os.Remove(filepath.Join(repo, "guide.md")))
+			namesReused(t, repo, false, "a Markdown file deleted from disk")
+		}},
+		{"a repo whose local script declares the files it reads, then one Go file changes, then one Markdown file", func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"fitness/md-script/README.md": "# Markdown script\n\nPasses a repo of Markdown files.\n",
+				"fitness/md-script/check": "#!/bin/sh\n[ \"$1\" = --describe ] && { printf '%s\\n' '{\"name\":\"md-script\",\"files\":\"\\\\.md$\",\"cache\":\"files\"}'; exit 0; }\n" +
+					"echo '{\"ok\":true,\"errors\":[],\"filesChecked\":1}'\n",
+				"notes.md": "# Notes\n\nSome notes.\n", "tool/main.go": changedGo("one"),
+			}
+			repo := example(t, "happyRepo", files)
+			mustDo(t, os.Chmod(filepath.Join(repo, "fitness", "md-script", "check"), 0o755))
+			withReport(t, repo)
+			_, warm := withReport(t, repo)
+			stood := reusedNames(warm)
+			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
+			startsReaders(t, repo, stood, "tool/main.go", "md-script", "gofmt")
+			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
+			startsReaders(t, repo, stood, "notes.md", "gofmt", "md-script")
+		}},
 		{"a repo whose checks passed, then a run in GitHub Actions and one with FITNESS_NO_CACHE", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)

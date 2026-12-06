@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/comments"
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
@@ -48,7 +49,7 @@ func (t treeContent) config() string {
 
 // inputKeys hashes the inputs of each reusable check, as the Reused passes
 // section of docs/check-protocol.md lists them.
-func inputKeys(root string, checks []resolved, passthrough, env []string, tracked walkfs.Shared) map[string]string {
+func inputKeys(root string, checks []resolved, passthrough, env []string, tracked walkfs.Shared, changed unstagedFiles) map[string]string {
 	var able []resolved
 	for _, c := range checks {
 		if reusable(c) {
@@ -58,7 +59,7 @@ func inputKeys(root string, checks []resolved, passthrough, env []string, tracke
 	if len(able) == 0 {
 		return map[string]string{}
 	}
-	tree := readTree(root, tracked, env)
+	tree := readTree(root, tracked, env, changed)
 	shared := sharedInputs(passthrough, env)
 	reads := tree.readsOf(able)
 	out := make(map[string]string, len(able))
@@ -70,12 +71,12 @@ func inputKeys(root string, checks []resolved, passthrough, env []string, tracke
 
 // readTree names the content of the tracked files and the run's own. It
 // reads only the files git finds changed and those the index does not hold.
-func readTree(root string, tracked walkfs.Shared, env []string) treeContent {
+func readTree(root string, tracked walkfs.Shared, env []string, changed unstagedFiles) treeContent {
 	t := treeContent{root: root, tracked: tracked.Paths, ids: map[string]string{}}
 	t.scoped = scopedFiles(env)
 	t.isScoped = t.scoped != nil
 	t.staged = stagedFiles(env)
-	paths := unstaged(root, tracked, slices.Concat(tracked.Paths, t.scoped, t.staged, []string{conf.FileName}))
+	paths := unstaged(tracked, slices.Concat(tracked.Paths, t.scoped, t.staged, []string{conf.FileName}), changed)
 	hashed := par.Map(len(paths), 0, func(i int) string { return fileID(root, paths[i], tracked.Blobs) })
 	for i, file := range paths {
 		t.ids[file] = hashed[i]
@@ -103,11 +104,33 @@ func stagedFiles(env []string) []string {
 	return staged
 }
 
+// unstagedFiles waits for the files `git diff-files` lists as changed.
+type unstagedFiles func() ([]string, error)
+
+// startUnstaged starts `git diff-files` in root when a check may reuse a
+// pass, so git answers while the run picks its checks.
+func startUnstaged(root string, checks []resolved, tracked walkfs.Shared) unstagedFiles {
+	if _, err := distribution.CacheDir(); err != nil || !reusesPasses(tracked) || !slices.ContainsFunc(checks, reusable) {
+		return gitx.Repo(root).Unstaged
+	}
+	done := make(chan struct{})
+	var paths []string
+	var err error
+	go func() {
+		defer close(done)
+		paths, err = gitx.Repo(root).Unstaged()
+	}()
+	return func() ([]string, error) {
+		<-done
+		return paths, err
+	}
+}
+
 // unstaged lists the files to read: those git finds changed, and each of
 // judged with no blob in the index. Every tracked file is read when git
 // fails, or when git met a newer index than the listing did.
-func unstaged(root string, tracked walkfs.Shared, judged []string) []string {
-	changed, err := gitx.Repo(root).Unstaged()
+func unstaged(tracked walkfs.Shared, judged []string, listed unstagedFiles) []string {
+	changed, err := listed()
 	if err != nil || tracked.IndexChanged() {
 		changed = slices.Clone(tracked.Paths)
 	}
@@ -133,7 +156,7 @@ func fileID(root, rel string, blobs map[string]walkfs.IndexBlob) string {
 	info, err := os.Lstat(file)
 	data, readErr := os.ReadFile(file)
 	if err != nil || readErr != nil {
-		return "missing"
+		return missing
 	}
 	h := sha1.New()
 	if len(blobs[rel].ID) == hex.EncodedLen(sha256.Size) {
@@ -143,6 +166,9 @@ func fileID(root, rel string, blobs map[string]walkfs.IndexBlob) string {
 	h.Write(data)
 	return blobID(walkfs.IndexBlob{ID: hex.EncodeToString(h.Sum(nil)), Mode: gitMode(info.Mode())})
 }
+
+// missing names a file that cannot be read, such as one deleted from disk.
+const missing = "missing"
 
 // gitMode is the index mode git gives a regular file of mode.
 func gitMode(mode os.FileMode) string {
@@ -156,7 +182,7 @@ func gitMode(mode os.FileMode) string {
 // checks that share them hash those files once.
 func patternsKey(d checkkit.Describe) string {
 	d = checkkit.Effective(d)
-	return strings.Join([]string{fmt.Sprint(checkkit.Requiring(d, checkkit.RequiresRepo)), d.Files, d.Exclude, d.Needs}, "\x00")
+	return strings.Join([]string{fmt.Sprint(checkkit.Requiring(d, checkkit.RequiresRepo)), namesOnly(d), d.Files, d.Exclude, d.Needs}, "\x00")
 }
 
 // readsOf hashes, for each distinct patternsKey among checks, the content
@@ -179,28 +205,67 @@ func (t treeContent) readsOf(checks []resolved) map[string]string {
 	return out
 }
 
-// readBy hashes the content a check described by d reads. That is every
-// tracked file when it requires the repo, else those its patterns find.
+// readBy hashes what a check described by d reads, its files or their
+// names alone. Those are every tracked file when it requires the repo, else
+// those its patterns find.
 func (t treeContent) readBy(d checkkit.Describe, f *finds) string {
 	h := sha256.New()
 	_, err := checkkit.PatternsOf(d)
 	e := checkkit.Effective(d)
+	names := namesOnly(d) != ""
 	if err != nil || checkkit.Requiring(e, checkkit.RequiresRepo) {
+		t.repoBy(h, names)
+	} else {
+		t.patternsBy(h, e, f, names)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// repoBy hashes into h every tracked file, or with names alone every
+// tracked path, and the run's scoped and staged files.
+func (t treeContent) repoBy(h hash.Hash, names bool) {
+	if !names {
 		writeField(h, "repo", fmt.Sprint(t.isScoped), t.whole, t.config())
 		t.writeFiles(h, t.scoped)
 		t.writeFiles(h, t.staged)
-		return hex.EncodeToString(h.Sum(nil))
+		return
 	}
+	writeField(h, "repo names", fmt.Sprint(t.isScoped), t.config())
+	for _, list := range [][]string{t.tracked, t.scoped, t.staged} {
+		t.writeNames(h, list)
+	}
+}
+
+// patternsBy hashes into h the files e's patterns find, and the files every
+// check reads. With names alone it hashes only the paths it finds.
+func (t treeContent) patternsBy(h hash.Hash, e checkkit.Describe, f *finds, names bool) {
 	files, exclude, needs := f.of(e.Files), f.of(e.Exclude), f.of(e.Needs)
 	reads := func(file string) bool {
 		i := f.at[file]
 		return found(files, i, true) && !found(exclude, i, false) || found(needs, i, false) || readByAll(file)
 	}
-	writeField(h, "files", fmt.Sprint(t.isScoped), t.names, t.config())
-	for _, list := range [][]string{t.tracked, t.scoped, t.staged} {
-		t.writeFiles(h, slices.DeleteFunc(slices.Clone(list), func(file string) bool { return !reads(file) }))
+	if names {
+		writeField(h, "names", fmt.Sprint(t.isScoped), t.config())
+	} else {
+		writeField(h, "files", fmt.Sprint(t.isScoped), t.names, t.config())
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	for _, list := range [][]string{t.tracked, t.scoped, t.staged} {
+		read := slices.DeleteFunc(slices.Clone(list), func(file string) bool { return !reads(file) })
+		if names {
+			t.writeNames(h, read)
+		} else {
+			t.writeFiles(h, read)
+		}
+	}
+}
+
+// namesOnly is CacheNames when d reads only the paths its patterns find,
+// else "".
+func namesOnly(d checkkit.Describe) string {
+	if d.Cache == checkkit.CacheNames {
+		return d.Cache
+	}
+	return ""
 }
 
 // finds holds, for each pattern a run's checks share, which of its paths
@@ -253,11 +318,12 @@ func readByAll(file string) bool {
 }
 
 // keyOf hashes c's inputs, given the hash of the files it reads. It returns
-// "" when c's program has no stamp, as a script has none.
+// "" for a program with no stamp, such as a script that declares no cache.
 func keyOf(c resolved, shared, reads string) string {
 	slot, stamped := slotFor(c.prog)
 	desc, err := json.Marshal(c.desc)
-	if !stamped || err != nil {
+	declared := slot.stamp.Path != "" && slices.Contains([]string{checkkit.CacheFiles, checkkit.CacheNames}, c.desc.Cache)
+	if !stamped && !declared || err != nil {
 		return ""
 	}
 	h := sha256.New()
@@ -265,6 +331,22 @@ func keyOf(c resolved, shared, reads string) string {
 	writeField(h, fmt.Sprint(slot.stamp.Size, slot.stamp.Mod, slot.stamp.Inode), strings.Join(checkDirEnv(c.name), "\n"))
 	writeField(h, reads)
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// writeNames hashes each of paths and whether it is on disk, then where the
+// list ends. A file every check reads keeps its content.
+func (t treeContent) writeNames(h hash.Hash, paths []string) {
+	for _, file := range paths {
+		switch {
+		case readByAll(file):
+			writeField(h, file, t.ids[file])
+		case t.ids[file] == missing:
+			writeField(h, file, missing)
+		default:
+			writeField(h, file)
+		}
+	}
+	writeField(h, "end")
 }
 
 // writeFiles hashes each of paths with its content, then where the list ends.

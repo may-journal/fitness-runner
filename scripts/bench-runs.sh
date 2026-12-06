@@ -5,6 +5,12 @@
 
 # The checks folder is the one `sh tests/install-checks.sh` prints.
 
+# Each run drops the variables hyperfine sets per run. A user's terminal
+# lacks them, and a check may key its own reuse on them.
+
+# BASE_CHECKS and NEW_CHECKS, when set, replace it for each build, to time
+# two builds of the checks under one fitness.
+
 # Each build runs each case 10 times unless runs says otherwise.
 
 # Cases is a list from cold, warm, markdown, code and hook, all by default.
@@ -68,10 +74,13 @@ event="{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Write\",\"tool_use_i
 # next prints a number no earlier call printed.
 next="n=\$((\$(cat '$work/count') + 1)); echo \$n >'$work/count'"
 cmd() { # cmd <build> <case> prints the timed command.
+  dir="$(eval echo "\${$(echo "$1" | tr a-z A-Z)_CHECKS:-}")"
+  dir="$(cd "${dir:-$checks}" && pwd)"
+  drop="env -u HYPERFINE_ITERATION -u HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET"
   if [ "$2" = hook ]; then
-    echo "cd '$hook_tree' && FITNESS_CACHE_DIR='$work/hook-$1' FITNESS_CHECKS_DIR='$checks' '$(eval echo "\$$1")' claude-hook <'$work/event'"
+    echo "cd '$hook_tree' && $drop FITNESS_CACHE_DIR='$work/hook-$1' FITNESS_CHECKS_DIR='$dir' '$(eval echo "\$$1")' claude-hook <'$work/event'"
   else
-    echo "cd '$repo' && NO_COLOR=1 FITNESS_CACHE_DIR='$work/cache-$1' FITNESS_CHECKS_DIR='$checks' '$(eval echo "\$$1")' --all"
+    echo "cd '$repo' && $drop NO_COLOR=1 FITNESS_CACHE_DIR='$work/cache-$1' FITNESS_CHECKS_DIR='$dir' '$(eval echo "\$$1")' --all"
   fi
 }
 prep() { # prep <build> <case> prints what runs before each timed run.

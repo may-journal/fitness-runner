@@ -23,7 +23,14 @@ var generatedDescribe = checkkit.Describe{
 	Name:    "generated",
 	Summary: "Fails when a file or region `go generate` writes is stale, or a Markdown file in go/docs lacks its title and summary.",
 	Scope:   checkkit.ScopeFiles,
+	Files:   generatedReads,
+	Cache:   checkkit.CacheFiles,
 }
+
+// generatedReads finds each file the check reads. That is the go module,
+// which `go run` builds, the local program and each file the generator
+// writes.
+const generatedReads = `^(go/|fitness/generated/check$|README\.md$|llms\.txt$|docs/checks\.md$)`
 
 // checkGenerated runs the generated check with args, as the check protocol
 // starts a check, and exits with its verdict.
@@ -81,8 +88,8 @@ func describeDrift(root string) []string {
 	if err != nil {
 		return []string{localProgram + ": " + err.Error()}
 	}
-	_, rest, _ := strings.Cut(string(script), "echo '")
-	line, _, _ := strings.Cut(rest, "'")
+	_, rest, _ := strings.Cut(string(script), "'{")
+	line, _, _ := strings.Cut("{"+rest, "'")
 	var got checkkit.Describe
 	if json.Unmarshal([]byte(line), &got) != nil || !reflect.DeepEqual(got, generatedDescribe) {
 		return []string{localProgram + ": its --describe line differs from generatedDescribe in go/cmd/fitness-release/generated.go; make them match"}

@@ -75,6 +75,8 @@ A check's `Run` gets a typed `Context`, and returns a `Result`.
 - `Files` is the pattern of the paths the check reads, its `files` field. An edit to any other file reuses its pass.
 - An error from `Run` reports info, which never fails a run.
 
+A check that reads only paths, such as a filename rule, also sets `Names`. Its pass then stands until a path `Files` finds is added, moved or deleted.
+
 ## Unit-test a check
 
 `check.Repo` writes a fixture repo, and `check.Judge` runs the check on it, so a test proves the rule both ways:
@@ -101,7 +103,7 @@ n=$(git ls-files '*.swift' | grep -c .)
 printf '{"ok":true,"errors":[],"filesChecked":%s}\n' "$n"
 ```
 
-The `--describe` line is optional. A script that answers no handshake runs once more for it, so answer it when the work is slow.
+The `--describe` line is optional. A script that answers no handshake runs once more for it, so answer it when the work is slow. A script reuses a pass only when its line sets `cache` to `files` or `names`, as the [check protocol](check-protocol.md#reused-passes) says.
 
 ## ADR and requirement checks
 

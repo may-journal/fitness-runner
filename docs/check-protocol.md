@@ -130,15 +130,19 @@ The inputs are the check's program, its `--describe` answer and the run's argume
 
 ### The files a check reads
 
-A check that requires `repo` reads every tracked file. Any other check reads the tracked, scoped and staged files that its `files` and `exclude` patterns find, and those its `needs` pattern finds. Every check also reads `.fitnessrc.json`, each `.gitattributes` file and the names of all tracked files. So a new, moved or deleted file starts every check again.
+A check that requires `repo` reads every tracked file. Any other check reads the tracked, scoped and staged files that its `files` and `exclude` patterns find, and those its `needs` pattern finds. Every check also reads `.fitnessrc.json` and each `.gitattributes` file, and all but a `names` check read the names of all tracked files. So a new, moved or deleted file starts those checks again.
 
 A check that reads the content of any other file must require `repo`, or widen its `files` pattern to find that file.
 
 The run names a file by the blob and mode git's index holds for it. It reads only the files `git diff-files` lists as changed since staged, and those the index lacks or git assumes unchanged. So a file written again with the same content starts no check.
 
+### Checks that read names
+
+A check that reads only paths, such as a filename rule, sets `cache` to `names`. It then reads the names its patterns find and whether each is on disk, `.fitnessrc.json` and each `.gitattributes` file, and never their content. So an edit starts it again only when the set of paths it finds changes. One that also requires `repo` reads the names of all tracked files.
+
 ### What never reuses a pass
 
-A test runner or a script never does. Nor does a check that requires `diff`, `history`, `github` or `network`. Nor does one whose `files` pattern finds the commit message. So a check that reads any of those must declare it.
+A script never does unless it sets `cache` to `files` or `names`, which says its verdict follows only the files it declares. A test runner reuses a pass as any check does, so its patterns must find every file its tests read. No check that requires `diff`, `history`, `github` or `network` does, nor one whose `files` pattern finds the commit message. So a check that reads any of those must declare it.
 
 A check whose verdict follows something else a run cannot see, such as the clock or an ignored file, sets `cache` to `never`.
 
