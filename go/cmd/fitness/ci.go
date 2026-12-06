@@ -96,13 +96,13 @@ func slowestFirst(checks []perfCheck) []perfCheck {
 func headline(t render.Totals) string {
 	total := t.Success + t.Failure + t.Info
 	if t.Failure == 0 && t.Info == 0 {
-		return fmt.Sprintf("✅ **All %d checks passed**%s — %d files scanned in %dms", total, render.Counts(t), t.Files, t.Ms)
+		return fmt.Sprintf("✅ **All %d checks passed**%s · %d files scanned in %dms", total, render.Counts(t), t.Files, t.Ms)
 	}
 	mark := "✅"
 	if t.Failure > 0 {
 		mark = "❌"
 	}
-	return fmt.Sprintf("%s **%d of %d checks passed**%s — %d files scanned in %dms",
+	return fmt.Sprintf("%s **%d of %d checks passed**%s · %d files scanned in %dms",
 		mark, t.Success, total, render.Counts(t), t.Files, t.Ms)
 }
 
@@ -152,10 +152,10 @@ func notices(rows []render.Row, limit int) []string {
 }
 
 // filesCell renders the files count; a negative count (a crash or timeout)
-// renders as a dash, matching the terminal table.
+// renders as "-", matching the terminal table.
 func filesCell(n int) string {
 	if n < 0 {
-		return "—"
+		return "-"
 	}
 	return fmt.Sprintf("%d", n)
 }

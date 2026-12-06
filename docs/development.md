@@ -7,7 +7,7 @@ go test ./...
 cd .. && go/bin/fitness     # run the suite on this repo
 ```
 
-One-time setup after cloning — point Git at this repo's hooks. Pre-commit builds the toolchain and runs the suite. Commit-msg validates through the `semantic-commit` check:
+After cloning, point Git at this repo's hooks once. Pre-commit builds the toolchain and runs the suite. Commit-msg validates through the `semantic-commit` check:
 
 ```bash
 git config core.hooksPath githooks

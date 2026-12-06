@@ -21,7 +21,7 @@ type usageEntry struct {
 // printUsage writes the command summary, generated from the comments on
 // the forms that run checks and on each subcommands table entry.
 func printUsage() int {
-	fmt.Println("fitness — run the configured checks.")
+	fmt.Println("fitness: run the configured checks.")
 	fmt.Println("\nRun checks:")
 	writeEntries(os.Stdout, runnerUsage)
 	fmt.Println("\nCommands:")

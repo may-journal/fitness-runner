@@ -44,8 +44,8 @@ Numbers on nodes and letters on arrows match the callout table.
 | #   | Description                                                                                           | Why                                                                 |
 | --- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | 1   | Runs `fitness`, git hooks, or single checks locally.                                          | Primary operator; same bar as CI.                                   |
-| 2   | Cursor, Claude Code, or other agents triggered to run fitness before/after edits.                     | GenAI workflows share the runner — see [wardley.md](../wardley.md). |
-| 3   | One static Go binary holding the runner and every check, tool configs embedded.                       | The product boundary — a self-contained executable.                 |
+| 2   | Cursor, Claude Code, or other agents triggered to run fitness before/after edits.                     | GenAI workflows share the runner; see [wardley.md](../wardley.md). |
+| 3   | One static Go binary holding the runner and every check, tool configs embedded.                       | The product boundary: a self-contained executable.                 |
 | 4   | Any repo with the binaries on PATH; every check runs and skips what does not apply.                   | Runner always executes in the consumer's working directory.         |
 | 5   | Commodity linters, formatters, test runners, and git.                                                 | Checks wrap these; runner does not replace them.                    |
 | 6   | Pipeline that runs fitness on push or PR.                                                             | Cloud enforcement of the same check list.                           |

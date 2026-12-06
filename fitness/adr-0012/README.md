@@ -1,4 +1,4 @@
-# 0012 — A repo's own checks live in its fitness folder
+# 0012: A repo's own checks live in its fitness folder
 
 Fitness keeps its own checks in its `fitness/` folder.
 

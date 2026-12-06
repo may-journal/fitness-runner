@@ -1,4 +1,4 @@
-# 0005 — Swift references come from a parser in the check
+# 0005: Swift references come from a parser in the check
 
 Fitness reads Swift references with its own Go parser.
 

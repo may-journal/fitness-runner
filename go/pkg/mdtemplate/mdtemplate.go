@@ -229,9 +229,9 @@ func extraSectionError(h mdx.Heading, allowed map[string]bool, spec Spec) string
 		return ""
 	}
 	if spec.BanOpenQuestions && questions.Named(h.Text) {
-		return "Remove the `## " + h.Text + "` section — " + errOpenQ
+		return "Remove the `## " + h.Text + "` section and " + errOpenQ
 	}
-	return "Unexpected `## " + h.Text + "` section — a " + spec.Noun + " has only " + joinHeadings(spec)
+	return "Unexpected `## " + h.Text + "` section, since a " + spec.Noun + " has only " + joinHeadings(spec)
 }
 
 // allowedSet is the lookup of the spec's required section headings.

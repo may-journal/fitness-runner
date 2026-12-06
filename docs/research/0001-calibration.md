@@ -24,7 +24,7 @@ The formulas invert that judgment. Every one scores the template plans harder th
 
 Genuine paragraphs score sanely. The two Goal paragraphs are real 72-100 word prose. They land at grade 11.6-13.5, where good technical prose belongs.
 
-Per-paragraph scores are noise. Inside `plan-checks-abstractions.md` (26 paragraphs, one register) Flesch-Kincaid swings from 2.3 to 19.7 — a 17-grade spread in uniform text.
+Per-paragraph scores are noise. Inside `plan-checks-abstractions.md` (26 paragraphs, one register) Flesch-Kincaid swings from 2.3 to 19.7, a 17-grade spread in uniform text.
 
 ## The markdown artifact
 

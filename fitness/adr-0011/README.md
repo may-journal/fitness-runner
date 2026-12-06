@@ -1,4 +1,4 @@
-# 0011 — Skills ship in the bundle
+# 0011: Skills ship in the bundle
 
 Skills ship in every release bundle.
 

@@ -2,10 +2,10 @@
 
 The runner invokes each check as `fitness-check-<name> --root <dir> [args…]` with cwd set to the repo root. Context arrives in `FITNESS_*` environment variables: staged files, changed files, tracked files, enabled check names, and the commit message for the commit checks.
 
-- stdout — one JSON result object, whose fields are documented in the code: `go -C go doc ./pkg/checkkit Result` and `go -C go doc ./pkg/checkkit Finding` print them
-- stderr — human display output (banners, tool passthrough)
-- exit code — 0 when the check passed, 1 when it found problems, 3 when it could not judge and says why in `info`
-- `--describe` — prints check metadata (name, stage, context-inline arg, blob flag, protocol) so the runner needs no registry
+- stdout: one JSON result object, whose fields are documented in the code: `go -C go doc ./pkg/checkkit Result` and `go -C go doc ./pkg/checkkit Finding` print them
+- stderr: human display output (banners, tool passthrough)
+- exit code: 0 when the check passed, 1 when it found problems, 3 when it could not judge and says why in `info`
+- `--describe`: prints check metadata (name, stage, context-inline arg, blob flag, protocol) so the runner needs no registry
 
 The runner runs the `--describe` handshakes side by side, then runs the fast checks in catalog order, one per core. Checks that declare `"stage": "tests"` in `--describe` start at once beside them, outside the pool. A compiled check whose handshake runs past the handshake's two seconds among the others gets one more try. A script never does, so its work never runs twice.
 
