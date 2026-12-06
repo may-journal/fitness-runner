@@ -365,12 +365,15 @@ type partResult struct {
 	err error
 }
 
-// hookChecks names the checks the repo enables that keep accepts.
+// hookChecks names the checks the repo enables that keep accepts. It
+// lists them from root and then returns to the folder it started in.
 func hookChecks(root string, keep func(listed) bool) ([]string, error) {
-	err := cmp.Or(os.Chdir(root), installErr)
+	dir, err := os.Getwd()
+	err = cmp.Or(err, os.Chdir(root), installErr)
 	if err != nil {
 		return nil, err
 	}
+	defer os.Chdir(dir)
 	all, err := listChecks()
 	var names []string
 	for _, c := range all {
@@ -441,24 +444,59 @@ func noReport(err error) error {
 }
 
 // silenced moves this process into root with a child run's environment,
-// and sends stdout and stderr nowhere until the returned func runs.
+// and sends stdout and stderr nowhere until the returned func runs. That
+// func also puts back the folder and the variables it changed.
 func silenced(root string) (restore func(), err error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
 	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err = cmp.Or(err, os.Chdir(root)); err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"FORCE_COLOR", "GITHUB_ACTIONS"} {
-		_ = os.Unsetenv(name)
-	}
-	for name, value := range map[string]string{"NO_COLOR": "1", "PWD": root, deadlineEnv: ""} {
-		_ = os.Setenv(name, value)
-	}
+	putBack := withEnv(map[string]*string{"FORCE_COLOR": nil, "GITHUB_ACTIONS": nil, "NO_COLOR": ptr("1"), "PWD": &root, deadlineEnv: ptr("")})
 	stdout, stderr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = null, null
 	return func() {
 		os.Stdout, os.Stderr = stdout, stderr
 		_ = null.Close()
+		putBack()
+		_ = os.Chdir(dir)
 	}, nil
+}
+
+// withEnv gives each named variable its value, or removes it for nil. It
+// returns the func that puts back what each held before.
+func withEnv(values map[string]*string) (putBack func()) {
+	before := make(map[string]*string, len(values))
+	for name, value := range values {
+		if old, ok := os.LookupEnv(name); ok {
+			before[name] = &old
+		} else {
+			before[name] = nil
+		}
+		setEnv(name, value)
+	}
+	return func() {
+		for name, value := range before {
+			setEnv(name, value)
+		}
+	}
+}
+
+// setEnv gives name value, or removes it for nil.
+func setEnv(name string, value *string) {
+	if value == nil {
+		_ = os.Unsetenv(name)
+		return
+	}
+	_ = os.Setenv(name, *value)
+}
+
+// ptr points at a copy of s.
+func ptr(s string) *string {
+	return &s
 }
 
 // childGrace is how long past its deadline a run may take to report, and
