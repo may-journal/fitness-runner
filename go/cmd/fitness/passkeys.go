@@ -11,8 +11,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/comments"
@@ -142,7 +145,8 @@ func (t treeContent) readsOf(checks []resolved) map[string]string {
 			kinds = append(kinds, c.desc)
 		}
 	}
-	hashes := par.Map(len(kinds), 0, func(i int) string { return t.readBy(kinds[i]) })
+	f := newFinds(slices.Concat(t.tracked, t.scoped, t.staged))
+	hashes := par.Map(len(kinds), 0, func(i int) string { return t.readBy(kinds[i], f) })
 	out := make(map[string]string, len(kinds))
 	for i, d := range kinds {
 		out[patternsKey(d)] = hashes[i]
@@ -152,21 +156,69 @@ func (t treeContent) readsOf(checks []resolved) map[string]string {
 
 // readBy hashes the content a check described by d reads. That is every
 // tracked file when it requires the repo, else those its patterns find.
-func (t treeContent) readBy(d checkkit.Describe) string {
+func (t treeContent) readBy(d checkkit.Describe, f *finds) string {
 	h := sha256.New()
-	p, err := checkkit.PatternsOf(d)
-	if err != nil || checkkit.Requiring(checkkit.Effective(d), checkkit.RequiresRepo) {
+	_, err := checkkit.PatternsOf(d)
+	e := checkkit.Effective(d)
+	if err != nil || checkkit.Requiring(e, checkkit.RequiresRepo) {
 		writeField(h, "repo", fmt.Sprint(t.isScoped), t.whole, t.config())
 		t.writeFiles(h, t.scoped)
 		t.writeFiles(h, t.staged)
 		return hex.EncodeToString(h.Sum(nil))
 	}
-	reads := func(file string) bool { return p.Matches(file) || p.Needs(file) || readByAll(file) }
+	files, exclude, needs := f.of(e.Files), f.of(e.Exclude), f.of(e.Needs)
+	reads := func(file string) bool {
+		i := f.at[file]
+		return found(files, i, true) && !found(exclude, i, false) || found(needs, i, false) || readByAll(file)
+	}
 	writeField(h, "files", fmt.Sprint(t.isScoped), t.names, t.config())
 	for _, list := range [][]string{t.tracked, t.scoped, t.staged} {
 		t.writeFiles(h, slices.DeleteFunc(slices.Clone(list), func(file string) bool { return !reads(file) }))
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// finds holds, for each pattern a run's checks share, which of its paths
+// the pattern finds, so each pattern meets each path once.
+type finds struct {
+	paths []string
+	at    map[string]int
+	memo  sync.Map
+}
+
+// newFinds indexes paths for the patterns to come.
+func newFinds(paths []string) *finds {
+	f := &finds{paths: paths, at: make(map[string]int, len(paths))}
+	for i, file := range paths {
+		f.at[file] = i
+	}
+	return f
+}
+
+// of lists, by index, whether pattern finds each path, or nil for no
+// pattern. The caller compiled pattern once already.
+func (f *finds) of(pattern string) []bool {
+	if pattern == "" {
+		return nil
+	}
+	once, _ := f.memo.LoadOrStore(pattern, sync.OnceValue(func() []bool {
+		re := regexp.MustCompile(pattern)
+		out := make([]bool, len(f.paths))
+		for i, file := range f.paths {
+			out[i] = re.MatchString(file)
+		}
+		return out
+	}))
+	return once.(func() []bool)()
+}
+
+// found is whether the pattern behind matches finds path i, or empty when
+// it has no pattern.
+func found(matches []bool, i int, empty bool) bool {
+	if matches == nil {
+		return empty
+	}
+	return matches[i]
 }
 
 // readByAll reports a file every check reads whatever its patterns. Such a
@@ -228,7 +280,10 @@ func steers(entry string) bool {
 // writeField hashes each field with its length, so no two lists of fields
 // hash alike.
 func writeField(h hash.Hash, fields ...string) {
+	var buf []byte
 	for _, field := range fields {
-		fmt.Fprintf(h, "%d:%s,", len(field), field)
+		buf = strconv.AppendInt(buf[:0], int64(len(field)), 10)
+		buf = append(append(append(buf, ':'), field...), ',')
+		h.Write(buf)
 	}
 }

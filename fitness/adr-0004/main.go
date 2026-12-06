@@ -18,7 +18,7 @@ var doc = regexp.MustCompile(`^docs/requirements/\d{4}-(.+)\.md$`)
 var kinds = []string{"checks-", "engine-", "hooks-", "github-"}
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `\.md$`, Run: run}
 
 func main() { check.Main(Rule) }
 

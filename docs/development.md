@@ -27,6 +27,8 @@ Before any check starts, a run builds a code view and a comment view of each fil
 
 `sh scripts/reuse-cases.sh <fitness binary> <checks folder> <work tree> [out folder] [rounds]` times `fitness --all` in a clone of the work tree. It runs cold, warm, and warm after one Markdown edit and one code edit, and prints how many checks each run started. Given an out folder per build, `diff -r` on the two folders shows whether the builds report the same.
 
+`sh scripts/bench-runs.sh <base fitness> <new fitness> <checks folder> <work tree> [runs] [cases]` compares two builds with hyperfine. The two take turns, one run each, over the cold, warm, Markdown edit, code edit and edit hook cases. It prints each build's median wall time, median processor time, runs and load average. Compare processor time on a busy machine, since load moves it far less.
+
 `sh scripts/report-diff.sh <base fitness> <new fitness> <work tree>` runs `fitness --all` with both builds and prints `same` when their reports match once times are masked. It runs the new build twice, so the last run reuses saved passes, and prints each run's wall time and peak memory.
 
 ## Generated docs

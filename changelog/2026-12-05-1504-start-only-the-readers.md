@@ -2,8 +2,8 @@
 
 > One edited file starts only the checks that read it, and the Claude Code edit hook answers sooner.
 
-- Perf: a reused pass is keyed on its check's files, each named by git's index blob, so an edit starts only their readers.
-- Fix: a check reading the commit message never reuses a pass, and the edit hook returns to its folder and variables.
-- Perf: the edit hook runs checks in its own process, reads each describe answer once, and macOS git skips the launcher.
-- Test: 0003.3 proves a changed file starts exactly its readers, and 0005.7 that the hook logs where it started.
-- Docs: the check protocol and the development notes write colons for their em dashes.
+- Perf: a reused pass is keyed on its check's files' content, each shared pattern matched once, so an edit starts only readers.
+- Perf: the edit hook runs checks in its own process, and a run builds each module's local checks with one go command.
+- Feat: a local Go check's `Files` names the files it reads, and the repo's own checks use it.
+- Fix: a commit message reader never reuses a pass, and the refused prompt pattern skips text lacking its literal characters.
+- Test: 0003.3 proves an edit starts exactly its readers, and `scripts/bench-runs.sh` compares two builds with hyperfine.

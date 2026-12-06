@@ -57,6 +57,9 @@ type Check struct {
 	// runs the check as written. An older fitness stops the run and names
 	// the upgrade.
 	MinFitness string
+	// Files is the pattern of the paths whose content the check reads, its
+	// describe line's files field, and empty reads every file.
+	Files string
 	// Run judges the repo the context names. An error means the check could
 	// not judge, which reports info and never fails a run.
 	Run func(ctx *Context) (Result, error)
@@ -102,7 +105,7 @@ func (c Check) kit() checkkit.Check {
 		name = strings.TrimPrefix(filepath.Base(os.Args[0]), checkkit.BinPrefix)
 	}
 	return checkkit.Check{
-		Describe: checkkit.Describe{Name: name, Summary: c.Summary, Stage: c.stage(), MinFitness: c.MinFitness},
+		Describe: checkkit.Describe{Name: name, Summary: c.Summary, Stage: c.stage(), MinFitness: c.MinFitness, Files: c.Files},
 		Run: func(root string, args []string) (checkkit.Result, error) {
 			return c.Run(&Context{Root: root, Args: args, Changed: checkkit.ChangedFiles(), Dir: os.Getenv(DirEnv)})
 		},

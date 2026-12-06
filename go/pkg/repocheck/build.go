@@ -11,31 +11,150 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Build returns the cached program for a Go check or builds one, keyed by its
 // sources, Go version, platform and fitness version.
 func Build(c Check, cache, version string, log io.Writer) (string, error) {
-	if c.Source == "" {
-		return c.Path, nil
+	paths, errs := BuildAll([]Check{c}, cache, version, log)
+	return paths[c.Name], errs[c.Name]
+}
+
+// BuildAll returns the program of each check, building the Go ones not yet
+// in the cache, one go command per module. Should that command fail, each
+// of its checks builds alone, so each error names its check.
+func BuildAll(checks []Check, cache, version string, log io.Writer) (map[string]string, map[string]error) {
+	b := builds{cache: cache, version: version, modules: map[string]string{},
+		paths: map[string]string{}, errs: map[string]error{}, missing: map[string][]Check{}}
+	for _, c := range checks {
+		b.find(c)
 	}
+	for _, group := range b.missing {
+		b.build(group, log)
+	}
+	return b.paths, b.errs
+}
+
+// builds is one BuildAll call: each module's hash, each check's program
+// or error, and the Go checks of each module the cache lacks.
+type builds struct {
+	cache, version string
+	modules        map[string]string
+	paths          map[string]string
+	errs           map[string]error
+	missing        map[string][]Check
+}
+
+// find names c's program, and marks a Go one the cache lacks as missing.
+func (b *builds) find(c Check) {
+	if c.Source == "" {
+		b.paths[c.Name] = c.Path
+		return
+	}
+	out, err := b.out(c)
+	b.paths[c.Name], b.errs[c.Name] = out, err
+	if err != nil {
+		return
+	}
+	if !isFile(out) {
+		b.missing[c.Module] = append(b.missing[c.Module], c)
+		return
+	}
+	// The engine's daily prune deletes a build left unused for 30 days.
+	now := time.Now()
+	_ = os.Chtimes(filepath.Dir(out), now, now)
+}
+
+// build builds one module's missing checks together, or else one by one.
+func (b *builds) build(group []Check, log io.Writer) {
+	for _, c := range group {
+		fmt.Fprintf(log, "fitness: building %s with go\n", c.Shown)
+	}
+	if len(group) > 1 && goBuildAll(group, b.paths) == nil {
+		return
+	}
+	for _, c := range group {
+		b.errs[c.Name] = goBuild(c, b.paths[c.Name])
+	}
+}
+
+// out is where the cache keeps c's program, keyed by its module's sources,
+// its folder, the Go setup and the fitness version.
+func (b *builds) out(c Check) (string, error) {
 	if _, err := exec.LookPath("go"); err != nil {
 		return "", fmt.Errorf("local check %s is Go source, and go is not on PATH; install Go from https://go.dev/dl, or commit an executable %s/%s instead", c.Shown, c.Shown, Program)
 	}
-	key, err := buildKey(c, version)
+	sources, err := b.module(c.Module)
 	if err != nil {
 		return "", fmt.Errorf("local check %s: %w", c.Shown, err)
 	}
-	out := filepath.Join(cache, "checks", key, c.Name)
-	if isFile(out) {
-		// The engine's daily prune deletes a build left unused for 30 days.
-		now := time.Now()
-		_ = os.Chtimes(filepath.Dir(out), now, now)
-		return out, nil
+	env, err := goEnv()
+	if err != nil {
+		return "", fmt.Errorf("local check %s: go env: %w", c.Shown, err)
 	}
-	fmt.Fprintf(log, "fitness: building %s with go\n", c.Shown)
-	return out, goBuild(c, out)
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", b.version, env, filepath.Base(c.Source), sources)
+	return filepath.Join(b.cache, "checks", hex.EncodeToString(h.Sum(nil))[:16], c.Name), nil
+}
+
+// module hashes the module folder once per BuildAll call.
+func (b *builds) module(folder string) (string, error) {
+	if sum, ok := b.modules[folder]; ok {
+		return sum, nil
+	}
+	sum, err := moduleHash(folder)
+	if err == nil {
+		b.modules[folder] = sum
+	}
+	return sum, err
+}
+
+// goEnv is the Go version, platform and flags a build depends on, asked of
+// go once per process.
+var goEnv = sync.OnceValues(func() ([]byte, error) {
+	return exec.Command("go", "env", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS").Output()
+})
+
+// goBuildAll builds one module's checks with one go command into a
+// temporary folder. Each program then moves into place whole.
+func goBuildAll(group []Check, paths map[string]string) error {
+	// The folder sits beside checks, so no reader of checks meets it.
+	dir := filepath.Dir(filepath.Dir(filepath.Dir(paths[group[0].Name])))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(dir, "build-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	args := []string{"build", "-o", tmp + string(filepath.Separator)}
+	for _, c := range group {
+		args = append(args, "./"+filepath.Base(c.Source))
+	}
+	cmd := exec.Command("go", args...)
+	cmd.Dir = group[0].Module
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	return moveBuilt(tmp, group, paths)
+}
+
+// moveBuilt renames each program go wrote to tmp into its cache folder, so a
+// concurrent run never starts a half-written one.
+func moveBuilt(tmp string, group []Check, paths map[string]string) error {
+	for _, c := range group {
+		out := paths[c.Name]
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(filepath.Join(tmp, filepath.Base(c.Source)), out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // goBuild builds the check into out through a renamed temporary file, so a
@@ -60,27 +179,19 @@ func goBuild(c Check, out string) error {
 	return os.Rename(tmp.Name(), out)
 }
 
-// buildKey hashes what a built program depends on into a short name.
-func buildKey(c Check, version string) (string, error) {
+// moduleHash hashes every file of module that can change what go builds.
+func moduleHash(module string) (string, error) {
 	h := sha256.New()
-	env, err := exec.Command("go", "env", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS").Output()
-	if err != nil {
-		return "", fmt.Errorf("go env: %w", err)
-	}
-	fmt.Fprintf(h, "%s\x00%s\x00%s\x00", version, env, filepath.Base(c.Source))
-	err = filepath.WalkDir(c.Module, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(module, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			return hiddenDir(c.Module, path, d.Name())
+			return hiddenDir(module, path, d.Name())
 		}
-		return hashInput(h, c.Module, path)
+		return hashInput(h, module, path)
 	})
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil))[:16], nil
+	return hex.EncodeToString(h.Sum(nil)), err
 }
 
 // hiddenDir skips a dot folder below the module, which go never builds.

@@ -15,7 +15,7 @@ import (
 var steps = regexp.MustCompile(`(?m)^\s+steps:`)
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `^\.github/workflows/[^/]+\.yml$`, Run: run}
 
 func main() { check.Main(Rule) }
 

@@ -387,6 +387,20 @@ func Test0003_3(t *testing.T) {
 			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
 			startsReaders(t, repo, stood, "tool/main.go", "markdown-links", "gofmt")
 		}},
+		{"a repo whose local Go check declares it reads only Markdown, then one Go file changes, then one Markdown file", func(t *testing.T) {
+			t.Parallel()
+			files := goCheck(t, "go-rule", t.TempDir())
+			files["fitness/go-rule/main.go"] = strings.Replace(files["fitness/go-rule/main.go"], "check.Check{", "check.Check{Files: `\\.md$`, ", 1)
+			files["notes.md"], files["tool/main.go"] = "# Notes\n\nSome notes.\n", changedGo("one")
+			repo := example(t, "happyRepo", files)
+			withReport(t, repo)
+			_, warm := withReport(t, repo)
+			stood := reusedNames(warm)
+			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
+			startsReaders(t, repo, stood, "tool/main.go", "go-rule", "gofmt")
+			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
+			startsReaders(t, repo, stood, "notes.md", "gofmt", "go-rule")
+		}},
 		{"a repo whose checks passed, then a run in GitHub Actions and one with FITNESS_NO_CACHE", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)

@@ -13,7 +13,7 @@ import (
 var toolchain = regexp.MustCompile(`import "C"|exec\.Command\("(swift[a-z-]*|xcrun)"`)
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `\.go$|^go/go\.mod$`, Run: run}
 
 func main() { check.Main(Rule) }
 
