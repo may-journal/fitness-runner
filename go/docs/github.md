@@ -36,6 +36,14 @@ NewPushPlans starts a push with no Plans read, whose reads all end when ctx, the
 
 Approved reports whether the Plan ref names has the `Plan` label and a comment by an allowed approver that says approve.
 
+An agent never approves its own Plan.
+
+A comment never counts when its author is a bot, by GitHub user type `Bot` or a login ending in `[bot]`. It never counts either when its author is the account pushing. That is the login gh is signed in as, or git's `user.name` or noreply `user.email` login. That holds whether or not `planApprovers` lists the author, so the owner must approve.
+
+## PushPlans.Pusher
+
+Pusher is the login of the account gh is signed in as, which pushes, read once per push; empty when gh cannot say. When gh cannot say, no approval counts.
+
 ## PushPlans.Handoff
 
 Handoff writes the reads to a file only this user can read or write and names it for local-branch. The returned func removes the file.

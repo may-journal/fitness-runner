@@ -1,7 +1,6 @@
 {
   "planApprovers": [
-    "jasonvanderslice",
-    "json-claude-bot"
+    "jasonvanderslice"
   ],
   "textReadability": {
     "maxGrade": 15,

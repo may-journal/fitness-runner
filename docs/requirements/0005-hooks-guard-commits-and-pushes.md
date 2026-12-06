@@ -30,7 +30,7 @@ commits and pushes
 4. Gates a push on its Plan
    1. GIVEN Developer has a feature branch with an open PR
       1. WHEN I push it
-         1. THEN it goes through only if its PR closes an approved Plan
+         1. THEN it goes through only if another person approved its PR's Plan
 5. Shows PR findings early
    1. GIVEN Developer has a branch with an open PR
       1. WHEN I run the suite or `branch-check`

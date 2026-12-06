@@ -81,11 +81,33 @@ var (
 	passerby = func(body string) comment { return comment{Body: body, Author: "passerby", Association: "NONE"} }
 	member   = func(body string) comment { return comment{Body: body, Author: "org-member", Association: "MEMBER"} }
 	reviewer = func(body string) comment { return comment{Body: body, Author: "reviewer-bot", Association: "NONE"} }
+	// Agents: the pusher, a Bot by user type, a bot by login, and git's noreply login.
+	agent    = func(body string) comment { return comment{Body: body, Author: pusher, Association: "MEMBER"} }
+	app      = func(body string) comment { return comment{Body: body, Author: "helper-app", Association: "MEMBER"} }
+	named    = func(body string) comment { return comment{Body: body, Author: "helper[bot]", Association: "MEMBER"} }
+	gitAgent = func(body string) comment { return comment{Body: body, Author: "git-agent", Association: "MEMBER"} }
 )
+
+// pusher is the login the gh stand-in says is signed in, so it pushes.
+const pusher = "pushing-agent"
+
+// botRead is how the gate asks GitHub which comment authors are Bots.
+const botRead = `--paginate --jq .[] | select(.user.type == "Bot") | .user.login`
+
+// pushIdentity are GitHub's saved answers about who pushes and which Plan
+// comment authors are Bots: helper-app on #332, none elsewhere.
+func pushIdentity() []response {
+	return []response{
+		{Match: []string{"api user --jq .login"}, Stdout: pusher + "\n"},
+		{Match: []string{"issues/332/comments", botRead}, Stdout: "helper-app[bot]\n"},
+		{Match: []string{"/comments", botRead}},
+	}
+}
 
 // pushPlans are saved GitHub answers about issues a PR may close. #218 is
 // owner-approved, #196 a bug, #151 passer-by, #307 reviewer, #308 member.
 // #309 to #320 say approve in other ways, #321 to #328 and #330 do not, and #329 is a passer-by.
+// #331 to #334 are approved by agents: the pusher, two bots and git's identity.
 func pushPlans(t *testing.T) []response {
 	t.Helper()
 	plan, labels := planBody("- [ ] Ship it."), []string{"Plan"}
@@ -117,6 +139,10 @@ func pushPlans(t *testing.T) []response {
 		planViewBy(t, 328, plan, labels, owner("No approval.")),
 		planViewBy(t, 330, plan, labels, owner("I can't approve this, not yet approved")),
 		planViewBy(t, 329, plan, labels, passerby("I approved.")),
+		planViewBy(t, 331, plan, labels, agent("I approve.")),
+		planViewBy(t, 332, plan, labels, app("I approve.")),
+		planViewBy(t, 333, plan, labels, named("I approve.")),
+		planViewBy(t, 334, plan, labels, gitAgent("I approve.")),
 	}
 }
 
@@ -124,9 +150,9 @@ func pushPlans(t *testing.T) []response {
 // asks, since local-branch is off.
 const gateOnly = `{"policy": "external", "disabledChecks": ["local-branch"]}` + "\n"
 
-// listed is gateOnly whose planApprovers names only the reviewer, in another
-// case than GitHub reports the login.
-const listed = `{"policy": "external", "disabledChecks": ["local-branch"], "planApprovers": ["Reviewer-Bot"]}` + "\n"
+// listed is gateOnly whose planApprovers names the reviewer, in another case
+// than GitHub reports the login, and the account pushing.
+const listed = `{"policy": "external", "disabledChecks": ["local-branch"], "planApprovers": ["Reviewer-Bot", "` + pusher + `"]}` + "\n"
 
 // pushEnv adds the stand-ins, first on PATH, to the environment that already holds the installer.
 func pushEnv(hookEnv []string, rp replays) []string {
@@ -155,7 +181,7 @@ func pushRepo(t *testing.T, rc, body string) (string, []string, replays) {
 		saved = append(saved, pushedAnswer(t, repo, "topic", "feat(app): add a feature", body, 1))
 	}
 	saved = append(saved, response{Match: []string{"pulls?state=open"}})
-	rp := standIn(t, map[string][]response{"gh": slices.Concat(saved, pushPlans(t), orgPlans(t))})
+	rp := standIn(t, map[string][]response{"gh": slices.Concat(saved, pushPlans(t), orgPlans(t), pushIdentity())})
 	env := pushEnv(hookEnv, rp)
 	if out, code := user(t, repo, env, "push", "-q", "origin", "HEAD:main"); code != 0 {
 		t.Fatalf("pushing main: %s", out)
@@ -311,7 +337,7 @@ func branchAnswer(t *testing.T, repo, title, body string) response {
 }
 
 func branchGitHub(pr response, issues ...response) []response {
-	saved := []response{{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"}, pr}
+	saved := append([]response{{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"}, pr}, pushIdentity()...)
 	return append(saved, issues...)
 }
 
@@ -410,7 +436,7 @@ func pushedAnswer(t *testing.T, repo, branch, title, body string, number int) re
 // PRs. Plan #11 has body plan in both the gate's read and the issue read.
 func pushedGitHub(t *testing.T, plan string, prs ...response) []response {
 	t.Helper()
-	saved := []response{{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"}}
+	saved := append([]response{{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"}}, pushIdentity()...)
 	saved = append(saved, prs...)
 	return append(saved, planView(t, 11, plan, []string{"Plan"}, "I approve"), issuePR(t, 11, plan, "Plan"))
 }

@@ -12,6 +12,10 @@ A run resolves the checks, runs them side by side under two totals, and prints a
 - 1: a check found problems, or the run could not start, such as a bad config.
 - 2: a command got arguments it does not take, or explain or docs named an unknown check or topic.
 
+## Plan approval
+
+The pre-push hook passes a feature push only when its PR closes an approved Plan. Agents can't approve their own Plans: an approval by a bot or by the account pushing never counts, so the owner must approve. `fitness docs github` has the rule.
+
 ## Learn the rest
 
 `fitness list` names every check, `fitness explain <check>` says why one exists and how to pass it, and `fitness docs` serves the guides. This page and the guides are Markdown in go/docs.
