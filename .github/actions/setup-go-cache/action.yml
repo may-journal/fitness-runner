@@ -1,7 +1,7 @@
 name: Set up Go with a build cache
 description: >-
   Install the Go version go/go.mod names, build fitness-ci into bin/ and put
-  it on PATH, then restore the Go build cache for one cache family. Only a
+  it on PATH. Then restore the Go build cache for one cache family. Only a
   push to main saves the cache.
 inputs:
   cache-key:

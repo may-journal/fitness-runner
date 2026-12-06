@@ -10,8 +10,8 @@ inputs:
   with-checks:
     description: >-
       Also install the checks .fitnessrc.json pins, each from its own release,
-      and set FITNESS_CHECKS_DIR: true for every pinned or default check,
-      pinned only where checkVersions is set, false for none. on-demand
+      and set FITNESS_CHECKS_DIR. Pass true for every pinned or default
+      check, pinned only where checkVersions is set, and false for none. on-demand
       installs none up front, and the engine fetches each check it runs.
     required: false
     default: 'false'

@@ -2,7 +2,7 @@ name: Run fitness-ci
 description: >-
   Run one fitness-ci subcommand with the environment of the step that calls
   it. fitness-ci ships in the fitness bundle, so a job that installed fitness
-  already has it; any other job installs the bundle first, and needs no Go.
+  already has it. Any other job installs the bundle first, and needs no Go.
 inputs:
   command:
     description: The subcommand and its arguments, such as auto-merge.

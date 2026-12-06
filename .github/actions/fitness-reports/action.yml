@@ -1,7 +1,7 @@
 name: Retain Fitness reports
 description: >-
   Keep a job's complete Fitness reports and performance record as artifacts,
-  link the reports from the job summary, and annotate a failure that Fitness
+  and link the reports from the job summary. Annotate a failure that Fitness
   left without one. Run it with if always() after the job's Fitness steps.
 inputs:
   job-status:
