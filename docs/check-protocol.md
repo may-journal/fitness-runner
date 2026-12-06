@@ -134,7 +134,7 @@ A check that requires `repo` reads every tracked file. Any other check reads the
 
 A check that reads the content of any other file must require `repo`, or widen its `files` pattern to find that file.
 
-The run names a file's content by the blob git's index holds for it. It reads only the files `git diff-files` lists as changed since they were staged, and those the index does not hold. So a file written again with the same content starts no check.
+The run names a file by the blob and mode git's index holds for it. It reads only the files `git diff-files` lists as changed since staged, and those the index lacks or git assumes unchanged. So a file written again with the same content starts no check.
 
 ### What never reuses a pass
 

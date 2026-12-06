@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
@@ -75,11 +74,7 @@ func readTree(root string, tracked walkfs.Shared, env []string) treeContent {
 	t := treeContent{root: root, tracked: tracked.Paths, ids: map[string]string{}}
 	t.scoped = scopedFiles(env)
 	t.isScoped = t.scoped != nil
-	for _, entry := range env {
-		if list, ok := strings.CutPrefix(entry, "FITNESS_STAGED_FILES="); ok {
-			t.staged = lines(list)
-		}
-	}
+	t.staged = stagedFiles(env)
 	paths := unstaged(root, tracked, slices.Concat(tracked.Paths, t.scoped, t.staged, []string{conf.FileName}))
 	hashed := par.Map(len(paths), 0, func(i int) string { return fileID(root, paths[i], tracked.Blobs) })
 	for i, file := range paths {
@@ -87,7 +82,9 @@ func readTree(root string, tracked walkfs.Shared, env []string) treeContent {
 	}
 	whole, names := sha256.New(), sha256.New()
 	for _, file := range tracked.Paths {
-		t.ids[file] = cmp.Or(t.ids[file], tracked.Blobs[file])
+		if t.ids[file] == "" {
+			t.ids[file] = blobID(tracked.Blobs[file])
+		}
 		writeField(whole, file, t.ids[file])
 		writeField(names, file)
 	}
@@ -95,15 +92,27 @@ func readTree(root string, tracked walkfs.Shared, env []string) treeContent {
 	return t
 }
 
+// stagedFiles lists the files env names as staged, or nil.
+func stagedFiles(env []string) []string {
+	var staged []string
+	for _, entry := range env {
+		if list, ok := strings.CutPrefix(entry, "FITNESS_STAGED_FILES="); ok {
+			staged = lines(list)
+		}
+	}
+	return staged
+}
+
 // unstaged lists the files to read: those git finds changed, and each of
-// judged with no blob in the index. Git's failure lists every tracked file.
+// judged with no blob in the index. Every tracked file is read when git
+// fails, or when git met a newer index than the listing did.
 func unstaged(root string, tracked walkfs.Shared, judged []string) []string {
 	changed, err := gitx.Repo(root).Unstaged()
-	if err != nil {
-		changed = tracked.Paths
+	if err != nil || tracked.IndexChanged() {
+		changed = slices.Clone(tracked.Paths)
 	}
 	for _, file := range judged {
-		if tracked.Blobs[file] == "" {
+		if _, ok := tracked.Blobs[file]; !ok {
 			changed = append(changed, file)
 		}
 	}
@@ -111,20 +120,36 @@ func unstaged(root string, tracked walkfs.Shared, judged []string) []string {
 	return slices.Compact(changed)
 }
 
-// fileID names one file's content as git names a blob of it, so a file
-// keeps its name once it is staged. A file that cannot be read is missing.
-func fileID(root, rel string, blobs map[string]string) string {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
-	if err != nil {
+// blobID names a file by the blob and mode the index holds for it, as
+// fileID names it once read.
+func blobID(b walkfs.IndexBlob) string {
+	return b.ID + " " + b.Mode
+}
+
+// fileID names one file's content and mode as git would once it is staged.
+// A file that cannot be read is missing.
+func fileID(root, rel string, blobs map[string]walkfs.IndexBlob) string {
+	file := filepath.Join(root, filepath.FromSlash(rel))
+	info, err := os.Lstat(file)
+	data, readErr := os.ReadFile(file)
+	if err != nil || readErr != nil {
 		return "missing"
 	}
 	h := sha1.New()
-	if len(blobs[rel]) == hex.EncodedLen(sha256.Size) {
+	if len(blobs[rel].ID) == hex.EncodedLen(sha256.Size) {
 		h = sha256.New()
 	}
 	fmt.Fprintf(h, "blob %d\x00", len(data))
 	h.Write(data)
-	return hex.EncodeToString(h.Sum(nil))
+	return blobID(walkfs.IndexBlob{ID: hex.EncodeToString(h.Sum(nil)), Mode: gitMode(info.Mode())})
+}
+
+// gitMode is the index mode git gives a regular file of mode.
+func gitMode(mode os.FileMode) string {
+	if mode&0o111 != 0 {
+		return "100755"
+	}
+	return "100644"
 }
 
 // patternsKey names the patterns that decide which files d reads, so the

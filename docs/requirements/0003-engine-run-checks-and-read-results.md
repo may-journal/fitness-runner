@@ -26,10 +26,10 @@ runs
          2. THEN it exits nonzero
 3. Runs only the checks an input reaches
    1. GIVEN Developer has checks that judge only some files
-      1. WHEN I run fitness on a folder or a text or the repo
+      1. WHEN I run fitness on a folder or text or the repo
          1. THEN only the checks the input reaches run
          2. THEN each skip says why
-         3. THEN a clean pass is reused until a file its check reads changes
+         3. THEN a clean pass is reused until its check's files change content or mode
 4. Overlaps slow checks
    1. GIVEN Developer has slow checks
       1. WHEN fitness runs

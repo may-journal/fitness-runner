@@ -305,11 +305,11 @@ func (job hookJob) judge() (hookResult, error) {
 	return hookResult{reason: v.text(job.subject), failed: len(v.failed), lines: len(v.lines), ran: true}, err
 }
 
-// run runs fitness with args on the job's repo and returns its report. Only
-// a job with stdin or a deadline starts a second fitness, which the
-// deadline can stop.
+// run runs fitness with args on the job's repo and returns its report. A
+// job with stdin, a deadline or a body to judge starts a second fitness,
+// which the deadline can stop.
 func (job hookJob) run(args []string) (runReport, error) {
-	if job.stdin != "" || job.deadline != 0 {
+	if job.stdin != "" || job.deadline != 0 || hasBlobFlag(args) {
 		return runChild(job.root, job.stdin, args, job.deadline)
 	}
 	return runHere(job.root, args)
@@ -368,12 +368,11 @@ type partResult struct {
 // hookChecks names the checks the repo enables that keep accepts. It
 // lists them from root and then returns to the folder it started in.
 func hookChecks(root string, keep func(listed) bool) ([]string, error) {
-	dir, err := os.Getwd()
-	err = cmp.Or(err, os.Chdir(root), installErr)
+	back, err := into(root)
 	if err != nil {
 		return nil, err
 	}
-	defer os.Chdir(dir)
+	defer back()
 	all, err := listChecks()
 	var names []string
 	for _, c := range all {
@@ -417,6 +416,19 @@ func runChild(root, stdin string, args []string, deadline time.Duration) (runRep
 	return result, nil
 }
 
+// into moves this process into root once the catalog loaded, and returns
+// the func that moves it back.
+func into(root string) (back func(), err error) {
+	dir, err := os.Getwd()
+	if err = cmp.Or(err, installErr); err != nil {
+		return nil, err
+	}
+	if err := os.Chdir(root); err != nil {
+		return nil, err
+	}
+	return func() { _ = os.Chdir(dir) }, nil
+}
+
 // runHere runs fitness with args in root inside this process, under the
 // environment runChild gives its own. It returns the report that run would
 // print, and nothing the run prints reaches the hook's output.
@@ -452,8 +464,11 @@ func silenced(root string) (restore func(), err error) {
 		return nil, err
 	}
 	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err = cmp.Or(err, os.Chdir(root)); err != nil {
+	if err != nil {
 		return nil, err
+	}
+	if err := os.Chdir(root); err != nil {
+		return nil, errors.Join(err, null.Close())
 	}
 	putBack := withEnv(map[string]*string{"FORCE_COLOR": nil, "GITHUB_ACTIONS": nil, "NO_COLOR": ptr("1"), "PWD": &root, deadlineEnv: ptr("")})
 	stdout, stderr := os.Stdout, os.Stderr

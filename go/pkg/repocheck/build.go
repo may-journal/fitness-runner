@@ -7,12 +7,16 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/par"
 )
 
 // Build returns the cached program for a Go check or builds one, keyed by its
@@ -31,8 +35,10 @@ func BuildAll(checks []Check, cache, version string, log io.Writer) (map[string]
 	for _, c := range checks {
 		b.find(c)
 	}
-	for _, group := range b.missing {
-		b.build(group, log)
+	groups := slices.Collect(maps.Values(b.missing))
+	built := par.Map(len(groups), par.Processes(), func(i int) map[string]error { return buildGroup(groups[i], b.paths, log) })
+	for _, errs := range built {
+		maps.Copy(b.errs, errs)
 	}
 	return b.paths, b.errs
 }
@@ -67,17 +73,21 @@ func (b *builds) find(c Check) {
 	_ = os.Chtimes(filepath.Dir(out), now, now)
 }
 
-// build builds one module's missing checks together, or else one by one.
-func (b *builds) build(group []Check, log io.Writer) {
+// buildGroup builds one module's missing checks together, or else side by
+// side, one go command each, and returns each check's error.
+func buildGroup(group []Check, paths map[string]string, log io.Writer) map[string]error {
 	for _, c := range group {
 		fmt.Fprintf(log, "fitness: building %s with go\n", c.Shown)
 	}
-	if len(group) > 1 && goBuildAll(group, b.paths) == nil {
-		return
+	errs := map[string]error{}
+	if len(group) > 1 && goBuildAll(group, paths) == nil {
+		return errs
 	}
-	for _, c := range group {
-		b.errs[c.Name] = goBuild(c, b.paths[c.Name])
+	alone := par.Map(len(group), par.Processes(), func(i int) error { return goBuild(group[i], paths[group[i].Name]) })
+	for i, c := range group {
+		errs[c.Name] = alone[i]
 	}
+	return errs
 }
 
 // out is where the cache keeps c's program, keyed by its module's sources,

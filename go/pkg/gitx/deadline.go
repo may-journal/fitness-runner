@@ -38,39 +38,50 @@ func (r Repo) TrackedFiles() ([]string, error) {
 	return nulList(out), nil
 }
 
-// IndexEntry is one index entry as `git ls-files --stage` prints it, with a
-// mode, the blob it names and a slash-separated repo path.
+// IndexEntry is one index entry as `git ls-files --stage -v` prints it,
+// with a mode, the blob it names and a slash-separated repo path.
 type IndexEntry struct {
 	Mode string
 	// Blob is the object ID of the staged content.
 	Blob string
 	Path string
+	// Unwatched marks an entry git does not compare with the work tree:
+	// assume-unchanged, or outside a sparse checkout.
+	Unwatched bool
 }
 
 // IndexEntries returns every index entry with its mode and blob, as `git
-// ls-files -z --stage` prints them, one per stage of an unmerged path. Git
-// reads both from the index, so it stats no file.
+// ls-files -z --stage -v` prints them, one per stage of an unmerged path.
+// Git reads them from the index, so it stats no file.
 func (r Repo) IndexEntries() ([]IndexEntry, error) {
-	out, err := r.run("ls-files", "-z", "--stage")
+	out, err := r.run("ls-files", "-z", "--stage", "-v")
 	if err != nil {
 		return nil, err
 	}
-	lines := nulList(out)
+	lines := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	entries := make([]IndexEntry, 0, len(lines))
 	for _, line := range lines {
-		meta, path, ok := strings.Cut(line, "\t")
-		mode, rest, _ := strings.Cut(meta, " ")
-		blob, _, _ := strings.Cut(rest, " ")
-		if ok {
-			entries = append(entries, IndexEntry{Mode: mode, Blob: blob, Path: path})
+		if e, ok := indexEntry(line); ok {
+			entries = append(entries, e)
 		}
 	}
 	return entries, nil
 }
 
+// indexEntry reads one line: a tag, the mode, blob and stage, a tab and the
+// path. A lowercase tag is assume-unchanged, and S skips the work tree.
+func indexEntry(line string) (IndexEntry, bool) {
+	meta, path, ok := strings.Cut(line, "\t")
+	tag, meta, _ := strings.Cut(meta, " ")
+	mode, rest, _ := strings.Cut(meta, " ")
+	blob, _, _ := strings.Cut(rest, " ")
+	unwatched := tag == "S" || strings.ToLower(tag) == tag
+	return IndexEntry{Mode: mode, Blob: blob, Path: path, Unwatched: unwatched}, ok
+}
+
 // UnstagedCall lists the tracked files whose work tree copy differs from
 // the index, for Ahead.
-var UnstagedCall = []string{"diff-files", "--name-only", "-z"}
+var UnstagedCall = []string{"diff-files", "--name-only", "--relative", "-z"}
 
 // Unstaged returns the tracked paths git finds changed, deleted or newly
 // stamped since they were staged. Git compares each file's stamp with the

@@ -73,9 +73,22 @@ type Shared struct {
 	Env   []string
 	Files int
 	Paths []string
-	// Blobs maps each listed path to the object ID the index holds for it.
-	Blobs  map[string]string
-	Remove func()
+	// Blobs maps each listed path git compares with the work tree to the
+	// object ID and mode the index holds for it.
+	Blobs map[string]IndexBlob
+	// Index is the index file, and Stamp its stamp before the listing.
+	Index, Stamp string
+	Remove       func()
+}
+
+// IndexBlob is the content and mode the index holds for one path.
+type IndexBlob struct{ ID, Mode string }
+
+// IndexChanged reports whether the index was written after s was listed,
+// or cannot be stamped now.
+func (s Shared) IndexChanged() bool {
+	stamp, ok := indexStamp(s.Index)
+	return !ok || stamp != s.Stamp
 }
 
 // ShareTracked writes root's tracked regular files to a temporary file so no
@@ -104,11 +117,12 @@ func PrepareTracked(root string) func() (Shared, error) {
 }
 
 // snapshot is one listing of a root's tracked files: the shared file's
-// content, its paths, and each path's blob in the index.
+// content, its paths, their index blobs, and the index's stamp.
 type snapshot struct {
-	content []byte
-	paths   []string
-	blobs   map[string]string
+	content      []byte
+	paths        []string
+	blobs        map[string]IndexBlob
+	index, stamp string
 }
 
 // shareSnapshot writes a listed snapshot to the temporary file checks read.
@@ -128,7 +142,8 @@ func shareSnapshot(s snapshot, err error) (Shared, error) {
 		remove()
 		return none, nil
 	}
-	return Shared{Env: []string{TrackedFilesEnv + "=" + f.Name()}, Files: len(paths), Paths: paths, Blobs: s.blobs, Remove: remove}, nil
+	return Shared{Env: []string{TrackedFilesEnv + "=" + f.Name()}, Files: len(paths), Paths: paths, Blobs: s.blobs,
+		Index: s.index, Stamp: s.stamp, Remove: remove}, nil
 }
 
 // Remember hands this process the list s shares for root, so work the
@@ -160,26 +175,31 @@ func trackedSnapshot(root string) (snapshot, error) {
 	}
 	paths, blobs := regularEntries(entries)
 	files := onDisk(root, paths)
-	return snapshot{content: encodeTracked([]string{root, index, stamp}, files), paths: files, blobs: blobs}, nil
+	return snapshot{content: encodeTracked([]string{root, index, stamp}, files), paths: files, blobs: blobs, index: index, stamp: stamp}, nil
 }
 
 // regularEntries keeps the paths whose index mode is a regular file, once
-// each, with the blob each names. An unmerged path's later stages follow
-// its first, so only the first is kept, and it names no one blob.
-func regularEntries(entries []gitx.IndexEntry) ([]string, map[string]string) {
+// each, with the blob each names. An unmerged path keeps only its first
+// stage and no blob, as does an entry git does not compare with the disk.
+func regularEntries(entries []gitx.IndexEntry) ([]string, map[string]IndexBlob) {
 	paths := make([]string, 0, len(entries))
-	blobs := make(map[string]string, len(entries))
+	blobs := make(map[string]IndexBlob, len(entries))
 	for i, e := range entries {
 		if i > 0 && entries[i-1].Path == e.Path {
 			delete(blobs, e.Path)
-			continue
-		}
-		if regularMode(e.Mode) {
+		} else if regularMode(e.Mode) {
 			paths = append(paths, e.Path)
-			blobs[e.Path] = e.Blob
+			keepBlob(blobs, e)
 		}
 	}
 	return paths, blobs
+}
+
+// keepBlob records e's blob and mode when git compares e with the disk.
+func keepBlob(blobs map[string]IndexBlob, e gitx.IndexEntry) {
+	if !e.Unwatched {
+		blobs[e.Path] = IndexBlob{ID: e.Blob, Mode: e.Mode}
+	}
 }
 
 // regularMode reports whether an index mode names a regular file.

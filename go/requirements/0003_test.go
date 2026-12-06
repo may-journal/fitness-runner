@@ -387,6 +387,18 @@ func Test0003_3(t *testing.T) {
 			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
 			startsReaders(t, repo, stood, "tool/main.go", "markdown-links", "gofmt")
 		}},
+		{"a repo whose checks passed, then one Go file loses its executable bit, then a Markdown file git assumes unchanged is edited", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", map[string]string{"notes.md": "# Notes\n\nSome notes.\n", "tool/main.go": changedGo("one")})
+			withReport(t, repo)
+			_, warm := withReport(t, repo)
+			stood := reusedNames(warm)
+			mustDo(t, os.Chmod(filepath.Join(repo, "tool", "main.go"), 0o644))
+			startsReaders(t, repo, stood, "tool/main.go", "markdown-links", "gofmt")
+			gitOutput(t, repo, "update-index", "--assume-unchanged", "notes.md")
+			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
+			startsReaders(t, repo, stood, "notes.md", "gofmt", "markdown-links")
+		}},
 		{"a repo whose local Go check declares it reads only Markdown, then one Go file changes, then one Markdown file", func(t *testing.T) {
 			t.Parallel()
 			files := goCheck(t, "go-rule", t.TempDir())

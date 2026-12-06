@@ -538,7 +538,7 @@ func installOnly(t *testing.T) string {
 func stalledGitStops(t *testing.T) {
 	t.Helper()
 	for call, named := range map[string]string{
-		"ls-files": "git ls-files -z --stage did not finish within 10s",
+		"ls-files": "git ls-files -z --stage -v did not finish within 10s",
 		"diff":     "git diff --cached --name-only did not finish within 10s",
 	} {
 		path, pidFile := promptingTools(t, call)
