@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // The virtual paths of the documents that are not repo files, which a
@@ -48,7 +49,7 @@ func Effective(d Describe) Describe {
 	}
 	// A check never meets a virtual document it does not read.
 	d.Exclude = excluding(d.Exclude, BodyPattern, JudgesText(d))
-	d.Exclude = excluding(d.Exclude, GitPattern, finds(d.Files, ".git/", CommitMessagePath, HistoryPath))
+	d.Exclude = excluding(d.Exclude, GitPattern, JudgesGit(d))
 	d.Requires = scopeRequires(d)
 	return d
 }
@@ -79,10 +80,16 @@ func JudgesText(d Describe) bool {
 	return d.Blob || d.Scope == ScopeBlob || finds(d.Files, ".fitness/", PullBodyPath, CommentBodyPath, IssueBodyPath(""), BlobPath)
 }
 
+// JudgesGit reports whether d reads the commit message or the branch
+// history. Its Files finds their paths by their folder.
+func JudgesGit(d Describe) bool {
+	return finds(d.Files, ".git/", CommitMessagePath, HistoryPath)
+}
+
 // finds reports whether pattern names virtual folder. Its literal prefix
 // starts there, or it finds one of paths and misses the file name alone.
 func finds(pattern, folder string, paths ...string) bool {
-	re, err := regexp.Compile(pattern)
+	re, err := compile(pattern)
 	if pattern == "" || err != nil {
 		return false
 	}
@@ -119,4 +126,20 @@ func with(requires []Requirement, r Requirement) []Requirement {
 		return requires
 	}
 	return append(slices.Clone(requires), r)
+}
+
+// compiledPatterns holds each pattern this process compiled. A run asks
+// for the same checks' patterns many times, and a check declares few.
+var compiledPatterns sync.Map
+
+// compile compiles pattern, once per process.
+func compile(pattern string) (*regexp.Regexp, error) {
+	if re, ok := compiledPatterns.Load(pattern); ok {
+		return re.(*regexp.Regexp), nil
+	}
+	re, err := regexp.Compile(pattern)
+	if err == nil {
+		compiledPatterns.Store(pattern, re)
+	}
+	return re, err
 }

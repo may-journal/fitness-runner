@@ -12,7 +12,7 @@ import (
 var newest = regexp.MustCompile(`(?m)^## \[([^\]]+)\]`)
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `^(CHANGELOG\.md|release-please-config\.json)$`, Run: run}
 
 func main() { check.Main(Rule) }
 

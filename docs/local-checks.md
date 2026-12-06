@@ -72,6 +72,7 @@ A check's `Run` gets a typed `Context`, and returns a `Result`.
 - Findings: each `Finding` names its file, line, rule, message and fix, and `Found` turns them into the verdict.
 - Metadata: `Tests` puts a check that runs the repo's test suite in the test stage; every other check shares the 60s fast total.
 - `MinFitness` names the oldest fitness that runs the check, and an older one stops the run naming the upgrade.
+- `Files` is the pattern of the paths the check reads, its `files` field. An edit to any other file reuses its pass.
 - An error from `Run` reports info, which never fails a run.
 
 ## Unit-test a check

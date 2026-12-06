@@ -19,7 +19,7 @@ var testStage = regexp.MustCompile(`\bStage:\s+checkkit\.StageTests\b`)
 const configFile = "fitness/adr-0001/config.json"
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `\.go$|^fitness/adr-0001/`, Run: run}
 
 func main() { check.Main(Rule) }
 

@@ -3,7 +3,9 @@
 package requirements
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -43,6 +45,11 @@ func seededChecks(t *testing.T, env []string) []string {
 	mustDo(t, os.WriteFile(filepath.Join(private, "check-index.json"), index, 0o600))
 	from := filepath.Join(shared, "checks")
 	mustDo(t, filepath.WalkDir(from, func(path string, entry os.DirEntry, err error) error {
+		// A parallel test's build may finish and rename its temporary file
+		// while the walk runs, and the copy needs no unfinished program.
+		if strings.HasSuffix(path, ".tmp") || errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

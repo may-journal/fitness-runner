@@ -726,6 +726,11 @@ func Test0005_7(t *testing.T) {
 				t.Errorf("the start hook took %s at best; it must answer within one second", best)
 			}
 		}},
+		{"a fitness repo, and Claude in a subfolder with a relative cache folder edited a file", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", map[string]string{"sub/clean.md": "A short note.\n"})
+			loggedFrom(t, repo, filepath.Join(repo, "sub"))
+		}},
 		{"a fitness repo, a hook log with a long and an unreadable line, and edits", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
@@ -831,4 +836,24 @@ func Test0005_8(t *testing.T) {
 		out, code := user(t, repo, env, "push", "origin", "--delete", "topic")
 		sees(t, out, code, 0, "[deleted]")
 	})
+}
+
+// loggedFrom runs the edit hook from dir on a clean file there, with a
+// cache folder named relative to dir. The hook must log the edit in that
+// folder, beside dir, and not in one beside the repo's root.
+func loggedFrom(t *testing.T, repo, dir string) {
+	t.Helper()
+	event := editEvent(repo, "sub/clean.md")
+	event["cwd"] = dir
+	raw, err := json.Marshal(event)
+	mustDo(t, err)
+	cmd := exec.Command(filepath.Join(installOnly(t), "fitness"), "claude-hook")
+	cmd.Dir, cmd.Env, cmd.Stdin = dir, hookEnv(t, "hook-cache"), strings.NewReader(string(raw))
+	out, _ := cmd.CombinedOutput()
+	if _, err := os.Stat(filepath.Join(dir, "hook-cache", "claude-hooks.jsonl")); err != nil {
+		t.Errorf("the hook must log in the cache folder named from where it started:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "hook-cache", "claude-hooks.jsonl")); err == nil {
+		t.Errorf("the hook logged in a cache folder beside the repo's root, not where it started:\n%s", out)
+	}
 }

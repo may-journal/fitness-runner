@@ -538,7 +538,7 @@ func installOnly(t *testing.T) string {
 func stalledGitStops(t *testing.T) {
 	t.Helper()
 	for call, named := range map[string]string{
-		"ls-files": "git ls-files -z --stage did not finish within 10s",
+		"ls-files": "git ls-files -z --stage -v did not finish within 10s",
 		"diff":     "git diff --cached --name-only did not finish within 10s",
 	} {
 		path, pidFile := promptingTools(t, call)
@@ -872,6 +872,11 @@ type listedCheck struct {
 	Scope   string `json:"scope"`
 	Stage   string `json:"stage"`
 	Enabled bool   `json:"enabled"`
+	// Files and Exclude find the paths that reach the check, and Requires
+	// lists what else it needs, such as the whole repo.
+	Files    string   `json:"files"`
+	Exclude  string   `json:"exclude"`
+	Requires []string `json:"requires"`
 }
 
 // listJSON runs `fitness list --json` in repo and decodes what it printed

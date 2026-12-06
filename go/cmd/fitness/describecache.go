@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 
 	"github.com/may-journal/fitness-runner/go/internal/distribution"
@@ -40,7 +42,7 @@ func describeOnce(prog checkkit.Program) (d checkkit.Describe, note string, over
 	if !ok {
 		return describe(prog)
 	}
-	if saved, ok := slot.read(); ok {
+	if saved, ok := slot.answer(); ok {
 		return saved, "", false
 	}
 	line, note, overran := describeLine(prog)
@@ -51,6 +53,7 @@ func describeOnce(prog checkkit.Program) (d checkkit.Describe, note string, over
 		return checkkit.Describe{}, describeFailed + err.Error(), false
 	}
 	slot.save(line)
+	readAnswers.Store(slot.key(), d)
 	return d, "", false
 }
 
@@ -58,7 +61,7 @@ func describeOnce(prog checkkit.Program) (d checkkit.Describe, note string, over
 // answer no build fixes, or a file that cannot be read.
 func slotFor(prog checkkit.Program) (slot describeSlot, ok bool) {
 	cache, err := distribution.CacheDir()
-	if err != nil || isScript(prog.Path) {
+	if err != nil {
 		return slot, false
 	}
 	info, err := os.Stat(prog.Path)
@@ -71,7 +74,51 @@ func slotFor(prog checkkit.Program) (slot describeSlot, ok bool) {
 		slot.beside = filepath.Join(folder, "."+filepath.Base(prog.Path)+"."+hex.EncodeToString(sum[:4])+".describe.json")
 	}
 	slot.stamp = savedDescribe{Path: prog.Path, Size: info.Size(), Mod: info.ModTime().UnixNano(), Inode: inodeOf(info), Protocol: checkkit.Protocol}
-	return slot, true
+	// Only a compiled check's answer is saved, so a saved answer spares
+	// reading the program file.
+	if _, saved := slot.answer(); saved {
+		return slot, true
+	}
+	return slot, !scriptOnce(prog.Path, info)
+}
+
+// answer returns the handshake saved for the slot's build, reading it once
+// per process.
+func (s describeSlot) answer() (checkkit.Describe, bool) {
+	if saved, ok := readAnswers.Load(s.key()); ok {
+		return saved.(checkkit.Describe), true
+	}
+	saved, ok := s.read()
+	if ok {
+		readAnswers.Store(s.key(), saved)
+	}
+	return saved, ok
+}
+
+// readAnswers holds each handshake this process read or saved, by its
+// slot's key. A hook lists the checks and then runs them, and reads each
+// answer once.
+var readAnswers sync.Map
+
+// key names the slot's program and the build of it the slot's stamp found.
+func (s describeSlot) key() string {
+	return fmt.Sprint(s.file, s.stamp.Size, s.stamp.Mod, s.stamp.Inode)
+}
+
+// scripts holds whether each program file this process looked at is a
+// script, by its path and stamp.
+var scripts sync.Map
+
+// scriptOnce reports whether the file at path, as info found it, is a
+// script. It reads each build of a file once per process.
+func scriptOnce(path string, info os.FileInfo) bool {
+	key := fmt.Sprint(path, info.Size(), info.ModTime().UnixNano(), inodeOf(info))
+	if script, ok := scripts.Load(key); ok {
+		return script.(bool)
+	}
+	script := isScript(path)
+	scripts.Store(key, script)
+	return script
 }
 
 // ownFolder reports whether fitness manages folder, so it may keep a file

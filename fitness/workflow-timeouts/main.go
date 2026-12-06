@@ -26,7 +26,7 @@ var (
 )
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `\.ya?ml$`, Run: run}
 
 func main() { check.Main(Rule) }
 

@@ -11,7 +11,7 @@ import (
 )
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `\.go$`, Run: run}
 
 func main() { check.Main(Rule) }
 

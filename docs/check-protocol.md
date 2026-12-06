@@ -33,6 +33,8 @@ A `*` pin gives every released check that pin, and a check named on its own keep
 
 Each git call the runner makes, such as `git ls-files`, gets ten seconds. A stalled call ends the run as a setup error naming it.
 
+On macOS, `/usr/bin/git` is a launcher that finds the developer tools' git again on every call. When `PATH` finds only that launcher, `gitx` finds the git it would start once and starts it for each call. It looks in `DEVELOPER_DIR`, then the directory `xcode-select` chose, then the command line tools. Any other git on `PATH` stays the one that runs.
+
 ## Progress
 
 The runner prints `→ <name>` as each check starts. On a terminal, or with `FITNESS_PROGRESS=1`, it prints a heartbeat every five seconds. The heartbeat has one line per running check, such as `… 12s  running: cspell (limit 58s)`, the limit being what the fast total left when the check started. Off a terminal, as in Actions, a check prints that line once when it passes half its limit.
@@ -124,11 +126,21 @@ A check's `requires` names what it needs beyond its documents, and a run lacking
 
 A local run of two or more checks reuses a check's last clean pass while its inputs hash the same. It starts no process for that check. A clean pass exits 0 with no error, note or line on stderr, and a run reuses it for up to a day.
 
-The inputs are the check's program, its `--describe` answer and the run's arguments. They hold `PATH`, `HOME` and every `FITNESS_` and `GIT_` variable. They also hold the size, time and inode of every tracked file and of the run's own files. So a change to any of them starts every check again.
+The inputs are the check's program, its `--describe` answer and the run's arguments. They hold `PATH`, `HOME` and every `FITNESS_` and `GIT_` variable. They also hold the content of the files the check reads. So a change to one file starts only the checks that read it.
+
+### The files a check reads
+
+A check that requires `repo` reads every tracked file. Any other check reads the tracked, scoped and staged files that its `files` and `exclude` patterns find, and those its `needs` pattern finds. Every check also reads `.fitnessrc.json`, each `.gitattributes` file and the names of all tracked files. So a new, moved or deleted file starts every check again.
+
+A check that reads the content of any other file must require `repo`, or widen its `files` pattern to find that file.
+
+The run names a file by the blob and mode git's index holds for it. It reads only the files `git diff-files` lists as changed since staged, and those the index lacks or git assumes unchanged. So a file written again with the same content starts no check.
 
 ### What never reuses a pass
 
-A test runner or a script never does. Nor does a check that requires `diff`, `history`, `github` or `network`, so a check that reads any of those must declare it. A check whose verdict follows something else a run cannot see, such as the clock or an ignored file, sets `cache` to `never`.
+A test runner or a script never does. Nor does a check that requires `diff`, `history`, `github` or `network`. Nor does one whose `files` pattern finds the commit message. So a check that reads any of those must declare it.
+
+A check whose verdict follows something else a run cannot see, such as the clock or an ignored file, sets `cache` to `never`.
 
 A run in GitHub Actions reuses nothing. Neither does a run of one check, such as `fitness cspell`, or any run with `FITNESS_NO_CACHE` set. A reused pass shows as any pass does, with its saved file count.
 

@@ -4,20 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"hash"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
-	"syscall"
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
-	"github.com/may-journal/fitness-runner/go/pkg/comments"
-	"github.com/may-journal/fitness-runner/go/pkg/lang"
-	"github.com/may-journal/fitness-runner/go/pkg/par"
 	"github.com/may-journal/fitness-runner/go/pkg/walkfs"
 )
 
@@ -57,7 +50,7 @@ func reusePasses(root string, checks []resolved, passthrough, env []string, trac
 	if cache.file == "" {
 		return checks, cache
 	}
-	cache.keys = inputKeys(root, checks, passthrough, env, tracked.Paths)
+	cache.keys = inputKeys(root, checks, passthrough, env, tracked)
 	marked := slices.Clone(checks)
 	for i, c := range marked {
 		marked[i].reused = cache.standing(c.name)
@@ -97,7 +90,13 @@ func (p passCache) standing(name string) *savedPass {
 // reusesPasses reports whether this run may reuse a pass at all. A run in
 // GitHub Actions, with noCacheEnv set, or of one check never does.
 func reusesPasses(tracked walkfs.Shared) bool {
-	return !isGitHubActions() && os.Getenv(noCacheEnv) == "" && tracked.Env != nil
+	return mayReuse() && tracked.Env != nil
+}
+
+// mayReuse reports whether this process may reuse a pass: it runs outside
+// GitHub Actions and noCacheEnv is unset.
+func mayReuse() bool {
+	return !isGitHubActions() && os.Getenv(noCacheEnv) == ""
 }
 
 // keep saves the clean pass of each check that ran with a key. It drops
@@ -170,139 +169,13 @@ func reusable(c resolved) bool {
 	if opted || c.describeErr != "" || c.pending {
 		return false
 	}
-	return !slices.ContainsFunc(checkkit.Effective(c.desc).Requires, func(r checkkit.Requirement) bool {
+	return readsOnlyFiles(checkkit.Effective(c.desc))
+}
+
+// readsOnlyFiles reports whether d requires nothing but the repo, and
+// reads no commit message or history.
+func readsOnlyFiles(d checkkit.Describe) bool {
+	return !checkkit.JudgesGit(d) && !slices.ContainsFunc(d.Requires, func(r checkkit.Requirement) bool {
 		return r != checkkit.RequiresRepo
 	})
-}
-
-// treeStamps are the size, time and inode of every tracked file and of the
-// run's own files, which stand for their content.
-type treeStamps struct {
-	root    string
-	tracked []string
-	stamps  map[string]string
-	// whole hashes every tracked file's path and stamp.
-	whole    string
-	scoped   []string
-	isScoped bool
-	staged   []string
-}
-
-// inputKeys hashes the inputs of each reusable check, as the Reused passes
-// section of docs/check-protocol.md lists them.
-func inputKeys(root string, checks []resolved, passthrough, env, tracked []string) map[string]string {
-	var able []resolved
-	for _, c := range checks {
-		if reusable(c) {
-			able = append(able, c)
-		}
-	}
-	if len(able) == 0 {
-		return map[string]string{}
-	}
-	tree := stampTree(root, tracked, env)
-	shared := sharedInputs(passthrough, env)
-	keys := par.Map(len(able), 0, func(i int) string { return tree.keyOf(able[i], shared) })
-	out := make(map[string]string, len(able))
-	for i, c := range able {
-		out[c.name] = keys[i]
-	}
-	return out
-}
-
-// stampTree stats the tracked files and the run's own, side by side.
-func stampTree(root string, tracked, env []string) treeStamps {
-	t := treeStamps{root: root, tracked: tracked, stamps: map[string]string{}}
-	t.scoped = scopedFiles(env)
-	t.isScoped = t.scoped != nil
-	for _, entry := range env {
-		if list, ok := strings.CutPrefix(entry, "FITNESS_STAGED_FILES="); ok {
-			t.staged = lines(list)
-		}
-	}
-	paths := slices.Concat(tracked, t.scoped, t.staged)
-	stamps := par.Map(len(paths), 0, func(i int) string { return stampOf(root, paths[i]) })
-	for i, path := range paths {
-		t.stamps[path] = stamps[i]
-	}
-	whole := sha256.New()
-	for _, path := range tracked {
-		writeField(whole, path, t.stamps[path])
-	}
-	t.whole = hex.EncodeToString(whole.Sum(nil))
-	return t
-}
-
-// stampOf names one file's content by its size, time, mode and inode, or
-// says that it is missing.
-func stampOf(root, rel string) string {
-	info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
-	if err != nil {
-		return "missing"
-	}
-	var inode uint64
-	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		inode = st.Ino
-	}
-	return fmt.Sprintf("%d:%d:%o:%d", info.Size(), info.ModTime().UnixNano(), info.Mode(), inode)
-}
-
-// keyOf hashes c's inputs, or returns "" when its program has no stamp, as
-// a script has none.
-func (t treeStamps) keyOf(c resolved, shared string) string {
-	slot, stamped := slotFor(c.prog)
-	desc, err := json.Marshal(c.desc)
-	if !stamped || err != nil {
-		return ""
-	}
-	h := sha256.New()
-	writeField(h, "pass 2", version, fmt.Sprint(checkkit.Protocol), c.name, c.prog.Path, c.prog.Name, string(desc), shared)
-	writeField(h, fmt.Sprint(slot.stamp.Size, slot.stamp.Mod, slot.stamp.Inode), strings.Join(checkDirEnv(c.name), "\n"))
-	writeField(h, fmt.Sprint(t.isScoped), t.whole)
-	t.writeFiles(h, t.scoped)
-	t.writeFiles(h, t.staged)
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-// writeFiles hashes each of paths with its stamp, then where the list ends.
-func (t treeStamps) writeFiles(h hash.Hash, paths []string) {
-	for _, path := range paths {
-		writeField(h, path, t.stamps[path])
-	}
-	writeField(h, "end")
-}
-
-// volatileEnv are the variables that name a run's own temporary files or
-// its moment, whose content the tree's stamps already stand for.
-var volatileEnv = []string{
-	walkfs.TrackedFilesEnv, comments.ViewsEnv, checkkit.ScopeFileEnv, lang.TestScanEnv, changedFilesEnv,
-	"FITNESS_STAGED_FILES", checkkit.NetworkEnv, deadlineEnv, "FITNESS_CACHE_DIR", noCacheEnv,
-	"FITNESS_PUSH_PLANS_FILE", "FITNESS_PUSH_BRANCHES",
-}
-
-// sharedInputs hashes what every check of the run receives alike: the
-// arguments, and each variable that steers a check or finds its tools.
-func sharedInputs(passthrough, env []string) string {
-	h := sha256.New()
-	writeField(h, passthrough...)
-	kept := slices.DeleteFunc(slices.Clone(env), func(entry string) bool { return !steers(entry) })
-	slices.Sort(kept)
-	writeField(h, kept...)
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-// steers reports whether an env entry may change a check's verdict and
-// names no file of the run's own.
-func steers(entry string) bool {
-	name, _, _ := strings.Cut(entry, "=")
-	prefixed := strings.HasPrefix(name, "FITNESS_") || strings.HasPrefix(name, "GIT_")
-	return (prefixed || name == "PATH" || name == "HOME") && !slices.Contains(volatileEnv, name)
-}
-
-// writeField hashes each field with its length, so no two lists of fields
-// hash alike.
-func writeField(h hash.Hash, fields ...string) {
-	for _, field := range fields {
-		fmt.Fprintf(h, "%d:%s,", len(field), field)
-	}
 }

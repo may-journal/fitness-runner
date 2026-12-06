@@ -32,7 +32,7 @@ type Repo string
 // or an internal error naming git's stderr. A call ctx ends early is
 // stopped; ending it at its deadline is a StalledError.
 func (r Repo) git(ctx context.Context, stdin string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", string(r)}, args...)...)
+	cmd := exec.CommandContext(ctx, program(), append([]string{"-C", string(r)}, args...)...)
 	// A tool git started may hold its output open after git is stopped.
 	cmd.WaitDelay = time.Second
 	if stdin != "" {

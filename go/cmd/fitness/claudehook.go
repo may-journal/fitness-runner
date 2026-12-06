@@ -170,6 +170,9 @@ func editJob(in claudeHookInput) (hookJob, bool, error) {
 	if !ok {
 		return hookJob{}, false, nil
 	}
+	// The run reads git as it starts, so those reads start now, beside
+	// the one that says whether git would add the file.
+	startGitReads(root, nil)
 	if _, err := namedFiles(root, []string{fileFlag + "=" + path}); err != nil {
 		return hookJob{}, false, nil
 	}
@@ -297,9 +300,19 @@ func (job hookJob) judge() (hookResult, error) {
 		}
 		args = append(args, "--policy=external", "--checks="+strings.Join(names, ","))
 	}
-	report, err := runChild(job.root, job.stdin, args, job.deadline)
+	report, err := job.run(args)
 	v := verdictOf(report)
 	return hookResult{reason: v.text(job.subject), failed: len(v.failed), lines: len(v.lines), ran: true}, err
+}
+
+// run runs fitness with args on the job's repo and returns its report. A
+// job with stdin, a deadline or a body to judge starts a second fitness,
+// which the deadline can stop.
+func (job hookJob) run(args []string) (runReport, error) {
+	if job.stdin != "" || job.deadline != 0 || hasBlobFlag(args) {
+		return runChild(job.root, job.stdin, args, job.deadline)
+	}
+	return runHere(job.root, args)
 }
 
 // judgeParts judges each body of a post alone and side by side. It blocks
@@ -352,12 +365,14 @@ type partResult struct {
 	err error
 }
 
-// hookChecks names the checks the repo enables that keep accepts.
+// hookChecks names the checks the repo enables that keep accepts. It
+// lists them from root and then returns to the folder it started in.
 func hookChecks(root string, keep func(listed) bool) ([]string, error) {
-	err := cmp.Or(os.Chdir(root), installErr)
+	back, err := into(root)
 	if err != nil {
 		return nil, err
 	}
+	defer back()
 	all, err := listChecks()
 	var names []string
 	for _, c := range all {
@@ -399,6 +414,104 @@ func runChild(root, stdin string, args []string, deadline time.Duration) (runRep
 		return result, errors.New("fitness gave no report: " + strings.TrimSpace(cmp.Or(stderr.String(), fmt.Sprint(runErr))))
 	}
 	return result, nil
+}
+
+// into moves this process into root once the catalog loaded, and returns
+// the func that moves it back.
+func into(root string) (back func(), err error) {
+	dir, err := os.Getwd()
+	if err = cmp.Or(err, installErr); err != nil {
+		return nil, err
+	}
+	if err := os.Chdir(root); err != nil {
+		return nil, err
+	}
+	return func() { _ = os.Chdir(dir) }, nil
+}
+
+// runHere runs fitness with args in root inside this process, under the
+// environment runChild gives its own. It returns the report that run would
+// print, and nothing the run prints reaches the hook's output.
+func runHere(root string, args []string) (runReport, error) {
+	restore, err := silenced(root)
+	if err != nil {
+		return runReport{}, err
+	}
+	defer restore()
+	loadChecks(args)
+	argv, err := ready(args)
+	if err != nil {
+		return runReport{}, noReport(err)
+	}
+	result := runSuite(argv)
+	if result.err != nil {
+		return runReport{}, noReport(result.err)
+	}
+	return reportOf(result.rows, result.found, result.code == 0), nil
+}
+
+// noReport is the error of a run that ended before it could report.
+func noReport(err error) error {
+	return errors.New("fitness gave no report: fitness setup: " + err.Error())
+}
+
+// silenced moves this process into root with a child run's environment,
+// and sends stdout and stderr nowhere until the returned func runs. That
+// func also puts back the folder and the variables it changed.
+func silenced(root string) (restore func(), err error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chdir(root); err != nil {
+		return nil, errors.Join(err, null.Close())
+	}
+	putBack := withEnv(map[string]*string{"FORCE_COLOR": nil, "GITHUB_ACTIONS": nil, "NO_COLOR": ptr("1"), "PWD": &root, deadlineEnv: ptr("")})
+	stdout, stderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = null, null
+	return func() {
+		os.Stdout, os.Stderr = stdout, stderr
+		_ = null.Close()
+		putBack()
+		_ = os.Chdir(dir)
+	}, nil
+}
+
+// withEnv gives each named variable its value, or removes it for nil. It
+// returns the func that puts back what each held before.
+func withEnv(values map[string]*string) (putBack func()) {
+	before := make(map[string]*string, len(values))
+	for name, value := range values {
+		if old, ok := os.LookupEnv(name); ok {
+			before[name] = &old
+		} else {
+			before[name] = nil
+		}
+		setEnv(name, value)
+	}
+	return func() {
+		for name, value := range before {
+			setEnv(name, value)
+		}
+	}
+}
+
+// setEnv gives name value, or removes it for nil.
+func setEnv(name string, value *string) {
+	if value == nil {
+		_ = os.Unsetenv(name)
+		return
+	}
+	_ = os.Setenv(name, *value)
+}
+
+// ptr points at a copy of s.
+func ptr(s string) *string {
+	return &s
 }
 
 // childGrace is how long past its deadline a run may take to report, and

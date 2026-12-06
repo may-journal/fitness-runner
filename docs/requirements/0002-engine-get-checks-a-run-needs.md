@@ -28,7 +28,7 @@ runs
          1. THEN it finds each
          2. THEN it agrees its protocol
          3. THEN it names how to install any missing one
-         4. THEN it describes a replaced program anew
+         4. THEN it describes a program or script put in its place anew
 4. Downloads only the checks a run reaches
    1. GIVEN Developer has a repo pinning checks
    2. GIVEN none are cached

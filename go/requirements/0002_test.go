@@ -256,9 +256,10 @@ func Test0002_3(t *testing.T) {
 				}
 			}
 			second := placeCompiled(t, bundle, "swap", "cspell")
-			if row := listed(); !strings.Contains(row, second) || strings.Contains(row, first) {
-				t.Errorf("the list must describe swap as the new program does, %q:\n%s", second, row)
-			}
+			describedAnew(t, listed(), second, first)
+			script := "A script took its place."
+			placeScript(t, bundle, "swap", script)
+			describedAnew(t, listed(), script, second)
 		}},
 		{"one installed check", func(t *testing.T) {
 			t.Parallel()
@@ -689,4 +690,13 @@ func Test0002_7(t *testing.T) {
 			})
 		}},
 	}.run(t)
+}
+
+// describedAnew asserts a listed row names the summary now, from the
+// program in the check's place, and no longer the summary before.
+func describedAnew(t *testing.T, row, now, before string) {
+	t.Helper()
+	if !strings.Contains(row, now) || strings.Contains(row, before) {
+		t.Errorf("the list must describe the check as the program now in its place does, %q:\n%s", now, row)
+	}
 }

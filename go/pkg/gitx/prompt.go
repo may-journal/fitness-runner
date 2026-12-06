@@ -50,6 +50,11 @@ var refusedPrompt = regexp.MustCompile(`for '([^']+)': terminal prompts disabled
 // RefusedPrompt returns the remote a refused password prompt in text names,
 // and whether text holds one.
 func RefusedPrompt(text string) (string, bool) {
+	// The pattern starts with a run of any characters, which scans long
+	// findings slowly, so text with neither literal skips it.
+	if !strings.Contains(text, "terminal prompts disabled") && !strings.Contains(text, ": Permission denied (") {
+		return "", false
+	}
 	m := refusedPrompt.FindStringSubmatch(text)
 	if m == nil {
 		return "", false

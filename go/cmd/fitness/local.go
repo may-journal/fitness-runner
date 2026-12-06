@@ -16,7 +16,6 @@ import (
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
 	"github.com/may-journal/fitness-runner/go/pkg/lang"
-	"github.com/may-journal/fitness-runner/go/pkg/par"
 	"github.com/may-journal/fitness-runner/go/pkg/repocheck"
 )
 
@@ -91,15 +90,21 @@ func programFor(name string) (checkkit.Program, error) {
 // localProgram returns the program for a local check, building a Go one
 // into the cache on first use.
 func localProgram(c repocheck.Check) (checkkit.Program, error) {
-	built.Lock()
-	b := built.builds[c.Name]
-	if b == nil {
-		b = &build{}
-		built.builds[c.Name] = b
-	}
-	built.Unlock()
+	b := buildOf(c.Name)
 	b.once.Do(func() { b.path, b.err = buildCheck(c) })
 	return checkkit.Program{Path: b.path}, b.err
+}
+
+// buildOf is the one build of the local check name in this process.
+func buildOf(name string) *build {
+	built.Lock()
+	defer built.Unlock()
+	b := built.builds[name]
+	if b == nil {
+		b = &build{}
+		built.builds[name] = b
+	}
+	return b
 }
 
 // buildCheck builds a Go local check into fitness's cache, or returns the
@@ -112,16 +117,30 @@ func buildCheck(c repocheck.Check) (string, error) {
 	return repocheck.Build(c, cache, version, os.Stderr)
 }
 
-// prebuild builds the Go local checks among names side by side, so a run waits
-// only on the slowest build.
+// prebuild builds the local checks among names before any is described.
+// Each module's missing checks build with one go command.
 func prebuild(names []string) {
-	par.Map(len(names), par.Processes(), func(i int) error {
-		if c, ok := localBins[names[i]]; ok {
-			_, err := localProgram(c)
-			return err
+	checks := localChecks(names)
+	cache, err := distribution.CacheDir()
+	if len(checks) == 0 || err != nil {
+		return
+	}
+	paths, errs := repocheck.BuildAll(checks, cache, version, os.Stderr)
+	for _, c := range checks {
+		b := buildOf(c.Name)
+		b.once.Do(func() { b.path, b.err = paths[c.Name], errs[c.Name] })
+	}
+}
+
+// localChecks keeps the local checks among names.
+func localChecks(names []string) []repocheck.Check {
+	var checks []repocheck.Check
+	for _, name := range names {
+		if c, ok := localBins[name]; ok {
+			checks = append(checks, c)
 		}
-		return nil
-	})
+	}
+	return checks
 }
 
 // asLocal applies the local check rules to a handshake. Scope defaults to local,

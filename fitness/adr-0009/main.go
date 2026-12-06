@@ -7,7 +7,7 @@ import (
 )
 
 // Rule is the check.
-var Rule = check.Check{Run: run}
+var Rule = check.Check{Files: `^\.fitnessrc\.json$`, Run: run}
 
 func main() { check.Main(Rule) }
 
