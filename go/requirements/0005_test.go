@@ -806,3 +806,29 @@ func Test0005_7(t *testing.T) {
 		}},
 	}.runAlone(t)
 }
+
+func Test0005_8(t *testing.T) {
+	localPush := func(t *testing.T, script string) (string, []string) {
+		repo, env, _ := pushRepo(t, gateOnly, "")
+		write(t, repo, map[string]string{".githooks/pre-push.local": script})
+		user(t, repo, env, "add", "-A")
+		user(t, repo, env, "commit", "-q", "-m", "chore(app): add pre-push.local")
+		return repo, env
+	}
+	t.Run("0005.8.1 a pre-push.local runs after the shared checks, and a failing one refuses the push", func(t *testing.T) {
+		t.Parallel()
+		repo, env := localPush(t, "#!/bin/sh\necho local tests ran\n")
+		out, code := user(t, repo, env, "push", "origin", "topic")
+		sees(t, out, code, 0, "local tests ran", "topic -> topic")
+		repo, env = localPush(t, "#!/bin/sh\necho requirement tests broke\nexit 1\n")
+		out, code = user(t, repo, env, "push", "origin", "topic")
+		sees(t, out, code, 1, "requirement tests broke")
+	})
+	t.Run("0005.8.2 a push that only deletes a branch skips pre-push.local", func(t *testing.T) {
+		t.Parallel()
+		repo, env := localPush(t, "#!/bin/sh\necho requirement tests broke\nexit 1\n")
+		user(t, repo, env, "push", "-q", "--no-verify", "origin", "topic")
+		out, code := user(t, repo, env, "push", "origin", "--delete", "topic")
+		sees(t, out, code, 0, "[deleted]")
+	})
+}
