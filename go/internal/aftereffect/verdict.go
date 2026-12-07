@@ -49,7 +49,7 @@ func postVerdict(gh Client, t Target, errs []string) error {
 // liveVerdict returns the index of this body version's verdict, writing one
 // when none exists, or -1 for a new comment.
 func liveVerdict(gh Client, n int, kind string, errs, marks []string, prior []Verdict) (int, error) {
-	if i := indexOfMarker(prior, marks); i >= 0 {
+	if i := sameVerdict(prior, marks, len(errs) == 0); i >= 0 {
 		return i, nil
 	}
 	last := len(prior) - 1
@@ -59,11 +59,22 @@ func liveVerdict(gh Client, n int, kind string, errs, marks []string, prior []Ve
 	return -1, gh.Comment(n, verdictComment(kind, errs, marks[0]))
 }
 
-// indexOfMarker is the verdict already judging this body version, or -1.
+// sameVerdict is the newest verdict on this body version when it passed
+// as passed says, or -1. A title edit can flip the verdict of one body.
+func sameVerdict(prior []Verdict, marks []string, passed bool) int {
+	i := indexOfMarker(prior, marks)
+	if i < 0 || strings.HasPrefix(prior[i].Body, passIcon) != passed {
+		return -1
+	}
+	return i
+}
+
+// indexOfMarker is the newest verdict already judging this body version,
+// or -1.
 func indexOfMarker(prior []Verdict, marks []string) int {
-	for i, v := range prior {
+	for i := len(prior) - 1; i >= 0; i-- {
 		for _, mark := range marks {
-			if strings.Contains(v.Body, mark) {
+			if strings.Contains(prior[i].Body, mark) {
 				return i
 			}
 		}

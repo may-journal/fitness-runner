@@ -625,7 +625,7 @@ func Test0006_5(t *testing.T) {
 				}
 			}
 		}},
-		{"an issue with no kind label, one moved away, one with only its title edited, or a verdict label added", func(t *testing.T) {
+		{"an issue with no kind label, one moved away, or a verdict label added", func(t *testing.T) {
 			t.Parallel()
 			out, code, rp := judgeKind(t, "Something odd happened.", nil, kindGitHub("plan", "question"))
 			sees(t, out, code, 0, "has no issue kind label, so it is not checked.")
@@ -641,7 +641,7 @@ func Test0006_5(t *testing.T) {
 				t.Errorf("want the event's labels used and nothing written to a moved issue, got gh calls %q", rp.calls("gh"))
 			}
 
-			skipsIdle(t, "issue-check", idleEdits("fitness", "fitness-valid", "fitness-invalid"))
+			skipsIdle(t, "issue-check", idleEdits("fitness", "fitness-valid", "fitness-invalid")[1:])
 		}},
 		{"an `ADR` issue with a `[ADR]` title, Background, Decision and Currently Known Consequences", func(t *testing.T) {
 			t.Parallel()

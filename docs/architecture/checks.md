@@ -144,7 +144,7 @@ No PR skips; invalid metadata fails, including unfinished draft checklists, and 
 
 ## Documents
 
-Every input a run judges is a document with a path, so one `files` pattern decides which checks it reaches. A file's path is its own, and `checkkit` exports a virtual path for each other input.
+Every input a run judges is a document with a path, so one `files` pattern decides which checks it reaches. A file's path is its own, and `checkkit` exports a virtual path for each other input. A target path reaches only a check whose own `files` pattern finds it but no other file in its folder. `fitness claude-hook` gives such checks each Bash command, and `issue-check` each issue's title and labels.
 
 | Input | Virtual path |
 | --- | --- |
@@ -154,6 +154,8 @@ Every input a run judges is a document with a path, so one `files` pattern decid
 | Issue body | `.fitness/github/issue/<kind>.md`, such as `plan.md` |
 | Comment | `.fitness/github/comment/body.md` |
 | Piped text | `.fitness/blob.md`, or the `--as` path |
+| Bash command an agent runs | `.fitness/targets/bash-command.json`, holding `command` and `cwd` |
+| Issue title and labels | `.fitness/targets/issue.json`, holding `title` and `labels` |
 
 A scoped run's documents are its files, the branch history, and the commit message when it judges one. A GitHub command judges each body at its path, and skips a check whose patterns leave that path out. A run that reaches `local-branch` fetches only the checks the branch's PR and Plan bodies need.
 

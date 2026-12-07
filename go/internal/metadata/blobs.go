@@ -46,6 +46,8 @@ var RepoChecks struct {
 	Find    func(name string) (checkkit.Program, error)
 	Off     func(name string) bool
 	Reaches func(name, doc string) bool
+	// Targets names the checks declaring the target at a virtual path.
+	Targets func(doc string) ([]string, error)
 }
 
 // blobChecker runs installed check binaries on a GitHub blob, an issue or PR

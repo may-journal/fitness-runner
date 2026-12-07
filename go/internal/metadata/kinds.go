@@ -142,7 +142,7 @@ func issueTargets(ev ghEvent, gh aftereffect.Client, b blobChecker) ([]target, e
 	if ev.name == "workflow_dispatch" {
 		return openOfKinds(gh, discoverKinds(b.root))
 	}
-	if why := idleEvent(ev, notVerdictLabel); why != "" {
+	if why := idleEvent(ev, notVerdictLabel, true); why != "" {
 		fmt.Println(why)
 		return nil, nil
 	}
@@ -157,12 +157,13 @@ func issueTargets(ev ghEvent, gh aftereffect.Client, b blobChecker) ([]target, e
 func notVerdictLabel(name string) bool { return !aftereffect.IsVerdictLabel(name) }
 
 // idleEvent says why an issues event cannot change a verdict, or "" when it can,
-// matching the reusable workflows' job-level skips.
-func idleEvent(ev ghEvent, relevant func(label string) bool) string {
+// matching the reusable workflows' job-level skips. A titled command gives
+// titles to checks, so a title edit can change its verdict.
+func idleEvent(ev ghEvent, relevant func(label string) bool, titled bool) string {
 	switch {
 	case ev.Issue == nil:
 		return ""
-	case ev.bodyKept():
+	case ev.textKept(titled):
 		return fmt.Sprintf("#%d was edited without a body change, so it is not checked.", ev.Issue.Number)
 	case ev.addedLabel() != "" && !relevant(ev.addedLabel()):
 		return fmt.Sprintf("#%d gained the %s label, which cannot change its verdict, so it is not checked.", ev.Issue.Number, ev.addedLabel())
@@ -172,6 +173,12 @@ func idleEvent(ev ghEvent, relevant func(label string) bool) string {
 
 // bodyKept reports whether ev is an edit that left the body as it was.
 func (ev ghEvent) bodyKept() bool { return ev.Action == "edited" && ev.Changes.Body == nil }
+
+// textKept reports whether ev left the body as it was, and the title too
+// when titled.
+func (ev ghEvent) textKept(titled bool) bool {
+	return ev.bodyKept() && (!titled || ev.Changes.Title == nil)
+}
 
 // addedLabel is the label a labeled event added, or "" for any other event.
 func (ev ghEvent) addedLabel() string {
@@ -221,7 +228,7 @@ func openOfKinds(gh aftereffect.Client, kinds map[string]issueKind) ([]target, e
 func planTargets(ev ghEvent, gh aftereffect.Client, _ blobChecker) ([]target, error) {
 	var ts []target
 	var err error
-	if why := idleEvent(ev, func(label string) bool { return label == "Plan" }); why != "" {
+	if why := idleEvent(ev, func(label string) bool { return label == "Plan" }, false); why != "" {
 		fmt.Println(why)
 		return nil, nil
 	}
