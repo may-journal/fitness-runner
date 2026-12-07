@@ -742,7 +742,7 @@ func Test0005_7(t *testing.T) {
 			silentPass(t, out, code)
 		}},
 		{"a fitness repo on a feature branch", func(t *testing.T) {
-			repo := example(t, "happyRepo", map[string]string{"theirs.md": misspelledNote})
+			repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": notesAllowed, "theirs.md": misspelledNote})
 			onBranch(t, repo)
 			out, code := hookEvent(t, repo, startEvent("startup"))
 			silentPass(t, out, code)
@@ -907,3 +907,7 @@ func closingAnswer(t *testing.T, pr response, n int, body string, labels ...stri
 	pr.Stdout = string(raw) + "\n"
 	return pr
 }
+
+// notesAllowed is a config whose Markdown allowlist holds the notes a test
+// writes at the root, so cspell alone judges them.
+const notesAllowed = `{"markdownAllowlist": {"allow": ["*.md"]}}` + "\n"
