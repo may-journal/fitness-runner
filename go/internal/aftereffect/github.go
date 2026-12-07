@@ -504,7 +504,7 @@ func (g Client) Repo() string {
 
 // OpenLabeled returns every open issue carrying label, with its labels.
 func (g Client) OpenLabeled(label string) ([]Target, error) {
-	jq := `.[] | select(.pull_request == null) | {number, body: (.body // ""), labelNames: [.labels[].name]}`
+	jq := `.[] | select(.pull_request == null) | {number, title, body: (.body // ""), labelNames: [.labels[].name]}`
 	out, err := g.api("--paginate", "--jq", jq, "issues?labels="+url.QueryEscape(label)+"&state=open&per_page=100")
 	if err != nil {
 		return nil, err

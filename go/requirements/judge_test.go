@@ -570,14 +570,22 @@ func entryTagged(t *testing.T, old bool) string {
 // cleanText is a short draft every prose check accepts.
 const cleanText = "Short and clean.\n"
 
+// planTitle, epicTitle and plainTitle are issue titles that agree with a Plan
+// label, an Epic label and a label that names no kind.
+const (
+	planTitle  = "[Plan] Keep notes"
+	epicTitle  = "[Epic] Keep notes"
+	plainTitle = "Keep notes"
+)
+
 // kindIssue is the issue number each event and saved response in Test0006_5 names.
 const kindIssue = "21"
 
-// judgeKind runs issue-check on issue 21 with body, as an issue edit
-// triggers it, in happyRepo with files written over it.
-func judgeKind(t *testing.T, body string, files map[string]string, saved []response) (string, int, replays) {
+// judgeKind runs issue-check on issue 21 with title and body, as an issue
+// edit triggers it, in happyRepo with files written over it.
+func judgeKind(t *testing.T, title, body string, files map[string]string, saved []response) (string, int, replays) {
 	t.Helper()
-	issue := map[string]any{"number": 21, "title": "t", "body": body}
+	issue := map[string]any{"number": 21, "title": title, "body": body}
 	return ghRun(t, "issue-check", "issues", bodyEdit(issue), files, saved)
 }
 
