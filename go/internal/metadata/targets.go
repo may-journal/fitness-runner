@@ -2,7 +2,9 @@ package metadata
 
 import (
 	"encoding/json"
+	"slices"
 
+	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
 
@@ -13,11 +15,14 @@ type issueTarget struct {
 	Labels []string `json:"labels"`
 }
 
-// targetChecksAt names the checks that declare the issue target, or none
-// when the command gives no titles or an earlier step failed.
-func (c ghCommand) targetChecksAt(err error) ([]string, error) {
-	if err != nil || !c.titled || RepoChecks.Targets == nil {
+// targetChecksAt names the checks that declare the issue target. It names
+// none for a command without titles or targets, or after an error.
+func (c ghCommand) targetChecksAt(targets int, err error) ([]string, error) {
+	if err != nil || targets == 0 {
 		return nil, err
+	}
+	if !c.titled || RepoChecks.Targets == nil {
+		return nil, nil
 	}
 	return RepoChecks.Targets(checkkit.IssueTargetPath)
 }
@@ -33,4 +38,10 @@ func (c ghCommand) targetErrors(t target, b blobChecker) []string {
 		return []string{err.Error()}
 	}
 	return b.judge(checkkit.IssueTargetPath, c.targetChecks, string(text))
+}
+
+// skipsUnlabeled reports whether an issue with no kind label goes unchecked.
+// No target check found anything, and it has no verdict that must flip.
+func skipsUnlabeled(t target, targetErrs []string) bool {
+	return len(targetErrs) == 0 && !slices.ContainsFunc(t.Labels, aftereffect.IsVerdictLabel)
 }

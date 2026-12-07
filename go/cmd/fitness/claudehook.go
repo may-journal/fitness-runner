@@ -195,10 +195,7 @@ func editedPath(in claudeHookInput) string {
 // postJob judges a Bash command, and every body its gh calls or a GitHub
 // MCP tool would post. Each meets its checks under the target repo's config.
 func postJob(in claudeHookInput) (hookJob, bool, error) {
-	command, ok, err := commandPart(in)
-	if err != nil {
-		return hookJob{}, false, err
-	}
+	command, ok := commandPart(in)
 	var parts []postPart
 	if ok {
 		parts = append(parts, command)

@@ -25,6 +25,6 @@ Bash commands or issues
    1. GIVEN Developer has a repo with a check declaring the `issue` target
       1. WHEN issue-check judges an issue
          1. THEN the verdict holds the check's finding on the title or labels
-         2. THEN an issue with no kind label fails only on a finding
+         2. THEN an issue with no kind label fails only while a finding stands
          3. THEN a title edit alone is judged
          4. THEN plan-check skips a title edit alone

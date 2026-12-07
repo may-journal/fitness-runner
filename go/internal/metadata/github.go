@@ -102,7 +102,7 @@ func RunGH(name string) int {
 // run judges each target, applies the effect, and reports the sweep.
 func (c ghCommand) run(name string, ev ghEvent, gh aftereffect.Client, b blobChecker) int {
 	targets, err := c.targets(ev, gh, b)
-	c.targetChecks, err = c.targetChecksAt(err)
+	c.targetChecks, err = c.targetChecksAt(len(targets), err)
 	if err != nil {
 		return ghFailure(name, err)
 	}
@@ -175,7 +175,7 @@ func (c ghCommand) findings(gh aftereffect.Client, b blobChecker, t target, kind
 	}
 	k, labelErrs, ok := classify(t, kinds)
 	targetErrs := c.targetErrors(t, b)
-	if !ok && len(targetErrs) == 0 {
+	if !ok && skipsUnlabeled(t, targetErrs) {
 		return t, nil, fmt.Sprintf("#%d has no issue kind label, so it is not checked.", t.Number)
 	}
 	if !ok {
@@ -188,7 +188,7 @@ func (c ghCommand) findings(gh aftereffect.Client, b blobChecker, t target, kind
 
 // unlabeledKind is the kind a verdict names for an issue with no kind
 // label, which only its target checks judge.
-const unlabeledKind = "Issue"
+const unlabeledKind = "Unlabeled issue"
 
 // judge runs the declared checks on the target's body and its links.
 func (c ghCommand) judge(t target, gh aftereffect.Client, b blobChecker) []string {

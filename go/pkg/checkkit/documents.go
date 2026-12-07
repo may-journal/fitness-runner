@@ -33,15 +33,15 @@ const (
 )
 
 // Declares reports whether d's own Files pattern names the target at
-// virtual path doc. It finds doc but no made-up file beside it, so a
-// pattern that finds every JSON file declares no target.
+// virtual path doc. It finds doc, but no made-up file beside it or named
+// alike elsewhere, so a pattern finding every JSON file declares none.
 func Declares(d Describe, doc string) bool {
 	if d.Files == "" {
 		return false
 	}
 	p, err := PatternsOf(Describe{Files: d.Files, Exclude: d.Exclude})
-	beside := path.Dir(doc) + "/undeclared" + path.Ext(doc)
-	return err == nil && p.Matches(doc) && !p.Matches(beside)
+	beside, elsewhere := path.Dir(doc)+"/undeclared"+path.Ext(doc), "undeclared/"+path.Base(doc)
+	return err == nil && p.Matches(doc) && !p.Matches(beside) && !p.Matches(elsewhere)
 }
 
 // BodyPattern finds the virtual path of every GitHub body and piped text.

@@ -64,17 +64,18 @@ type bashCommand struct {
 }
 
 // commandPart judges a Bash command with the checks that declare its
-// target, under its repo's config. It is false when none declares it.
-func commandPart(in claudeHookInput) (postPart, bool, error) {
+// target, under its repo's config. It is false when none declares it, or
+// when listing them fails, which a run of the suite reports instead.
+func commandPart(in claudeHookInput) (postPart, bool) {
 	if in.Tool != "Bash" || strings.TrimSpace(in.Input.Command) == "" {
-		return postPart{}, false, nil
+		return postPart{}, false
 	}
 	root := postRoot(in.Cwd, "")
 	names, err := targetChecksIn(root, checkkit.BashCommandPath)
 	if err != nil || len(names) == 0 {
-		return postPart{}, false, err
+		return postPart{}, false
 	}
-	text, err := json.Marshal(bashCommand{in.Input.Command, in.Cwd})
+	text, _ := json.Marshal(bashCommand{in.Input.Command, in.Cwd})
 	args := []string{blobFlag, "-", asFlag + "=" + checkkit.BashCommandPath, "--checks=" + strings.Join(names, ",")}
-	return postPart{subject: "this Bash command", text: string(text), root: root, args: args}, true, err
+	return postPart{subject: "this Bash command", text: string(text), root: root, args: args}, true
 }

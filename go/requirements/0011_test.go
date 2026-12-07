@@ -50,17 +50,23 @@ func Test0011_2(t *testing.T) {
 				t.Errorf("want fitness-invalid, got gh calls %q", rp.calls("gh"))
 			}
 		}},
-		{"0011.2.2 an issue with no kind label fails only on a finding", func(t *testing.T) {
+		{"0011.2.2 an issue with no kind label fails only while a finding stands", func(t *testing.T) {
 			t.Parallel()
 			issue := map[string]any{"number": 21, "title": "forbidden", "body": "Something odd happened.\n"}
-			out, code, rp := ghRun(t, "issue-check", "issues", bodyEdit(issue), targetRepo(t), kindGitHub("issue"))
+			out, code, rp := ghRun(t, "issue-check", "issues", bodyEdit(issue), targetRepo(t), kindGitHub("unlabeled-issue"))
 			sees(t, out, code, 1, "saw title forbidden with labels")
-			if !commentedOn(rp, kindIssue, "Issue needs work") {
-				t.Errorf("want an Issue verdict, got gh calls %q", rp.calls("gh"))
+			if !commentedOn(rp, kindIssue, "Unlabeled issue needs work") {
+				t.Errorf("want an Unlabeled issue verdict, got gh calls %q", rp.calls("gh"))
 			}
 			issue["title"] = "fine"
-			out, code, _ = ghRun(t, "issue-check", "issues", bodyEdit(issue), targetRepo(t), kindGitHub("issue"))
+			out, code, _ = ghRun(t, "issue-check", "issues", bodyEdit(issue), targetRepo(t), kindGitHub("unlabeled-issue"))
 			sees(t, out, code, 0, "has no issue kind label, so it is not checked.")
+			// A fixed title flips the verdict an earlier finding left.
+			out, code, rp = ghRun(t, "issue-check", "issues", bodyEdit(issue), targetRepo(t), kindGitHub("unlabeled-issue", "fitness", "fitness-invalid"))
+			sees(t, out, code, 0, "Passed.")
+			if !labeledOn(rp, kindIssue, "fitness-valid") {
+				t.Errorf("want fitness-valid once the title is fixed, got gh calls %q", rp.calls("gh"))
+			}
 		}},
 		{"0011.2.3 a title edit alone is judged", func(t *testing.T) {
 			t.Parallel()
