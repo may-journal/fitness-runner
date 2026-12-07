@@ -67,9 +67,12 @@ func gitReason(o checkkit.Outcome) string {
 	return o.Err.Error()
 }
 
-// run runs one git call under Deadline, or joins the same call when Ahead
-// started it.
+// run answers one git call from the runner's shared answers or from Ahead.
+// Otherwise it runs the call under Deadline.
 func (r Repo) run(args ...string) (string, error) {
+	if out, ok := r.sharedAnswer(args); ok {
+		return out, nil
+	}
 	if started, ok := ahead.LoadAndDelete(r.callKey(args)); ok {
 		call := started.(*earlyCall)
 		<-call.done

@@ -125,18 +125,31 @@ func shareSnapshot(s snapshot, err error) (Shared, error) {
 	if content == nil {
 		return none, err
 	}
-	f, err := os.CreateTemp("", "fitness-tracked-*")
+	file, err := WriteShared("fitness-tracked-*", content)
 	if err != nil {
 		return none, nil
 	}
-	remove := func() { _ = os.Remove(f.Name()) }
-	_, writeErr := f.Write(content)
-	if closeErr := f.Close(); writeErr != nil || closeErr != nil {
-		remove()
-		return none, nil
-	}
-	return Shared{Env: []string{TrackedFilesEnv + "=" + f.Name()}, Files: len(paths), Paths: paths, Blobs: s.blobs,
+	remove := func() { _ = os.Remove(file) }
+	return Shared{Env: []string{TrackedFilesEnv + "=" + file}, Files: len(paths), Paths: paths, Blobs: s.blobs,
 		Index: s.index, Stamp: s.stamp, Remove: remove}, nil
+}
+
+// WriteShared writes content to a new temporary file named by pattern and
+// returns its path. A file it could not finish is removed.
+func WriteShared(pattern string, content []byte) (string, error) {
+	f, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(content)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
 
 // Remember hands this process the list s shares for root, so work the

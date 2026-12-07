@@ -127,6 +127,10 @@ var goEnv = sync.OnceValues(func() ([]byte, error) {
 	return exec.Command("go", "env", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS").Output()
 })
 
+// noVCS keeps go build from running git to stamp a check. Its `git status`
+// would refresh the index, and the run's shared file list would go stale.
+const noVCS = "-buildvcs=false"
+
 // goBuildAll builds one module's checks with one go command into a
 // temporary folder. Each program then moves into place whole.
 func goBuildAll(group []Check, paths map[string]string) error {
@@ -140,7 +144,7 @@ func goBuildAll(group []Check, paths map[string]string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	args := []string{"build", "-o", tmp + string(filepath.Separator)}
+	args := []string{"build", noVCS, "-o", tmp + string(filepath.Separator)}
 	for _, c := range group {
 		args = append(args, "./"+filepath.Base(c.Source))
 	}
@@ -179,7 +183,7 @@ func goBuild(c Check, out string) error {
 	}
 	_ = tmp.Close()
 	defer os.Remove(tmp.Name())
-	cmd := exec.Command("go", "build", "-o", tmp.Name(), "./"+filepath.Base(c.Source))
+	cmd := exec.Command("go", "build", noVCS, "-o", tmp.Name(), "./"+filepath.Base(c.Source))
 	cmd.Dir = c.Module
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output

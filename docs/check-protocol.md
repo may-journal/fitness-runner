@@ -190,6 +190,10 @@ A run of several checks lists tracked files once, in a temporary file that `FITN
 
 A check uses the list only when its root matches `--root` and the index stamp is unchanged, and then stats no file. Otherwise, as when run alone or outside git, it lists its own files and stats each tracked path it matches. Each check process lists a root at most once, and asks `check-attr` about each file's `linguist-generated` mark at most once, batching each walk. Checks run with `GIT_OPTIONAL_LOCKS=0`, so their own `git status` never rewrites the index.
 
+## Git answers shared in a run
+
+The runner asks git once about what several checks would ask. `FITNESS_GENERATED_FILES` names a file under the same header, marking each judged path `linguist-generated` or not. `FITNESS_GIT_ANSWERS` names its answers to `gitx.SharedCalls`: the commit HEAD names and the origin URL. A check asks git only what neither file answers.
+
 ## Code view and comment view
 
 A run of several checks reads each file once, through the shared reader in `go/pkg/comments`. It writes two views of each to a temporary folder that `FITNESS_VIEWS_DIR` names. The code view blanks every comment to spaces, so lines and columns stay put. It keeps what a tool reads in a comment:

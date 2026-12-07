@@ -1450,3 +1450,38 @@ func startsEvery(t *testing.T, report perfReport) {
 		}
 	}
 }
+
+// sharesGitState runs two checks that each ask which files are generated and where origin points.
+// It asserts the run asks git each question once, and building the checks leaves the index alone.
+func sharesGitState(t *testing.T) {
+	t.Helper()
+	files := map[string]string{}
+	for _, name := range []string{"state-a", "state-b"} {
+		maps.Copy(files, goCheck(t, name, t.TempDir()))
+		files["fitness/"+name+"/main.go"] = stateCheckSource
+	}
+	repo := example(t, "happyRepo", files)
+	git(t, repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+	path, calls := loggedGit(t)
+	out, code := fitness(t, repo, []string{path}, "--policy=external", "--checks=state-a,state-b")
+	sees(t, out, code, 0, "All 2 checks passed")
+	for _, call := range []string{"check-attr", "remote get-url origin"} {
+		if n := occurrences(calls, call); n != 1 {
+			raw, _ := os.ReadFile(calls)
+			t.Errorf("the runner must ask git %q once for the whole run, and each check use its answer, but git was asked %d times:\n%s", call, n, raw)
+		}
+	}
+	if n := occurrences(calls, "status --porcelain"); n != 0 {
+		t.Errorf("building the local checks must leave the index as the runner listed it, but git status ran %d times", n)
+	}
+}
+
+// stateCheckSource is a local Go check that asks which Markdown files are
+// generated and where origin points, as many checks do.
+const stateCheckSource = "// Package main reads git state.\npackage main\n\n" +
+	"import (\n\t\"github.com/may-journal/fitness-runner/go/check\"\n\t\"github.com/may-journal/fitness-runner/go/pkg/gitx\"\n\t\"github.com/may-journal/fitness-runner/go/pkg/walkfs\"\n)\n\n" +
+	"var rule = check.Check{Run: func(ctx *check.Context) (check.Result, error) {\n" +
+	"\tfiles := walkfs.WithoutGenerated(ctx.Root, ctx.Files(\".md\"))\n" +
+	"\t_, err := gitx.Repo(ctx.Root).OriginSlug()\n" +
+	"\treturn check.Found(len(files)), err\n}}\n\n" +
+	"func main() { check.Main(rule) }\n"

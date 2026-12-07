@@ -424,6 +424,7 @@ func Test0003_4(t *testing.T) {
 			}
 			hugeProductCommit(t)
 			stalledGitStops(t)
+			sharesGitState(t)
 		}},
 		{"a check past the fast total, whose tool starts children or ignores the stop signal, while every CPU is busy", func(t *testing.T) {
 			// Not parallel: it keeps every CPU busy, which would slow the tests beside it.
