@@ -1,6 +1,9 @@
 package requirements
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func Test0011_1(t *testing.T) {
 	cases{
@@ -20,6 +23,11 @@ func Test0011_1(t *testing.T) {
 				"cd sub && env X=1 timeout 5 node --eval 'console.log(1)'",
 				"bash -c \"python3 -c 'print(1)'\"",
 				"php -r 'echo 1;'",
+				"perl -i -pe 's/a/b/' notes.md",
+				"python3 -v -c 'print(1)'",
+				"ruby -v -e 'puts 1'",
+				"node --import tsx -e 'console.log(1)'",
+				"dash -c \"python3 -c 'print(1)'\"",
 			)
 		}},
 		{"a fitness repo and Claude wrote a script outside scripts/: it denies the call with the next step", func(t *testing.T) {
@@ -50,6 +58,10 @@ func Test0011_1(t *testing.T) {
 				"cat > scripts/check.sh <<'EOF'\n#!/bin/sh\necho hi\nEOF\n",
 				"go test ./... 2>&1 | tee /tmp/test.log",
 				"echo ready > /dev/null",
+				"grep '>' main.py",
+				"git ls-files '*.py' | xargs python3",
+				"node -v",
+				"ruby -v",
 			)
 		}},
 	}.run(t)
@@ -68,6 +80,16 @@ func Test0011_2(t *testing.T) {
 				"cat > tools/run.sh <<'EOF'\necho hi\nEOF\n",
 				"cat > /tmp/data.py <<'EOF'\nVALUES = [1]\nEOF\n",
 			)
+		}},
+		{"a fitness repo whose `claudeHook` key has the wrong type: the hook keeps the defaults", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"claudeHook": {"interpreters": "python3"}}` + "\n"})
+			deniedWith(t, repo, []string{"Save this as scripts/<name>"}, "python3 -c 'print(1)'")
+		}},
+		{"a fitness repo whose Bash call moves into another repo before it writes that repo's scripts", func(t *testing.T) {
+			t.Parallel()
+			repo, other := example(t, "happyRepo", nil), example(t, "happyRepo", nil)
+			passed(t, repo, "cd "+other+" && cat > scripts/x.sh <<'EOF'\necho hi\nEOF\n")
 		}},
 	}.run(t)
 }
@@ -91,21 +113,35 @@ func Test0011_3(t *testing.T) {
 			out, code, _ = ghRun(t, "issue-check", "issues", retitled, nil, kindGitHub("plan", "Plan"))
 			sees(t, out, code, 1, "the Plan label needs a title that starts with \\[Plan\\]")
 		}},
+		{"a repo whose Bug template titles issues `[Bug]`, and one whose bug template names no prefix", func(t *testing.T) {
+			t.Parallel()
+			bug := "---\nname: Bug\ntitle: \"[Bug] Short name\"\nlabels: Bug\n---\n\n> REPLACE-ME\n"
+			out, code, _ := judgeKind(t, "", "> The app crashes on launch.\n", map[string]string{".github/ISSUE_TEMPLATE/bug.md": bug}, kindGitHub("bug", "Bug"))
+			sees(t, out, code, 1, "the Bug label needs a title that starts with \\[Bug\\]")
+			plain := strings.Replace(bug, "title: \"[Bug] Short name\"\n", "", 1)
+			out, _, _ = judgeKind(t, "", "> The app crashes on launch.\n", map[string]string{".github/ISSUE_TEMPLATE/bug.md": plain}, kindGitHub("bug", "Bug"))
+			if strings.Contains(out, "needs a title") {
+				t.Errorf("want no title rule for a template without a prefix:\n%s", out)
+			}
+		}},
 	}.run(t)
 }
 
 func Test0011_4(t *testing.T) {
 	cases{
-		{"`issueKinds` in `.fitnessrc.json` mapping the `[Task]` prefix to the Plan label", func(t *testing.T) {
+		{"`issueKinds` in `.fitnessrc.json` adding the `[Task]` prefix for the Plan label, or dropping `[ADR]`", func(t *testing.T) {
 			t.Parallel()
 			files := map[string]string{".fitnessrc.json": `{"issueKinds": {"[Task]": "Plan"}}` + "\n"}
 			body := planBody("- [ ] Write the tests.")
-			out, code, _ := judgeKind(t, "Task", body, files, kindGitHub("plan", "Plan"))
-			sees(t, out, code, 0, "Passed.")
-			out, code, _ = judgeKind(t, "Plan", body, files, kindGitHub("plan", "Plan"))
-			sees(t, out, code, 1, "the Plan label needs a title that starts with \\[Task\\]")
-			out, code, _ = judgeKind(t, "Task", body, files, kindGitHub("plan", "question"))
+			for _, kind := range []string{"Task", "Plan"} {
+				out, code, _ := judgeKind(t, kind, body, files, kindGitHub("plan", "Plan"))
+				sees(t, out, code, 0, "Passed.")
+			}
+			out, code, _ := judgeKind(t, "Task", body, files, kindGitHub("plan", "question"))
 			sees(t, out, code, 1, "this \\[Task\\] is never checked. Add the Plan label")
+			dropped := map[string]string{".fitnessrc.json": `{"issueKinds": {"[ADR]": ""}}` + "\n"}
+			out, code, _ = judgeADR(t, "Store notes in SQLite", adrIssueBody, dropped)
+			sees(t, out, code, 0, "Passed.")
 		}},
 	}.run(t)
 }

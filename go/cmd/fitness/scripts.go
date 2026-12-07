@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
+	"github.com/may-journal/fitness-runner/go/pkg/gitx"
 )
 
 // scriptGate is the `claudeHook` key of .fitnessrc.json: what the Claude
@@ -77,20 +78,18 @@ func orList(set, fallback []string) []string {
 }
 
 // scriptVerdict denies a Bash call in a fitness repo that runs inline
-// code or writes a script outside the scripts folder.
-func scriptVerdict(in claudeHookInput) (hookResult, error) {
+// code or writes a script outside the scripts folder. A config it cannot
+// read leaves the defaults, since a run of the suite reports that config.
+func scriptVerdict(in claudeHookInput) hookResult {
 	if in.Event != "PreToolUse" || in.Tool != "Bash" {
-		return hookResult{}, nil
+		return hookResult{}
 	}
 	root, ok := fitnessRoot(in.Cwd)
 	if !ok {
-		return hookResult{}, nil
+		return hookResult{}
 	}
-	gate, err := loadScriptGate(root)
-	if err != nil {
-		return hookResult{}, err
-	}
-	return blockOf(gateRun{scriptGate: gate, root: root}.judge(in.Input.Command, in.Cwd)), nil
+	gate, _ := loadScriptGate(root)
+	return blockOf(gateRun{scriptGate: gate, root: root}.judge(in.Input.Command, in.Cwd))
 }
 
 // blockOf is the result that blocks with reason, or passes for "".
@@ -107,15 +106,26 @@ type gateRun struct {
 	root string
 }
 
-// judge is the denial for the first throwaway script in command, or "".
+// judge is the denial for the first throwaway script in command, or "". A
+// cd into another repo judges writes against that repo's scripts folder.
 func (g gateRun) judge(command, cwd string) string {
 	for _, call := range shellCalls(command) {
-		cwd = afterCd(call, cwd)
+		if next := afterCd(call, cwd); next != cwd {
+			cwd, g.root = next, repoRoot(next, g.root)
+		}
 		if reason := g.judgeCall(call, cwd); reason != "" {
 			return reason
 		}
 	}
 	return ""
+}
+
+// repoRoot is the git root above dir, or fallback outside a repo.
+func repoRoot(dir, fallback string) string {
+	if root, err := gitx.Repo(dir).Toplevel(); err == nil {
+		return root
+	}
+	return fallback
 }
 
 // judgeCall is the denial for one call: a shell's -c script judged in turn,
@@ -128,7 +138,7 @@ func (g gateRun) judgeCall(call shellCall, cwd string) string {
 	if script, ok := shellScript(words); ok {
 		return g.judge(script, cwd)
 	}
-	if how := g.inlineCode(words, call.stdin != nil); how != "" {
+	if how := g.inlineCode(words, call.stdin != nil, fedByXargs(call.words, words)); how != "" {
 		return g.denial(fmt.Sprintf("this call feeds %s inline code (%s)", filepath.Base(words[0].text), how), "<name>")
 	}
 	if path := g.scriptWrite(call, cwd); path != "" {
@@ -164,16 +174,24 @@ func (g gateRun) interpreter(word shellWord) string {
 var versionSuffix = regexp.MustCompile(`^[0-9.]*$`)
 
 // inlineCode says how an interpreter call gets inline code, or "" when it
-// runs a file or is no interpreter.
-func (g gateRun) inlineCode(words []shellWord, hasStdin bool) string {
+// runs a file or is no interpreter. Under xargs, fed is true, and the call
+// gets its files as operands.
+func (g gateRun) inlineCode(words []shellWord, hasStdin, fed bool) string {
 	name := g.interpreter(words[0])
 	if name == "" {
 		return ""
 	}
-	if how, done := flagsOf(name).scan(name, words[1:]); done {
+	if how, done := flagsOf(name).scan(name, words[1:]); done || fed {
 		return how
 	}
 	return stdinCode(hasStdin)
+}
+
+// fedByXargs reports whether xargs leads words, the call words unwraps to
+// command, so xargs adds operands.
+func fedByXargs(words, command []shellWord) bool {
+	lead := words[:len(words)-len(command)]
+	return slices.ContainsFunc(lead, func(w shellWord) bool { return filepath.Base(w.text) == "xargs" })
 }
 
 // stdinCode names where a call with no file operand reads its code.
@@ -206,10 +224,16 @@ func (f codeFlags) word(name string, args []shellWord) (how string, skip int, do
 		return "`-` reads the code from stdin", 0, true
 	case w == "--" || !strings.HasPrefix(w, "-"):
 		return operandCode(name, args), 0, true
-	case slices.Contains(infoFlags, w):
+	case f.prints(args):
 		return "", 0, true
 	}
 	return f.read(w)
+}
+
+// prints reports whether args is one flag that prints a version or help
+// and runs no code.
+func (f codeFlags) prints(args []shellWord) bool {
+	return len(args) == 1 && slices.Contains(append([]string{"--version", "--help", "-h"}, f.info...), args[0].text)
 }
 
 // operandCode says how a call whose first operand is operands[0] gets inline
@@ -227,27 +251,29 @@ func operandCode(name string, operands []shellWord) string {
 	return ""
 }
 
-// infoFlags print a version or help and run no code.
-var infoFlags = []string{"--version", "-V", "-v", "--help", "-h"}
-
 // codeFlags is how an interpreter family takes inline code: by long flags
-// or short letters. Its args letters take a value, and its modules letters
-// run a module, as python's -m does.
+// or short letters. The other fields say which flags take a value or run a
+// module, as python's -m does, or print a version when alone.
 type codeFlags struct {
-	long                   []string
-	letters, args, modules string
+	long, longArgs, info []string
+	// letters give code; args take the rest of the cluster or the next word,
+	// and attached take only the rest of the cluster.
+	letters, args, attached, modules string
 }
+
+// nodeLong are node's and bun's long flags that give code or take a value.
+var nodeLong, nodeLongArgs = []string{"--eval", "--print"}, []string{"--require", "--import", "--loader", "--conditions", "--input-type"}
 
 // families are the code flags by interpreter name. A shell has none: its
 // -c runs commands, which the gate judges one by one.
 var families = map[string]codeFlags{
-	"python": {letters: "c", args: "WX", modules: "m"},
-	"node":   {long: []string{"--eval", "--print"}, letters: "ep", args: "rC"},
-	"bun":    {long: []string{"--eval", "--print"}, letters: "ep", args: "r"},
-	"ruby":   {letters: "e", args: "rI"},
-	"perl":   {letters: "eE", args: "MmIixFdDC0"},
-	"php":    {letters: "r", args: "cdz"},
-	"lua":    {letters: "e", args: "l"},
+	"python": {info: []string{"-V"}, letters: "c", args: "WX", modules: "m"},
+	"node":   {long: nodeLong, longArgs: nodeLongArgs, info: []string{"-v"}, letters: "ep", args: "rC"},
+	"bun":    {long: nodeLong, longArgs: nodeLongArgs, info: []string{"-v"}, letters: "ep", args: "r"},
+	"ruby":   {info: []string{"-v"}, letters: "e", args: "rI"},
+	"perl":   {info: []string{"-v"}, letters: "eE", attached: "MmIixFdDC0"},
+	"php":    {info: []string{"-v"}, letters: "r", args: "cdz"},
+	"lua":    {info: []string{"-v"}, letters: "e", args: "l"},
 }
 
 // flagsOf is the code flags of the interpreter name, where python3 and
@@ -265,9 +291,8 @@ func flagsOf(name string) codeFlags {
 // read judges one flag word. It says how the flag gives inline code, how
 // many words its value takes, and whether it settles the call.
 func (f codeFlags) read(w string) (how string, skip int, done bool) {
-	if name, ok := strings.CutPrefix(w, "--"); ok {
-		name, _, _ = strings.Cut(name, "=")
-		return f.longCode("--" + name)
+	if strings.HasPrefix(w, "--") {
+		return f.longCode(w)
 	}
 	for i, c := range w[1:] {
 		if how, skip, settled := f.letter(c, i == len(w)-2); settled {
@@ -277,10 +302,15 @@ func (f codeFlags) read(w string) (how string, skip int, done bool) {
 	return "", 0, false
 }
 
-// longCode judges a long flag, which gives inline code or nothing.
-func (f codeFlags) longCode(name string) (how string, skip int, done bool) {
-	if slices.Contains(f.long, name) {
+// longCode judges a long flag w: it gives inline code, or takes the next
+// word as its value unless w holds one after =.
+func (f codeFlags) longCode(w string) (how string, skip int, done bool) {
+	name, _, valued := strings.Cut(w, "=")
+	switch {
+	case slices.Contains(f.long, name):
 		return "the " + name + " flag", 0, true
+	case slices.Contains(f.longArgs, name) && !valued:
+		return "", 1, false
 	}
 	return "", 0, false
 }
@@ -297,7 +327,7 @@ func (f codeFlags) letter(c rune, last bool) (how string, skip int, settled bool
 	case strings.ContainsRune(f.args, c) && last:
 		return "", 1, true
 	}
-	return "", 0, strings.ContainsRune(f.args, c)
+	return "", 0, strings.ContainsRune(f.args+f.attached, c)
 }
 
 // scriptWrite is the script a call writes outside the scripts folder, or "".
@@ -381,9 +411,9 @@ func redirectTargets(words []shellWord) []shellWord {
 // redirectAt reads a redirect atop words: its file, and how many words it
 // takes, or 0 for no redirect.
 func redirectAt(words []shellWord) (shellWord, int) {
-	m := redirectWord.FindStringSubmatch(words[0].text)
+	m := operator(words[0])
 	switch {
-	case m == nil || !words[0].known:
+	case m == nil:
 		return shellWord{}, 0
 	case m[1] != "":
 		return shellWord{text: m[1], known: true}, 1
@@ -391,6 +421,15 @@ func redirectAt(words []shellWord) (shellWord, int) {
 		return words[1], 2
 	}
 	return shellWord{}, 0
+}
+
+// operator is word's redirectWord match when the shell reads it as a
+// redirect: known, and not opened by a quote. It is nil for any other word.
+func operator(word shellWord) []string {
+	if !word.known || word.quoted {
+		return nil
+	}
+	return redirectWord.FindStringSubmatch(word.text)
 }
 
 // teeTargets are the files a tee call writes.

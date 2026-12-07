@@ -4,18 +4,20 @@ import (
 	_ "embed"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
+	"github.com/may-journal/fitness-runner/go/pkg/mdtemplate"
 )
 
 // kindTitleFile is the part of .fitnessrc.json that ties issue titles to
 // kind labels.
 type kindTitleFile struct {
 	// IssueKinds maps each issue title prefix, such as "[Plan]", to the kind
-	// label an issue with that prefix carries. Unset, each kind issue-check
-	// knows maps its own name in brackets to itself.
+	// label an issue with that prefix carries. It adds to the built-in kinds
+	// and template title prefixes; an empty label drops a prefix.
 	IssueKinds map[string]string `json:"issueKinds"`
 }
 
@@ -27,19 +29,30 @@ var kindTitleSource []byte
 // kindTitleSection is the issueKinds key, registered so the schema lists it.
 var kindTitleSection = conf.Register[kindTitleFile](kindTitleFile{}, kindTitleSource)
 
-// kindTitles reads root's title prefixes by label, defaulting to "[Kind]"
-// for each kind in kinds.
-func kindTitles(root string, kinds map[string]issueKind) (map[string]string, error) {
-	file, err := kindTitleSection.Load(root)
-	if file != nil && file.IssueKinds != nil {
-		return file.IssueKinds, err
-	}
+// kindTitles reads root's title prefixes by label: "[Kind]" for each
+// built-in kind, each template title's bracketed prefix, then issueKinds
+// over them. An issueKinds entry mapped to "" drops that prefix.
+func kindTitles(root string) (map[string]string, error) {
 	prefixes := map[string]string{}
-	for label := range kinds {
+	for label := range kindRules {
 		prefixes["["+label+"]"] = label
 	}
+	for label, template := range mdtemplate.IssueTemplates(root) {
+		if m := templateTitle.FindStringSubmatch(template); m != nil {
+			prefixes[m[1]] = label
+		}
+	}
+	file, err := kindTitleSection.Load(root)
+	if file != nil {
+		maps.Copy(prefixes, file.IssueKinds)
+	}
+	maps.DeleteFunc(prefixes, func(_, label string) bool { return label == "" })
 	return prefixes, err
 }
+
+// templateTitle matches an issue template's front matter title that opens
+// with a bracketed prefix, such as `title: "[Bug] Short name"`.
+var templateTitle = regexp.MustCompile(`(?m)^title:\s*["']?(\[[^\]\s]+\])`)
 
 // titleErrors names where t's title prefix and its kind labels disagree. It
 // also returns the label the title's prefix names, or "".

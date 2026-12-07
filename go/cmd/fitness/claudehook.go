@@ -134,8 +134,8 @@ type hookResult struct {
 // judgeHookEvent judges the event, or passes it when it names nothing
 // Fitness judges. A Bash call that runs a throwaway script is denied first.
 func judgeHookEvent(in claudeHookInput) (hookResult, error) {
-	if result, err := scriptVerdict(in); result.ran || err != nil {
-		return result, err
+	if result := scriptVerdict(in); result.ran {
+		return result, nil
 	}
 	return judgeJob(in)
 }

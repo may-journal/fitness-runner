@@ -103,7 +103,7 @@ func RunGH(name string) int {
 // run judges each target, applies the effect, and reports the sweep.
 func (c ghCommand) run(name string, ev ghEvent, gh aftereffect.Client, b blobChecker) int {
 	kinds := c.kindsAt(b.root)
-	prefixes, titleErr := c.titlesAt(b.root, kinds)
+	prefixes, titleErr := c.titlesAt(b.root)
 	c.prefixes = prefixes
 	targets, err := c.targets(ev, gh, b)
 	if err = cmp.Or(err, titleErr); err != nil {
@@ -126,11 +126,11 @@ func (c ghCommand) run(name string, ev ghEvent, gh aftereffect.Client, b blobChe
 
 // titlesAt is the title prefix of each kind label at root, or none when
 // the command does not hold titles to labels.
-func (c ghCommand) titlesAt(root string, kinds map[string]issueKind) (map[string]string, error) {
+func (c ghCommand) titlesAt(root string) (map[string]string, error) {
 	if !c.titled {
 		return nil, nil
 	}
-	return kindTitles(root, kinds)
+	return kindTitles(root)
 }
 
 // kindsAt is the issue kinds the checkout at root names, or none when the

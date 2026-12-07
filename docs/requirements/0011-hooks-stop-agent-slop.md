@@ -30,4 +30,5 @@ throwaway scripts or mislabeled issues
 4. Maps title prefixes to kind labels
    1. GIVEN Developer has `issueKinds` in `.fitnessrc.json`
       1. WHEN issue-check judges an issue
-         1. THEN the key maps each title prefix to its label
+         1. THEN the key adds a title prefix for a label
+         2. THEN an empty label drops a prefix

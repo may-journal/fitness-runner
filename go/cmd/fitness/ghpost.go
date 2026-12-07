@@ -301,11 +301,11 @@ func optionsWidth(words []shellWord, valued []string) int {
 	return i
 }
 
-// shellScript is the script a `bash -c`, `sh -c` or `zsh -c` call runs,
+// shellScript is the script a shell's -c call, such as `bash -c`, runs,
 // when the shell knows it before it runs. The script is the first word
 // after the options, once a short option cluster holds c.
 func shellScript(words []shellWord) (string, bool) {
-	if len(words) < 3 || !slices.Contains([]string{"bash", "sh", "zsh"}, filepath.Base(words[0].text)) {
+	if len(words) < 3 || !slices.Contains([]string{"bash", "sh", "zsh", "dash", "ksh", "fish"}, filepath.Base(words[0].text)) {
 		return "", false
 	}
 	i := 1 + slices.IndexFunc(words[1:], func(w shellWord) bool { return !strings.HasPrefix(w.text, "-") })

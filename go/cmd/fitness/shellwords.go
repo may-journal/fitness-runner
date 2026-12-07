@@ -5,11 +5,12 @@ import (
 	"strings"
 )
 
-// shellWord is one word of a shell call. known is false when the shell would
-// expand part of it, such as a variable, so its text is not what runs.
+// shellWord is one word of a shell call, known unless the shell would
+// expand part of it, such as a variable. quoted marks a word that opens with
+// a quote or a backslash, so it starts with no shell operator such as >.
 type shellWord struct {
-	text  string
-	known bool
+	text          string
+	known, quoted bool
 }
 
 // shellCall is one simple command: its words and its heredoc or here-string
@@ -156,12 +157,19 @@ func (p *shellParser) singleQuoted() {
 	if end < 0 {
 		end = len(p.src) - p.i - 1
 	}
-	p.add(p.src[p.i+1 : p.i+1+end])
+	p.addQuoted(p.src[p.i+1 : p.i+1+end])
 	p.i = min(len(p.src), p.i+end+2)
 }
 
+// addQuoted appends quoted text, marking a word it opens as quoted.
+func (p *shellParser) addQuoted(text string) {
+	opens := !p.inWord || p.word.text == ""
+	p.add(text)
+	p.word.quoted = p.word.quoted || opens
+}
+
 func (p *shellParser) doubleQuoted() {
-	p.add("")
+	p.addQuoted("")
 	p.i++
 	for p.i < len(p.src) && p.src[p.i] != '"' {
 		p.quotedStep()
@@ -225,7 +233,7 @@ func (p *shellParser) quotedHeredoc() {
 
 func (p *shellParser) escaped() {
 	if next := byteAt(p.src, p.i+1); next != '\n' && next != 0 {
-		p.add(string(next))
+		p.addQuoted(string(next))
 	}
 	p.i += 2
 }
