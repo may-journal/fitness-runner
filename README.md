@@ -1,8 +1,10 @@
 # fitness
 
-Zero-dependency Go fitness runner. It runs checks for local dev, CI/CD, and GenAI workflows to keep code aligned with your rules and quality bar.
+Code fitness means a codebase checks itself against its owners' rules on every change. Whoever makes a mistake, a person or an AI, hears about it the moment they make it.
 
-Every check is its own static binary (`fitness-check-<name>`), orchestrated by a `fitness` runner binary. No runtime dependencies, no build step for consumers, instant startup, parallel execution. The full suite this repo gates its own commits on runs in about 100 milliseconds. The original TypeScript implementation has been retired, its checks ported one at a time with side-by-side parity (see the Go-rewrite plan, issue #51).
+fitness turns every rule into a check. Each check is a small static Go binary (`fitness-check-<name>`) that passes or fails the code deterministically. The `fitness` runner starts them all at once, from git hooks, CI and AI agent sessions. Rules live in checks, never in prose; Markdown keeps exactly one copy of the architecture and the requirements.
+
+Nothing to set up beyond the binaries: no runtime, no dependencies and no build step for consumers.
 
 ## Install
 
