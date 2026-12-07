@@ -52,6 +52,7 @@ flowchart TB
         guard[(7 Guard commits and pushes<br/>Req 0005)]:::system
         judge[(8 Judge text before and after it posts<br/>Req 0006)]:::system
         cases[(11 Read test cases<br/>Req 0009)]:::system
+        slop[(13 Stop agent slop<br/>Req 0011)]:::system
     end
 
     subgraph github["On GitHub"]
@@ -77,6 +78,8 @@ flowchart TB
     cases --> run
     configure -->|L| packages
     packages --> run
+    guard -->|M| slop
+    slop -->|N| red
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -105,6 +108,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 10  | A tagged release from `version.txt` with checked archives.    | System    | Users install a release whose files and notes match the repo.      |
 | 11  | Each case a requirement test runs, shared with the checks.    | System    | A requirement step ties to the case that proves it.                |
 | 12  | The `packages` setting naming a monorepo's package folders.   | System    | Every check gets the package roots from one setting.               |
+| 13  | Inline scripts denied in the Claude hook; kind titles in issue-check. | System | Slop stops at a check, never in review.                        |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -117,3 +121,5 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | J   | The next install fetches the new release.                     | Connector | The loop closes: a release reaches every repo.                     |
 | K   | A check of the repo's own reads the tests.                    | Connector | It judges each step against the case named for it.                 |
 | L   | The repo is a monorepo of separate packages.                  | Connector | Each package is judged on its own docs and tests.                  |
+| M   | Claude runs a Bash call or files an issue.                    | Connector | Throwaway scripts and mislabeled issues meet a check.              |
+| N   | The call or the issue is refused with the next step.          | Connector | The refusal says why the rule exists and what to do.               |

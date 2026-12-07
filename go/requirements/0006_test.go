@@ -504,7 +504,7 @@ func Test0006_5(t *testing.T) {
 	cases{
 		{"an Epic that lists each of its sub-issues as a plain reference in run order", func(t *testing.T) {
 			t.Parallel()
-			out, code, rp := judgeKind(t, epicBody("1. #22\n2. #23, after #22"), nil, epicGitHub("22", "23"))
+			out, code, rp := judgeKind(t, "Epic", epicBody("1. #22\n2. #23, after #22"), nil, epicGitHub("22", "23"))
 			sees(t, out, code, 0, "Passed.")
 			if !commentedOn(rp, kindIssue, "body=✅ Epic looks good.") || !labeledOn(rp, kindIssue, "fitness-valid") {
 				t.Errorf("want a passing Epic verdict and fitness-valid, got gh calls %q", rp.calls("gh"))
@@ -516,7 +516,7 @@ func Test0006_5(t *testing.T) {
 			items := "1. [ ] #22\n2. #23 ✅\n3. #24, after #25\n4. #25\n5. may-journal/example#25\n6. may-journal/example#26, after #27\n7. #27"
 			body := strings.Replace(epicBody(items), "fixture.", "fixture."+table, 1)
 			files := map[string]string{".fitnessrc.json": `{"proseBudget": {"maxListItems": 4}}` + "\n"}
-			out, code, rp := judgeKind(t, body, files, epicGitHub("22", "23", "24", "25", "26", "27"))
+			out, code, rp := judgeKind(t, "Epic", body, files, epicGitHub("22", "23", "24", "25", "26", "27"))
 			sees(t, out, code, 1, "item 1 uses a checkbox", "item 2 has an emoji", "item 3 (\\#24) is listed before \\#25",
 				"example\\#25 is listed more than once", "item 6 (may-journal/example\\#26) is listed before \\#27",
 				"tables are not allowed", "a list has more than 4 items at level 1")
@@ -533,7 +533,7 @@ func Test0006_5(t *testing.T) {
 				{Match: []string{"labels: [.labels[].name]", "issues/24"}, Stdout: `{"body": "", "labels": []}` + "\n"},
 				{Match: []string{"issues/26"}, Stderr: "gh: Not Found (HTTP 404)\n", Exit: 1},
 			}, epicGitHub("22", "23")...)
-			out, code, _ := judgeKind(t, epicBody("1. #22\n2. #24\n3. #26"), nil, saved)
+			out, code, _ := judgeKind(t, "Epic", epicBody("1. #22\n2. #24\n3. #26"), nil, saved)
 			sees(t, out, code, 1, "24 is listed but is not a sub-issue of this epic", "26 is listed but cannot be read",
 				"sub-issue \\#23 is not listed under")
 		}},
@@ -545,7 +545,7 @@ func Test0006_5(t *testing.T) {
 				{Match: []string{"repos/may-journal/hidden/issues/4"}, Stderr: "gh: Not Found (HTTP 404)\n", Exit: 1},
 				{Match: []string{"repos/may-journal/stray/issues/5"}, Stdout: "\n"},
 			}, epicGitHub("22")...)
-			out, code, _ := judgeKind(t, body, nil, saved)
+			out, code, _ := judgeKind(t, "Epic", body, nil, saved)
 			sees(t, out, code, 1, "may-journal/stray\\#5 is listed but is not a sub-issue of this epic")
 			if strings.Contains(out, "other\\#9") || strings.Contains(out, "hidden\\#4 is listed but is not") || !strings.Contains(out, "hidden\\#4 is listed but its sub-issue link cannot be verified") {
 				t.Errorf("want its own parent to vouch for other#9 and hidden#4 left unverifiable, not missing:\n%s", out)
@@ -556,7 +556,7 @@ func Test0006_5(t *testing.T) {
 			saved := append([]response{
 				{Match: []string{"repos/may-journal/other/issues/9"}, Stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)\n", Exit: 1},
 			}, epicGitHub("22")...)
-			out, code, _ := judgeKind(t, epicBody("1. #22\n2. may-journal/other#9"), nil, saved)
+			out, code, _ := judgeKind(t, "Epic", epicBody("1. #22\n2. may-journal/other#9"), nil, saved)
 			sees(t, out, code, 1, "cannot read the parent of may-journal/other\\#9")
 		}},
 		{"an issue of a kind that has only a template, or a Plan whose repo template adds a section", func(t *testing.T) {
@@ -564,9 +564,9 @@ func Test0006_5(t *testing.T) {
 			template := "---\nname: Research\nlabels: Research\n---\n\n<!-- Pitch. -->\n> REPLACE-ME\n\n## Background\n<!-- Context. -->\n\n## What to find out\n<!-- Questions. -->\n- REPLACE-ME\n"
 			files := map[string]string{".github/ISSUE_TEMPLATE/research.md": template}
 			pitch := "> We know which sync wins before we plan the fix.\n\n## Background\n\nTwo devices edit one note offline.\n"
-			out, code, _ := judgeKind(t, pitch, files, kindGitHub("research", "Research"))
+			out, code, _ := judgeKind(t, "Research", pitch, files, kindGitHub("research", "Research"))
 			sees(t, out, code, 1, "What to find out")
-			out, code, rp := judgeKind(t, pitch+"\n## What to find out\n\n- Which edit wins.\n", files, kindGitHub("research", "Research"))
+			out, code, rp := judgeKind(t, "Research", pitch+"\n## What to find out\n\n- Which edit wins.\n", files, kindGitHub("research", "Research"))
 			sees(t, out, code, 0, "Passed.")
 			if !commentedOn(rp, kindIssue, "body=✅ Research looks good.") {
 				t.Errorf("want a passing Research verdict, got gh calls %q", rp.calls("gh"))
@@ -574,18 +574,18 @@ func Test0006_5(t *testing.T) {
 
 			plan := "---\nname: Plan\nlabels: Plan\n---\n\n<!-- Pitch. -->\n> REPLACE-ME\n\n## Background\n<!-- Context. -->\n\n## Acceptance\n<!-- Checks. -->\n\n## What needs to happen\n<!-- Steps. -->\n- [ ] REPLACE-ME\n"
 			files = map[string]string{".github/ISSUE_TEMPLATE/plan.md": plan}
-			out, code, _ = judgeKind(t, planBody("- [ ] Write the tests."), files, kindGitHub("plan", "Plan"))
+			out, code, _ = judgeKind(t, "Plan", planBody("- [ ] Write the tests."), files, kindGitHub("plan", "Plan"))
 			sees(t, out, code, 1, "Acceptance")
 			if strings.Contains(out, "Unexpected") {
 				t.Errorf("want only the template's sections asked for:\n%s", out)
 			}
 			accepted := strings.Replace(planBody("- [ ] Write the tests."), "## What", "## Acceptance\n\nThe tests pass.\n\n## What", 1)
-			out, code, _ = judgeKind(t, accepted, files, kindGitHub("plan", "Plan"))
+			out, code, _ = judgeKind(t, "Plan", accepted, files, kindGitHub("plan", "Plan"))
 			sees(t, out, code, 0, "Passed.")
 		}},
 		{"an issue with two kind labels", func(t *testing.T) {
 			t.Parallel()
-			out, code, rp := judgeKind(t, planBody("- [ ] Write the tests."), nil, kindGitHub("plan", "Plan", "Epic"))
+			out, code, rp := judgeKind(t, "Plan", planBody("- [ ] Write the tests."), nil, kindGitHub("plan", "Plan", "Epic"))
 			sees(t, out, code, 1, "the issue has 2 kind labels (Plan, Epic); keep the one label that names its kind")
 			if !labeledOn(rp, kindIssue, "fitness-invalid") {
 				t.Errorf("want fitness-invalid, got gh calls %q", rp.calls("gh"))
@@ -594,7 +594,7 @@ func Test0006_5(t *testing.T) {
 		{"a Plan whose body plan-check already judged", func(t *testing.T) {
 			t.Parallel()
 			body := planBody("- [ ] Write the tests.")
-			issue := map[string]any{"number": 7, "title": "t", "body": body}
+			issue := map[string]any{"number": 7, "title": "[Plan] t", "body": body}
 			saved := planGitHub(planVerdict("✅ Plan looks good.", body), "fitness", "fitness-valid")
 			out, code, rp := ghRun(t, "issue-check", "issues", bodyEdit(issue), nil, saved)
 			sees(t, out, code, 0, "Passed.")
@@ -604,8 +604,8 @@ func Test0006_5(t *testing.T) {
 		}},
 		{"a manual issue-check workflow run", func(t *testing.T) {
 			t.Parallel()
-			plan, _ := json.Marshal(map[string]any{"number": 7, "body": planBody("- [ ] Write the tests."), "labelNames": []string{"Plan"}})
-			epic, _ := json.Marshal(map[string]any{"number": 21, "body": epicBody("1. #22"), "labelNames": []string{"Epic"}})
+			plan, _ := json.Marshal(map[string]any{"number": 7, "title": "[Plan] t", "body": planBody("- [ ] Write the tests."), "labelNames": []string{"Plan"}})
+			epic, _ := json.Marshal(map[string]any{"number": 21, "title": "[Epic] t", "body": epicBody("1. #22"), "labelNames": []string{"Epic"}})
 			saved := append([]response{
 				{Match: []string{"issues?labels=Plan&state=open"}, Stdout: string(plan) + "\n"},
 				{Match: []string{"issues?labels=Epic&state=open"}, Stdout: string(epic) + "\n"},
@@ -625,9 +625,9 @@ func Test0006_5(t *testing.T) {
 				}
 			}
 		}},
-		{"an issue with no kind label, one moved away, one with only its title edited, or a verdict label added", func(t *testing.T) {
+		{"an issue with no kind label, one moved away, or a verdict label added", func(t *testing.T) {
 			t.Parallel()
-			out, code, rp := judgeKind(t, "Something odd happened.", nil, kindGitHub("plan", "question"))
+			out, code, rp := judgeKind(t, "", "Something odd happened.", nil, kindGitHub("plan", "question"))
 			sees(t, out, code, 0, "has no issue kind label, so it is not checked.")
 			if rp.called("gh", "-X POST") {
 				t.Errorf("want nothing written to an issue with no kind, got gh calls %q", rp.calls("gh"))
@@ -641,7 +641,7 @@ func Test0006_5(t *testing.T) {
 				t.Errorf("want the event's labels used and nothing written to a moved issue, got gh calls %q", rp.calls("gh"))
 			}
 
-			skipsIdle(t, "issue-check", idleEdits("fitness", "fitness-valid", "fitness-invalid"))
+			skipsIdle(t, "issue-check", idleEdits("fitness", "fitness-valid", "fitness-invalid")[1:])
 		}},
 		{"an `ADR` issue with a `[ADR]` title, Background, Decision and Currently Known Consequences", func(t *testing.T) {
 			t.Parallel()
@@ -665,7 +665,7 @@ func Test0006_5(t *testing.T) {
 			files := map[string]string{".github/ISSUE_TEMPLATE/adr.md": string(template)}
 			body := strings.Replace(adrIssueBody, "## Currently Known Consequences\n\nOne file holds every note.\n", "## Status\n\nAccepted\n", 1)
 			out, code, rp := judgeADR(t, "Store notes in SQLite", body, files)
-			sees(t, out, code, 1, "the title must read", "Unexpected", "Status", "Missing", "Currently Known Consequences")
+			sees(t, out, code, 1, "the ADR label needs a title that starts with \\[ADR\\]", "Unexpected", "Status", "Missing", "Currently Known Consequences")
 			if !labeledOn(rp, kindIssue, "fitness-invalid") {
 				t.Errorf("want fitness-invalid, got gh calls %q", rp.calls("gh"))
 			}

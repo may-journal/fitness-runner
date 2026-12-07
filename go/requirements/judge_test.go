@@ -574,11 +574,20 @@ const cleanText = "Short and clean.\n"
 const kindIssue = "21"
 
 // judgeKind runs issue-check on issue 21 with body, as an issue edit
-// triggers it, in happyRepo with files written over it.
-func judgeKind(t *testing.T, body string, files map[string]string, saved []response) (string, int, replays) {
+// triggers it, in happyRepo with files written over it. Its title carries
+// kind's prefix, or none for an empty kind.
+func judgeKind(t *testing.T, kind, body string, files map[string]string, saved []response) (string, int, replays) {
 	t.Helper()
-	issue := map[string]any{"number": 21, "title": "t", "body": body}
+	issue := map[string]any{"number": 21, "title": kindTitle(kind), "body": body}
 	return ghRun(t, "issue-check", "issues", bodyEdit(issue), files, saved)
+}
+
+// kindTitle is an issue title with kind's `[Kind]` prefix, or none for "".
+func kindTitle(kind string) string {
+	if kind == "" {
+		return "Short name"
+	}
+	return "[" + kind + "] Short name"
 }
 
 // kindGitHub is the saved GitHub for issue 21 of kind, with no verdict yet,

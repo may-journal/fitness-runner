@@ -1,8 +1,6 @@
 package metadata
 
 import (
-	"regexp"
-
 	"github.com/may-journal/fitness-runner/go/pkg/adr"
 	"github.com/may-journal/fitness-runner/go/pkg/mdtemplate"
 )
@@ -24,18 +22,4 @@ func adrSections() []mdtemplate.Section {
 		out = append(out, mdtemplate.Section{Heading: h})
 	}
 	return out
-}
-
-// adrTitle matches the `[ADR] Short decision` title form.
-var adrTitle = regexp.MustCompile(`^\[ADR\] \S`)
-
-// errADRTitle is the message for an ADR issue's title.
-const errADRTitle = "the title must read `[ADR] Short decision`"
-
-// adrErrors judges an ADR issue's title form.
-func adrErrors(t target) []string {
-	if !adrTitle.MatchString(t.Title) {
-		return []string{errADRTitle}
-	}
-	return nil
 }

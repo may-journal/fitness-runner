@@ -3,10 +3,12 @@
 package metadata
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/internal/report"
@@ -26,6 +28,10 @@ type ghCommand struct {
 	// kinds, when set, judges each target by its issue kind instead of
 	// checks: the kinds the checkout's templates and kindRules name.
 	kinds func(root string) map[string]issueKind
+	// titled holds each issue's title prefix and kind labels to each other,
+	// by the prefixes run reads into prefixes.
+	titled   bool
+	prefixes map[string]string
 	// links judges what a body points at, such as the issues a PR closes.
 	links  func(t target, gh aftereffect.Client, b blobChecker) []string
 	effect aftereffect.Effect
@@ -46,7 +52,7 @@ var PRBodyChecks = append([]string{"pr-structure"}, bodyChecks...)
 // ghCommands are the GitHub commands, by subcommand name.
 var ghCommands = map[string]ghCommand{
 	"issue-check": {
-		kind: "issues", targets: issueTargets, kinds: discoverKinds,
+		kind: "issues", targets: issueTargets, kinds: discoverKinds, titled: true,
 		effect: aftereffect.IssueVerdict, failOnFindings: true,
 	},
 	// plan-check is issue-check for Plan issues only, for repos whose
@@ -96,11 +102,13 @@ func RunGH(name string) int {
 
 // run judges each target, applies the effect, and reports the sweep.
 func (c ghCommand) run(name string, ev ghEvent, gh aftereffect.Client, b blobChecker) int {
+	kinds := c.kindsAt(b.root)
+	prefixes, titleErr := c.titlesAt(b.root, kinds)
+	c.prefixes = prefixes
 	targets, err := c.targets(ev, gh, b)
-	if err != nil {
+	if err = cmp.Or(err, titleErr); err != nil {
 		return ghFailure(name, err)
 	}
-	kinds := c.kindsAt(b.root)
 	rep := newTargetReport(name, c.kind)
 	rep.hint = c.hint
 	failed := false
@@ -114,6 +122,15 @@ func (c ghCommand) run(name string, ev ghEvent, gh aftereffect.Client, b blobChe
 	}
 	rep.finish()
 	return c.exitCode(name, failed)
+}
+
+// titlesAt is the title prefix of each kind label at root, or none when
+// the command does not hold titles to labels.
+func (c ghCommand) titlesAt(root string, kinds map[string]issueKind) (map[string]string, error) {
+	if !c.titled {
+		return nil, nil
+	}
+	return kindTitles(root, kinds)
 }
 
 // kindsAt is the issue kinds the checkout at root names, or none when the
@@ -168,11 +185,16 @@ func (c ghCommand) findings(gh aftereffect.Client, b blobChecker, t target, kind
 		return t, c.judge(t, gh, b), ""
 	}
 	k, labelErrs, ok := classify(t, kinds)
-	if !ok {
+	titleErrs, named := titleErrors(t, c.prefixes)
+	if !ok && len(titleErrs) == 0 {
 		return t, nil, fmt.Sprintf("#%d has no issue kind label, so it is not checked.", t.Number)
 	}
+	if !ok {
+		t.Kind = named
+		return t, titleErrs, ""
+	}
 	t.Kind = k.label
-	return t, append(labelErrs, k.judge(t, gh, b)...), ""
+	return t, slices.Concat(labelErrs, titleErrs, k.judge(t, gh, b)), ""
 }
 
 // judge runs the declared checks on the target's body and its links.
@@ -287,10 +309,11 @@ type ghEvent struct {
 	Review *struct {
 		ID int64 `json:"id"`
 	} `json:"review"`
-	// Changes names the fields an edit changed; Body is nil when the body
-	// stayed as it was.
+	// Changes names the fields an edit changed; Body or Title is nil when
+	// that field stayed as it was.
 	Changes struct {
-		Body *struct{} `json:"body"`
+		Body  *struct{} `json:"body"`
+		Title *struct{} `json:"title"`
 	} `json:"changes"`
 	// Label is the label a labeled event added.
 	Label *struct {

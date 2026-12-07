@@ -25,10 +25,8 @@ permissions:
 
 jobs:
   issue-check:
-    # An edit that left the title and body alone, or a verdict label, can
-    # change neither the verdict nor the dupe note. A skipped job starts no
-    # runner, so it bills nothing; fitness issue-check also skips a title-only
-    # edit, which only dupe-check scores.
+    # Only a title or body edit, or a label that is no verdict, can change the
+    # verdict or dupe note. Other events skip the job, so they bill nothing.
     if: >-
       github.event_name != 'issues' ||
       ((github.event.action != 'edited' || github.event.changes.body || github.event.changes.title) &&
