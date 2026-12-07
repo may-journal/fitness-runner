@@ -1,0 +1,110 @@
+name: Dependabot approve
+# Once a Dependabot PR's checks are green, the approver approves it and the App turns on auto-merge (0007.7).
+# The App cannot approve, since the ruleset ignores the last pusher and the App pushes the changelog entry.
+on:
+  workflow_call:
+    secrets:
+      APPROVER_TOKEN:
+        required: false
+      AUTOMATION_APP_ID:
+        required: false
+      AUTOMATION_APP_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  approve:
+    # Only Dependabot's PRs start a runner; the guard step checks again
+    # against GitHub, since the event is the caller's.
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ubuntu-24.04-arm
+    # The run's own token reads the PR, its commits and checks, so the
+    # approver's token needs only pull request access. A caller grants these
+    # to the calling job.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    # Observed max 3m10s on 2026-11-08 for the same steps in release-approve.yml.
+    # The wait below may last 9 minutes, so the limit is that wait plus setup.
+    timeout-minutes: 11
+    # A newer run waits for the running one to finish its wait, which then
+    # finds the head moved and approves nothing.
+    concurrency:
+      group: dependabot-approve-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      # A missing token skips the approval and leaves the PR to a person. A
+      # token GitHub rejects fails here, before the wait.
+      - name: Check the approver token
+        id: secrets
+        env:
+          TOKEN: ${{ secrets.APPROVER_TOKEN }}
+          KIND: dependabot
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: check-approver-token
+      # Only a PR Dependabot opened, whose every commit Dependabot or the
+      # automation App wrote, qualifies.
+      - name: Check the Dependabot PR
+        id: guard
+        if: ${{ steps.secrets.outputs.ready == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: app/dependabot
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: check-dependabot-pr
+      # Every check but this run's own must pass. A red or cancelled check, a
+      # new push, or checks still running after the last try leave the PR for
+      # a person.
+      - name: Wait for green checks
+        id: checks
+        if: ${{ steps.guard.outputs.sha != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ steps.guard.outputs.sha }}
+          TRIES: 19
+          WAIT_SECONDS: 30
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: wait-for-green-checks
+      # The approval names the commit checked, so a later push needs a new one.
+      - name: Approve the PR
+        if: ${{ steps.checks.outputs.green == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ steps.guard.outputs.sha }}
+          BOT: ${{ steps.secrets.outputs.login }}
+          REASON: "Approved: Dependabot opened this PR, Dependabot or the automation App signed every commit, and its checks are green."
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: approve-pr
+      - name: Mint a one-hour App token
+        id: app-token
+        if: ${{ steps.checks.outputs.green == 'true' }}
+        uses: $/.github/actions/app-token
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
+      # The App turns auto-merge on, since GitHub starts no workflow from a
+      # merge by the run's own token.
+      - name: Enable squash auto-merge
+        if: ${{ steps.checks.outputs.green == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BOT: ${{ steps.app-token.outputs.app-slug }}[bot]
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: auto-merge
+      - name: Report job outcome
+        if: ${{ always() }}
+        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

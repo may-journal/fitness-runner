@@ -93,3 +93,42 @@ func (p pullRequest) onlyChanges(what string, allowed ...string) gate {
 		return fmt.Sprintf("changes more than %s, so a person approves it: %s", what, strings.Join(others, ", ")), nil
 	}
 }
+
+// prCommit is one commit of a PR as the REST API lists it.
+type prCommit struct {
+	SHA    string `json:"sha"`
+	Author struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	Committer struct {
+		Login string `json:"login"`
+	} `json:"committer"`
+	Commit struct {
+		Verification struct {
+			Verified bool `json:"verified"`
+		} `json:"verification"`
+	} `json:"commit"`
+}
+
+// onlyWrittenBy refuses a PR with no commit, or one holding a commit that
+// GitHub did not sign as web-flow for one of writers. A person's push, even
+// under a borrowed author email, fails the signature.
+func (p pullRequest) onlyWrittenBy(writers ...string) gate {
+	return func() (string, error) {
+		commits, err := actions.GhPages[prCommit]("api", p.path()+"/commits", "--paginate")
+		if err != nil || len(commits) == 0 {
+			return onlyIf(err == nil, "has no commits, so it gets no approval."), err
+		}
+		at := slices.IndexFunc(commits, func(c prCommit) bool { return !c.signedBy(writers) })
+		if at < 0 {
+			return "", nil
+		}
+		c := commits[at]
+		return fmt.Sprintf("holds commit %s by %s, not a signed commit by %s, so a person approves it.", c.SHA, cmpOr(c.Author.Login, "an unknown author"), strings.Join(writers, " or ")), nil
+	}
+}
+
+// signedBy reports whether one of writers authored c and GitHub signed it.
+func (c prCommit) signedBy(writers []string) bool {
+	return slices.Contains(writers, c.Author.Login) && c.Committer.Login == "web-flow" && c.Commit.Verification.Verified
+}

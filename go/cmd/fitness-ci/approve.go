@@ -13,14 +13,15 @@ import (
 func init() {
 	register("check-approver-token", "Check the approver token in TOKEN for the KIND of approval, writing ready and login when it is usable.", []string{"ready", "login"}, checkApproverToken)
 	register("check-release-pr", "Pass a release PR the automation App opened that changes only release files, writing the commit it checked as sha.", []string{"sha"}, checkReleasePR)
+	register("check-dependabot-pr", "Pass an open Dependabot PR whose every commit Dependabot or the automation App wrote and GitHub signed, writing the commit it checked as sha.", []string{"sha"}, checkDependabotPR)
 	register("check-dependency-bump", "Pass a build(deps) PR that moves only dev packages by a patch or minor bump, writing the commit it checked as sha.", []string{"sha"}, checkDependencyBump)
 	register("wait-for-green-checks", "Wait for every check but this run's own to pass, writing green when the PR is ready to approve.", []string{"green"}, waitForGreenChecks)
 	register("approve-pr", "Approve the PR at the checked commit unless the approver already did.", nil, approvePR)
 }
 
 func checkApproverToken(step actions.Step, _ []string) error {
-	if kind := env("KIND"); kind != "release" && kind != "dependency" {
-		return actions.Fail(fmt.Sprintf("Release approve got kind '%s'; pass release or dependency.", kind))
+	if kind := env("KIND"); !slices.Contains([]string{"release", "dependency", "dependabot"}, kind) {
+		return actions.Fail(fmt.Sprintf("The approve workflow got kind '%s'; pass release, dependency or dependabot.", kind))
 	}
 	if env("TOKEN") == "" {
 		return actions.Skip("APPROVER_TOKEN is not available to this repo, so a person approves the PR.")
@@ -62,13 +63,30 @@ func checkReleasePR(step actions.Step, _ []string) error {
 	if err != nil {
 		return err
 	}
-	byApp := func() (string, error) {
+	return passThen(step, v.Head)(pr.passes(byAuthor(v), openAndReady(v), pr.onlyChanges("the release files", "CHANGELOG.md", "version.txt", ".release-please-manifest.json")))
+}
+
+// byAuthor refuses a PR whose author is not AUTHOR.
+func byAuthor(v prView) gate {
+	return func() (string, error) {
 		if author := env("AUTHOR"); v.Author.Login != author {
 			return fmt.Sprintf("is by %s, not %s, so a person approves it.", v.Author.Login, author), nil
 		}
 		return "", nil
 	}
-	return passThen(step, v.Head)(pr.passes(byApp, openAndReady(v), pr.onlyChanges("the release files", "CHANGELOG.md", "version.txt", ".release-please-manifest.json")))
+}
+
+// dependabotWriters are the only commit authors a Dependabot PR may hold:
+// Dependabot, and the automation App that adds its changelog entry.
+var dependabotWriters = []string{"dependabot[bot]", "may-journal-automation[bot]"}
+
+func checkDependabotPR(step actions.Step, _ []string) error {
+	pr := stepPR()
+	v, err := pr.view("author,state,isDraft,headRefOid")
+	if err != nil {
+		return err
+	}
+	return passThen(step, v.Head)(pr.passes(byAuthor(v), openAndReady(v), pr.onlyWrittenBy(dependabotWriters...)))
 }
 
 func checkDependencyBump(step actions.Step, _ []string) error {
@@ -244,7 +262,7 @@ func approvePR(actions.Step, []string) error {
 		return nil
 	}
 	if _, err := actions.Gh("api", "-X", "POST", pr.path()+"/reviews", "-f", "event=APPROVE", "-f", "commit_id="+sha,
-		"-f", "body=Approved: this PR changes only what Release approve allows for its kind, and its checks are green."); err != nil {
+		"-f", "body="+cmpOr(env("REASON"), "Approved: this PR changes only what Release approve allows for its kind, and its checks are green.")); err != nil {
 		return err
 	}
 	fmt.Printf("Approved PR #%s at %s.\n", pr.number, sha)

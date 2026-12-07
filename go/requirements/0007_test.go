@@ -616,7 +616,7 @@ func Test0007_6(t *testing.T) {
 }
 
 func Test0007_7(t *testing.T) {
-	cases{
+	append(cases{
 		{"a release pull request by the automation App that changes only `CHANGELOG.md`, `version.txt` and the manifest, with green checks", func(t *testing.T) {
 			t.Parallel()
 			_, out, code, written := guardReleaseApprove(t, viewReleaseApprove(authorReleaseApprove), releaseFilesReleaseApprove)
@@ -810,7 +810,7 @@ func Test0007_7(t *testing.T) {
 		{"a caller passing kind `dependency`, one passing no kind, then one misspelling it", func(t *testing.T) {
 			t.Parallel()
 			_, out, code, _ := runReleaseApprove(t, "Check the approver token", nil, "KIND=dependencies", "TOKEN=token")
-			sees(t, out, code, 1, "::error::Release approve got kind 'dependencies'; pass release or dependency.")
+			sees(t, out, code, 1, "::error::The approve workflow got kind 'dependencies'; pass release, dependency or dependabot.")
 			// Actions fills in the input's default when a caller passes none.
 			for kind, want := range map[string]string{"dependency": "Check the dependency bump", defaultDepApprove(t): "Check the release PR"} {
 				for _, step := range []string{"Check the dependency bump", "Check the release PR"} {
@@ -820,7 +820,7 @@ func Test0007_7(t *testing.T) {
 				}
 			}
 		}},
-	}.run(t)
+	}, dependabotApproveCases()...).run(t)
 }
 
 func Test0007_8(t *testing.T) {
