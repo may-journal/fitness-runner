@@ -1,3 +1,5 @@
+<!-- cspell:ignore temurin sdkmanrc -->
+
 # Run prebuilt Fitness in CI
 
 Fitness builds its installer, runner, and checks when publishing a release. Consumers download executables; they do not compile Fitness or install Go. Selected project checks may still need the tools their language module runs.
@@ -63,7 +65,7 @@ The Go executable fetches a pinned bundle, verifies hashes and archive paths, an
 
 ## Install checks
 
-The engine and the checks install separately, each at its own version. From release 1.66.0, `--with-checks` installs each check the repo pins in `checkVersions`, as [check versions](check-protocol.md#check-versions) describes. The [installer guide](../go/cmd/fitness-install/README.md#checks) says how pins resolve and verify.
+The engine and the checks install separately, each at its own version. From release 1.66.0, `--with-checks` installs each check the repo pins in `checkVersions`, as [check versions](checks.md#check-versions) describes. The [installer guide](../../go/cmd/fitness-install/README.md#checks) says how pins resolve and verify.
 
 ```bash
 "$HOME/.local/fitness/fitness-install-1.66.0-linux-amd64" --with-checks -- --policy=external --all
@@ -143,7 +145,7 @@ jobs:
 
 The action downloads the native installer and checks its hash, then invokes it. Go handles action inputs, outputs, caching, and check execution. Use a full action commit SHA if your team requires a fixed source ref.
 
-Findings fail the job with error annotations. A pull request checks its changed files first, then scans every file once they pass, as [pull request stages](check-protocol.md#pull-request-stages) explains. A check that cannot run, such as one missing its tool, adds a `::notice` and a line in the job summary's Info section. Info never fails the job.
+Findings fail the job with error annotations. A pull request checks its changed files first, then scans every file once they pass, as [pull request stages](checks.md#pull-request-stages) explains. A check that cannot run, such as one missing its tool, adds a `::notice` and a line in the job summary's Info section. Info never fails the job.
 
 ## Commit hook
 
@@ -176,20 +178,6 @@ Each network read first prints the host it asks and how long it waits. The lates
 The runner, `gh` and git reach the network through `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`, and git also reads its `http.proxy` setting. A run with `local-branch`, `dependency-currency` beside a root `package.json`, or a commit message linking an Issue first probes the GitHub API host. The host is `GITHUB_API_URL` when set, else `api.github.com`, or `GH_HOST` for GitHub Enterprise Server. The probe connects once, through the proxy, within two seconds.
 
 When the probe fails, those checks, `workflow-ref-exists` and the pre-push gate report info naming the host and proxy, without connecting. `issue-link-once` skips its open PR read and still judges the branch commits. Uncached checks requiring `github` or `network` are skipped as offline, and Go checks run with `GOPROXY=off`, failing at once on a missing module. A plain commit probes nothing, and when the probe passes, a slow registry or proxy still ends at the 60s fast total.
-
-## Release automation
-
-After main CI passes, Release Please groups conventional commits in a release PR and owns its version. Once merged, it creates a draft release and an explicit root `v` tag. `fitness-release release-pr` links each new [entry file](https://github.com/may-journal/fitness-checks/blob/main/cmd/fitness-check-changelog/README.md#entry-files) and the compare view at the PR's head commit, and commits nothing. While the release is a draft, `fitness-release release-notes` writes its description from the entry files added since the previous tag.
-
-GoReleaser OSS 2.18.2 builds, archives, checksums, and publishes the assets after native checks on four platforms. It reuses the draft and publishes a prerelease for public download checks. Passing checks promote the release to latest and add its `go/v` module tag at the same commit. When that release is the newest, the workflow moves its major tag, such as `v1`, to the same commit.
-
-The workflow uses `AUTOMATION_APP_ID` and `AUTOMATION_APP_KEY`. Install that App with write access to Contents, Pull requests, Issues, and Workflows. Its token lets tags and PR events start workflows without a manual trigger. Release PRs retain normal review, checks, and existing auto-merge rules.
-
-## Retry a release
-
-For a failed Release Please job, fix the cause and rerun the CI job. For a failed build or public check, rerun the failed jobs in the Release workflow. Each version keeps its existing tag and release.
-
-GoReleaser can replace incomplete assets only while the release is a draft. Once public, the workflow skips publication and reruns verification.
 
 ## Performance record
 
@@ -227,6 +215,150 @@ Three changes looked cheaper and were measured instead. None changes a whole-min
 | Full-history checkout | 1–3 s of a 20–60 s job | changelog-updated, semantic-commit and plan-trailer read the branch's commits |
 | One process per check | a 62-check run took 1,681 ms, the same as its slowest check | the pool starts every check in parallel, so startup adds no measurable time |
 
-## Consumer updates
+## Reusable workflows
 
-Consumers pin the major tag, `@v1`, and get each verified 1.x release with no update PR. A new major version needs a one-line change to `@v2`.
+Every may-journal repo runs the same checks by calling reusable workflows, which keeps repos current as checks grow. fitness-runner publishes [ci-reusable.yml](../../.github/workflows/ci-reusable.yml), [pr-check-reusable.yml](../../.github/workflows/pr-check-reusable.yml), [issue-check-reusable.yml](../../.github/workflows/issue-check-reusable.yml), [close-check-reusable.yml](../../.github/workflows/close-check-reusable.yml), [dupe-check-reusable.yml](../../.github/workflows/dupe-check-reusable.yml), and [comment-check-reusable.yml](../../.github/workflows/comment-check-reusable.yml). Each runs one `fitness` step from a pinned binary release, so consumers need no Go toolchain, as the [downloads above](#download-the-go-installer) show. An explicit `ref` keeps the source-build path with `GOPROXY=direct`.
+
+`.github/workflows/pr-check.yml`:
+
+```yaml
+name: PR check
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
+jobs:
+  pr-check:
+    uses: may-journal/fitness-runner/.github/workflows/pr-check-reusable.yml@v1
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+```
+
+`.github/workflows/issue-check.yml`:
+
+```yaml
+name: Issue check
+on:
+  issues:
+    types: [opened, edited, reopened, labeled]
+  workflow_dispatch:
+jobs:
+  issue-check:
+    uses: may-journal/fitness-runner/.github/workflows/issue-check-reusable.yml@v1
+    permissions:
+      contents: read
+      issues: write
+```
+
+## Issue kinds
+
+Each `.github/ISSUE_TEMPLATE/*.md` is an issue kind, keyed by its `labels` front matter. [issue-check](../../.github/workflows/README.md#issue-check) judges a labeled Issue by its template's sections and pitch, so a new kind is one template file. Plan and Epic add their own checks, and an Issue with no kind label passes. The older `plan-check-reusable.yml` still judges Plans only, for repos that call it.
+
+## Closing issues
+
+may-journal/.github syncs this [close-check](../../.github/workflows/README.md#close-check) caller into each repo:
+
+```yaml
+name: Close check
+on:
+  issues:
+    types: [closed]
+jobs:
+  close-check:
+    uses: may-journal/fitness-runner/.github/workflows/close-check-reusable.yml@v1
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+```
+
+It reopens issues closed with unchecked items; `fitness pr-check` fails PRs closing one.
+
+## Comments
+
+may-journal/.github syncs this [comment-check](../../.github/workflows/README.md#comment-check) caller into each repo. It judges every author but the known bots `fitness comment-check` lists, and carries no list of its own. A submitted review is judged in one job, so a review with ten comments bills one minute:
+
+```yaml
+name: Comment check
+on:
+  issue_comment:
+    types: [created, edited]
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [edited]
+  workflow_dispatch:
+jobs:
+  comment-check:
+    uses: may-journal/fitness-runner/.github/workflows/comment-check-reusable.yml@v1
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+```
+
+Agents run `fitness comment-check --blob -` on a draft before posting, so a failing reply should be rare. In Claude Code, [the fitness skill's hooks](../../skills/fitness/SKILL.md#hooks-in-claude-code) run that check before each `gh` post.
+
+## Duplicate issues
+
+The issue-check caller above also runs [dupe-check](../../.github/workflows/README.md#dupe-check) in its one job, so a repo needs no dupe-check caller. A manual issue-check run also prints every pair's score, so a repo can tune its `dupeCheck` scores before turning the close tier on. `dupe-check-reusable.yml` stays for older callers and answers only a manual run.
+
+## Reusable CI
+
+Node repos get Node from `.nvmrc` and `npm ci` from the lockfile. Java repos get the JDK a root `.java-version`, `.sdkmanrc` or `.tool-versions` pins through `actions/setup-java`, from the vendor `java-distribution` names, `temurin` by default. SwiftLint is pinned by `swiftlint-version`; bump it with laptops.
+
+`.github/workflows/ci.yml` (a Swift repo passes `swift: true`, which installs the pinned SwiftLint):
+
+```yaml
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  fitness:
+    uses: may-journal/fitness-runner/.github/workflows/ci-reusable.yml@v1
+    with:
+      swift: true
+```
+
+A pull request checks only the files it changes, and the push to `main` after merge checks every file. An org ruleset already runs this suite in every repo, so most repos need no caller.
+
+## Per-repo pieces
+
+Run `fitness init` to install the shared git hooks and point `core.hooksPath` at them. A repo runs every check, since each check skips itself when its language, tool, or config is absent. Go repos get `go vet`, `go test`, and `gofmt` this way. A `.fitnessrc.json` names only exceptions:
+
+```json
+{
+  "planApprovers": ["your-login"]
+}
+```
+
+Repo-specific build or tests go in an executable `.githooks/pre-commit.local`. A push runs `.githooks/pre-push.local` the same way, on the checked-out tree, except when it only deletes branches. Past the 450s test total its process group is stopped and the commit or push is refused. The hooks also give each git call they make ten seconds.
+
+## Org-wide
+
+An org ruleset runs `fitness-suite.yml` from the `v1` tag in every repo with no caller file. Its one job runs the suite and `fitness pr-check`, so the org needs no separate pr-check ruleset. `pr-check-reusable.yml` stays for a repo that wants pr-check alone. The org `.github` repo supplies the Plan issue template and conventions by default.
+
+The org's `auto-merge.yml` runs as a ruleset workflow too, acting as the `may-journal-automation` App. It reads the org secrets `AUTOMATION_APP_ID` and `AUTOMATION_APP_KEY`.
+
+A draft marked ready or an approval never starts it, so may-journal/.github syncs this caller into each repo as `.github/workflows/auto-merge-on-ready.yml`:
+
+```yaml
+name: Auto-merge on ready
+on:
+  pull_request_target:
+    types: [ready_for_review]
+  pull_request_review:
+    types: [submitted]
+permissions:
+  contents: read
+jobs:
+  auto-merge:
+    if: github.event_name != 'pull_request_review' || (github.event.review.state == 'approved' && github.event.pull_request.head.repo.full_name == github.repository)
+    uses: may-journal/fitness-runner/.github/workflows/auto-merge.yml@v1
+    secrets: inherit
+```

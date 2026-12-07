@@ -97,7 +97,7 @@ Every other check installs from fitness-checks, which lists them all in its [cmd
 - `fitness docs github`: Local checks and GitHub Actions share one set of GitHub judgments, kept in go/internal/metadata.
 - `fitness docs hooks`: `fitness init` installs the canonical may-journal git hooks, which go/internal/hooks embeds, into a consumer repo.
 - `fitness docs languages`: A language module brings its checks and tools to a run, and go/pkg/lang orders what the modules claim.
-- `fitness docs local-checks`: go/pkg/repocheck finds a repo's own checks and builds the Go ones, as ADR 0009, ADR 0012 and docs/local-checks.md describe.
+- `fitness docs local-checks`: go/pkg/repocheck finds a repo's own checks and builds the Go ones, as ADR 0009, ADR 0012 and docs/architecture/local-checks.md describe.
 - `fitness docs protocol`: A check binary talks to the fitness runner by printing one JSON Result on stdout, under the contract go/pkg/checkkit holds.
 
 <!-- end fitness topics -->

@@ -43,4 +43,4 @@ Go tests use a local HTTP server for download failures, unsafe archives, cache r
 
 ## Skills
 
-`--link-skills <folder>` installs the release, links each bundled skill into the folder, and runs no checks. Repeat the flag for more folders. A missing, broken or older-bundle link is written again; a real folder or another link stays. See [development](../../../docs/development.md#skills).
+`--link-skills <folder>` installs the release, links each bundled skill into the folder, and runs no checks. Repeat the flag for more folders. A missing, broken or older-bundle link is written again; a real folder or another link stays. See [development](../../../docs/architecture/development.md#skills).

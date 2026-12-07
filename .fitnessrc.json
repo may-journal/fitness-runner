@@ -23,5 +23,25 @@
     "go/pkg/lang/java",
     "go/pkg/lang/node",
     "go/pkg/lang/swift"
-  ]
+  ],
+  "markdownAllowlist": {
+    "allow": [
+      "**/README.md",
+      "docs/architecture*",
+      "docs/architecture*/**",
+      "docs/requirements/**",
+      "LICENSE*",
+      "CHANGELOG.md",
+      "changelog/**",
+      "tests/**",
+      ".github/**",
+      "**/testdata/**",
+      "**/fastlane/**",
+      "**/requirements*.txt",
+      "**/CMakeLists.txt",
+      "**/robots.txt",
+      "skills/*/SKILL.md",
+      "version.txt"
+    ]
+  }
 }

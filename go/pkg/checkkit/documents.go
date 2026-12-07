@@ -42,7 +42,7 @@ func IssueBodyPath(kind string) string {
 }
 
 // Effective maps d's deprecated Scope and Blob onto Files, Exclude and
-// Requires, as docs/check-protocol.md lists, keeping d's own Files.
+// Requires, as docs/architecture/checks.md lists, keeping d's own Files.
 func Effective(d Describe) Describe {
 	if d.Files == "" {
 		d.Files = scopePattern(d)

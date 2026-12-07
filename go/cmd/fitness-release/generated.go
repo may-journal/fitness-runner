@@ -29,7 +29,7 @@ var generatedDescribe = checkkit.Describe{
 // generatedReads finds each file the check reads. That is the go module,
 // which `go run` builds, the local program and each file the generator
 // writes.
-const generatedReads = `^(go/|fitness/generated/check$|README\.md$|llms\.txt$|docs/checks\.md$)`
+const generatedReads = `^(go/|fitness/generated/check$|README\.md$|llms\.txt$|docs/architecture/checks\.md$)`
 
 // checkGenerated runs the generated check with args, as the check protocol
 // starts a check, and exits with its verdict.

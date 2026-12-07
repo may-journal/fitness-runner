@@ -7,7 +7,7 @@ description: Give a project stated requirements, each proven by one test that ru
 
 A requirement doc states what a user can do, in the user's voice. Each acceptance in it is owned by exactly one test. That test runs the built product on a real example and asserts only what the acceptance promises. The outside world is replayed from saved answers, so the suite runs offline and fast.
 
-The canonical copy lives in fitness-runner at `skills/add-requirements`. Release bundles carry it, and `fitness-install --link-skills` links it into each agent, as [development](../../docs/development.md#skills) explains.
+The canonical copy lives in fitness-runner at `skills/add-requirements`. Release bundles carry it, and `fitness-install --link-skills` links it into each agent, as [development](../../docs/architecture/development.md#skills) explains.
 
 fitness-runner did this for itself: eight docs under [docs/requirements](../../docs/requirements), one test package under [go/requirements](../../go/requirements). Read [0001-engine-install-and-update-fitness.md](../../docs/requirements/0001-engine-install-and-update-fitness.md) and [0001_test.go](../../go/requirements/0001_test.go) side by side before starting.
 
@@ -52,7 +52,7 @@ Each requirement doc is one top-level `describe`, titled with its heading, such 
 
 ### A rule over the repo's files
 
-Some requirements are rules over the repo's own files, such as no scroll work outside one folder. A Go check in `fitness/req-NNNN/`, unit-tested on the check SDK, may prove such a doc in place of tests. The [local checks guide](../../docs/local-checks.md#write-a-go-check) shows how. Whenever a user meets the behavior, prefer a real-run test, since a check reads files and never runs the product.
+Some requirements are rules over the repo's own files, such as no scroll work outside one folder. A Go check in `fitness/req-NNNN/`, unit-tested on the check SDK, may prove such a doc in place of tests. The [local checks guide](../../docs/architecture/local-checks.md#write-a-go-check) shows how. Whenever a user meets the behavior, prefer a real-run test, since a check reads files and never runs the product.
 
 ## Drive the real product
 
@@ -109,7 +109,7 @@ Convert every component before turning the requirements check on, so the project
 - Write one test per acceptance, named for it, and prove each fails for the right reason.
 - Delete the unit tests the real runs repeat, and fan out across components as above.
 - Measure coverage and turn each uncovered promise into an acceptance or a deletion.
-- With no unit test left unmapped, turn on the requirements check through [docs/adoption.md](../../docs/adoption.md).
+- With no unit test left unmapped, turn on the requirements check through [the CI guide](../../docs/architecture/ci.md).
 
 ## Post the results on the Plan
 
@@ -134,4 +134,4 @@ What to hope for: in [.github#63](https://github.com/may-journal/.github/issues/
 
 ## Doc conventions
 
-Fitness judges every tracked markdown file, requirement docs and this skill included. [docs/checks.md](../../docs/checks.md) lists the checks, and each check's README states its limits; the project's own fitness run reports any you miss.
+Fitness judges every tracked markdown file, requirement docs and this skill included. [The checks page](../../docs/architecture/checks.md) lists the checks, and each check's README states its limits; the project's own fitness run reports any you miss.

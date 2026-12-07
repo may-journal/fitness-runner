@@ -1068,7 +1068,7 @@ func docsSources(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	patterns := []string{"go/cmd/fitness/*.go", "go/cmd/fitness-check-*/*.go", "go/internal/selection/*.go", "go/pkg/conf/conf.go",
-		"go/docs/*.md", "go/docs/runner/*.md", "README.md", "docs/checks.md", "llms.txt", "fitness/generated/check"}
+		"go/docs/*.md", "go/docs/runner/*.md", "README.md", "docs/architecture/checks.md", "llms.txt", "fitness/generated/check"}
 	files := map[string]string{}
 	for _, pattern := range patterns {
 		paths, err := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(pattern)))
