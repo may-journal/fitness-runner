@@ -24,7 +24,25 @@ const (
 	// BlobPath is a text piped to `fitness --blob`, unless `--as` names
 	// another path.
 	BlobPath = ".fitness/blob.md"
+	// BashCommandPath is a Bash command an agent will run, as JSON holding
+	// its command and cwd. Only checks that declare it get it.
+	BashCommandPath = ".fitness/targets/bash-command.json"
+	// IssueTargetPath is an issue's title and labels, as JSON. Only checks
+	// that declare it get it.
+	IssueTargetPath = ".fitness/targets/issue.json"
 )
+
+// Declares reports whether d's own Files pattern names the target at
+// virtual path doc. It finds doc, but no made-up file beside it or named
+// alike elsewhere, so a pattern finding every JSON file declares none.
+func Declares(d Describe, doc string) bool {
+	if d.Files == "" {
+		return false
+	}
+	p, err := PatternsOf(Describe{Files: d.Files, Exclude: d.Exclude})
+	beside, elsewhere := path.Dir(doc)+"/undeclared"+path.Ext(doc), "undeclared/"+path.Base(doc)
+	return err == nil && p.Matches(doc) && !p.Matches(beside) && !p.Matches(elsewhere)
+}
 
 // BodyPattern finds the virtual path of every GitHub body and piped text.
 const BodyPattern = `^\.fitness/(github/|blob\.md$)`

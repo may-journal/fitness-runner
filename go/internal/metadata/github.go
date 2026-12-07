@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/internal/report"
@@ -26,6 +27,10 @@ type ghCommand struct {
 	// kinds, when set, judges each target by its issue kind instead of
 	// checks: the kinds the checkout's templates and kindRules name.
 	kinds func(root string) map[string]issueKind
+	// titled gives each issue's title and labels to the checks that declare
+	// the issue target, which run reads into targetChecks.
+	titled       bool
+	targetChecks []string
 	// links judges what a body points at, such as the issues a PR closes.
 	links  func(t target, gh aftereffect.Client, b blobChecker) []string
 	effect aftereffect.Effect
@@ -46,7 +51,7 @@ var PRBodyChecks = append([]string{"pr-structure"}, bodyChecks...)
 // ghCommands are the GitHub commands, by subcommand name.
 var ghCommands = map[string]ghCommand{
 	"issue-check": {
-		kind: "issues", targets: issueTargets, kinds: discoverKinds,
+		kind: "issues", targets: issueTargets, kinds: discoverKinds, titled: true,
 		effect: aftereffect.IssueVerdict, failOnFindings: true,
 	},
 	// plan-check is issue-check for Plan issues only, for repos whose
@@ -97,6 +102,7 @@ func RunGH(name string) int {
 // run judges each target, applies the effect, and reports the sweep.
 func (c ghCommand) run(name string, ev ghEvent, gh aftereffect.Client, b blobChecker) int {
 	targets, err := c.targets(ev, gh, b)
+	c.targetChecks, err = c.targetChecksAt(len(targets), err)
 	if err != nil {
 		return ghFailure(name, err)
 	}
@@ -162,18 +168,27 @@ func (c ghCommand) reactUnlessInfo(gh aftereffect.Client, t target, found, errs 
 
 // findings judges t by the declared checks, or by its issue kind when the
 // command judges kinds, returning t with its kind set. skip says why an
-// issue with no kind label is not checked.
+// issue with no kind label and no target finding is not checked.
 func (c ghCommand) findings(gh aftereffect.Client, b blobChecker, t target, kinds map[string]issueKind) (target, []string, string) {
 	if c.kinds == nil {
 		return t, c.judge(t, gh, b), ""
 	}
 	k, labelErrs, ok := classify(t, kinds)
-	if !ok {
+	targetErrs := c.targetErrors(t, b)
+	if !ok && skipsUnlabeled(t, targetErrs) {
 		return t, nil, fmt.Sprintf("#%d has no issue kind label, so it is not checked.", t.Number)
 	}
+	if !ok {
+		t.Kind = unlabeledKind
+		return t, targetErrs, ""
+	}
 	t.Kind = k.label
-	return t, append(labelErrs, k.judge(t, gh, b)...), ""
+	return t, slices.Concat(labelErrs, targetErrs, k.judge(t, gh, b)), ""
 }
+
+// unlabeledKind is the kind a verdict names for an issue with no kind
+// label, which only its target checks judge.
+const unlabeledKind = "Unlabeled issue"
 
 // judge runs the declared checks on the target's body and its links.
 func (c ghCommand) judge(t target, gh aftereffect.Client, b blobChecker) []string {
@@ -287,10 +302,11 @@ type ghEvent struct {
 	Review *struct {
 		ID int64 `json:"id"`
 	} `json:"review"`
-	// Changes names the fields an edit changed; Body is nil when the body
-	// stayed as it was.
+	// Changes names the fields an edit changed; Body or Title is nil when
+	// that field stayed as it was.
 	Changes struct {
-		Body *struct{} `json:"body"`
+		Body  *struct{} `json:"body"`
+		Title *struct{} `json:"title"`
 	} `json:"changes"`
 	// Label is the label a labeled event added.
 	Label *struct {

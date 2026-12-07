@@ -16,9 +16,13 @@ Deprecated: name what a check reads in Files and what else it needs in Requires;
 
 The stages a check declares: which total times it. No check has a time limit of its own; a stage's total bounds its checks together.
 
-## CommitMessagePath, HistoryPath, PullBodyPath, CommentBodyPath, BlobPath
+## CommitMessagePath, HistoryPath, PullBodyPath, CommentBodyPath, BlobPath, BashCommandPath, IssueTargetPath
 
 The virtual paths of the documents that are not repo files, which a check's Files pattern names as it names files. A check reads one through `--body-file`, or a commit message through `FITNESS_CTX_MESSAGE`.
+
+## Declares
+
+Declares reports whether a check's own Files pattern names a target path, such as BashCommandPath, and no made-up file beside it.
 
 ## BinPrefix
 

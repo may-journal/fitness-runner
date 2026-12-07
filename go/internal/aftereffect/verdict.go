@@ -49,7 +49,7 @@ func postVerdict(gh Client, t Target, errs []string) error {
 // liveVerdict returns the index of this body version's verdict, writing one
 // when none exists, or -1 for a new comment.
 func liveVerdict(gh Client, n int, kind string, errs, marks []string, prior []Verdict) (int, error) {
-	if i := indexOfMarker(prior, marks); i >= 0 {
+	if i := sameVerdict(prior, marks, errs); i >= 0 {
 		return i, nil
 	}
 	last := len(prior) - 1
@@ -59,11 +59,32 @@ func liveVerdict(gh Client, n int, kind string, errs, marks []string, prior []Ve
 	return -1, gh.Comment(n, verdictComment(kind, errs, marks[0]))
 }
 
-// indexOfMarker is the verdict already judging this body version, or -1.
+// sameVerdict is the newest verdict on this body version when it says what
+// errs say, or -1. A title edit can change the verdict of one body.
+func sameVerdict(prior []Verdict, marks, errs []string) int {
+	i := indexOfMarker(prior, marks)
+	if i < 0 || !says(prior[i].Body, errs) {
+		return -1
+	}
+	return i
+}
+
+// says reports whether a verdict comment says errs: a pass for none, else
+// a failure listing each one.
+func says(comment string, errs []string) bool {
+	passed := strings.HasPrefix(comment, passIcon)
+	if len(errs) == 0 || passed {
+		return passed == (len(errs) == 0)
+	}
+	return strings.Contains(comment, BulletList(errs))
+}
+
+// indexOfMarker is the newest verdict already judging this body version,
+// or -1.
 func indexOfMarker(prior []Verdict, marks []string) int {
-	for i, v := range prior {
+	for i := len(prior) - 1; i >= 0; i-- {
 		for _, mark := range marks {
-			if strings.Contains(v.Body, mark) {
+			if strings.Contains(prior[i].Body, mark) {
 				return i
 			}
 		}

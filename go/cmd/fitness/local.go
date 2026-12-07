@@ -339,8 +339,8 @@ func runDependabotPR() int {
 	return metadata.RunDependabotPR()
 }
 
-// useRepoChecks checks the repo's settings under ADR 0009 and points the GitHub
-// commands at its local and disabled checks.
+// useRepoChecks checks the repo's settings under ADR 0009. It points the
+// GitHub commands at its local, disabled and target checks.
 func useRepoChecks() error {
 	_, cfg, _, err := blobConfig()
 	if err != nil {
@@ -348,5 +348,6 @@ func useRepoChecks() error {
 	}
 	metadata.RepoChecks.Find = findOrFetch
 	metadata.RepoChecks.Off = func(name string) bool { return turnedOff(cfg, name) }
+	metadata.RepoChecks.Targets = targetChecks
 	return nil
 }
