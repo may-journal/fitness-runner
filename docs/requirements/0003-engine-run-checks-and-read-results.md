@@ -29,11 +29,11 @@ runs
       1. WHEN I run fitness on a folder or text or the repo
          1. THEN only the checks the input reaches run
          2. THEN each skip says why
-         3. THEN a clean pass is reused until what its check reads changes
+         3. THEN every run judges afresh with no earlier pass
 4. Overlaps slow checks
    1. GIVEN Developer has slow checks
       1. WHEN fitness runs
-         1. THEN they overlap
+         1. THEN all start at once
          2. THEN a check past its stage's total stops named with its time
 5. Shows findings in Actions
    1. GIVEN Developer has a run in GitHub Actions

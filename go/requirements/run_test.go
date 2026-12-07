@@ -207,18 +207,21 @@ func occurrences(path, want string) int {
 	return strings.Count(string(raw), want)
 }
 
-// runnerTakesNoSlot asserts a test runner takes no pool slot. With one fast
-// check per core, all of them start before any ends.
-func runnerTakesNoSlot(t *testing.T) {
+// startsAllAtOnce asserts no check waits for another. With two fast checks
+// per core and a test runner, every handshake and every check starts before
+// the first of its kind ends.
+func startsAllAtOnce(t *testing.T) {
 	t.Helper()
 	stages := map[string]string{"slow-zz": "tests"}
-	for i := range runtime.NumCPU() {
+	for i := range 2 * runtime.NumCPU() {
 		stages[fmt.Sprintf("slow-%02d", i)] = "fast"
 	}
 	_, _, stamps := timedRun(t, stages, "--policy=external", "--checks="+strings.Join(slices.Sorted(maps.Keys(stages)), ","))
-	runs := stamps.phase(t, "run", stages)
-	if n := overlapping(runs); n != len(runs) {
-		t.Errorf("a test runner must take no pool slot, so all %d checks start before the first ends, but %d did: %v", len(runs), n, runs)
+	for _, step := range []string{"describe", "run"} {
+		spans := stamps.phase(t, step, stages)
+		if n := overlapping(spans); n != len(spans) {
+			t.Errorf("no check may wait for a slot, so all %d %s steps must start before the first ends, but %d did: %v", len(spans), step, n, spans)
+		}
 	}
 }
 
@@ -592,7 +595,6 @@ type perfCheck struct {
 	FilesChecked int       `json:"filesChecked"`
 	BinaryBytes  int64     `json:"binaryBytes"`
 	ErrorLines   int       `json:"errorLines"`
-	Reused       bool      `json:"reused"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -1439,26 +1441,12 @@ func specNames(spec ast.Spec) []string {
 	return names
 }
 
-// reusedPass asserts a second run reused the pass was, the first run's, as
-// now: with no process started, and the same file count.
-func reusedPass(t *testing.T, was, now perfCheck) {
+// startsEvery asserts each check in report started a process of its own.
+func startsEvery(t *testing.T, report perfReport) {
 	t.Helper()
-	was.Ms, now.Ms = 0, 0
-	was.Start, was.End = time.Time{}, time.Time{}
-	first, again := was, was
-	first.Ok, first.Reused, again.Reused = true, false, true
-	if was != first || now != again {
-		t.Errorf("a second run must reuse the pass of %s with its file count, got %+v after %+v", now.Name, now, was)
-	}
-}
-
-// noneReused asserts a full run in repo with env starts every check.
-func noneReused(t *testing.T, repo string, env ...string) {
-	t.Helper()
-	_, report := withReport(t, repo, env...)
 	for _, c := range report.Checks {
-		if c.Reused {
-			t.Errorf("a run with %s must start every check, but it reused %s", env[0], c.Name)
+		if c.Start.IsZero() {
+			t.Errorf("every run must start every check, but %s started no process", c.Name)
 		}
 	}
 }

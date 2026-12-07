@@ -105,7 +105,6 @@ classDiagram
     }
     Describe --> ConfigKey : BB
     runPool --> Requirement : CC
-    runPool --> Result : DD
 
     style CheckBinary fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style Describe fill:#6d28d9,stroke:#4c1d95,color:#ffffff
@@ -172,7 +171,7 @@ Numbers on classes and letters on relationships match the callout table.
 | A   | Resolution asks each resolved binary to describe itself, all side by side. | Stages and inline args ride the same handshake. |
 | B   | Describe output parsed as JSON. | Stdlib all the way down. |
 | C   | Each name resolves to a `fitness-check-<name>` program, beside the runner or built in. | The program name is the contract. |
-| D   | The pool runs each outcome slot concurrently under a semaphore of one slot per core. | CPU-bounded parallelism. |
+| D   | The pool starts every check at once, with no slot limit. | A run takes as long as its slowest check. |
 | E   | The wrapper invokes the binary with cwd = root and the context env. | Check encapsulates its own tool calls. |
 | F   | The last non-empty stdout line parses as the Result; a crash or exit other than 0 or 1 becomes info, and a stop at a total fails. | Stray tool noise ahead of the JSON is tolerated. |
 | G   | Binaries read context from the environment via checkkit accessors. | No IPC; plain env vars work everywhere. |
@@ -197,8 +196,7 @@ Numbers on classes and letters on relationships match the callout table.
 | Z   | A check's metadata lists its requirements as typed values. | A misspelled requirement fails to build, and an unknown one skips the check. |
 | AA  | Resolution maps a check's deprecated scope onto its requirements, as scope `github` requires `github`. | Old checks keep their meaning under the new fields. |
 | BB  | A check's metadata lists the config keys it reads. | One check owns each key. |
-| CC  | The pool starts the checks that require GitHub or the network first, outside its slots. | They wait on an answer and use no core, so the run never ends late for them. |
-| DD  | The pool answers with a check's saved clean pass while its inputs hash the same. | A check with nothing new to read starts no process. |
+| CC  | The pool starts the checks that require GitHub or the network first. | They wait on an answer and use no core, so the run never ends late for them. |
 
 ## Monorepo layout
 

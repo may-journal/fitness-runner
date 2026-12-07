@@ -84,13 +84,6 @@ type Shared struct {
 // IndexBlob is the content and mode the index holds for one path.
 type IndexBlob struct{ ID, Mode string }
 
-// IndexChanged reports whether the index was written after s was listed,
-// or cannot be stamped now.
-func (s Shared) IndexChanged() bool {
-	stamp, ok := indexStamp(s.Index)
-	return !ok || stamp != s.Stamp
-}
-
 // ShareTracked writes root's tracked regular files to a temporary file so no
 // check stats them again; on failure checks list their own.
 func ShareTracked(root string) (Shared, error) {

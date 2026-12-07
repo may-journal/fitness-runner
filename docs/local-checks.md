@@ -72,10 +72,8 @@ A check's `Run` gets a typed `Context`, and returns a `Result`.
 - Findings: each `Finding` names its file, line, rule, message and fix, and `Found` turns them into the verdict.
 - Metadata: `Tests` puts a check that runs the repo's test suite in the test stage; every other check shares the 60s fast total.
 - `MinFitness` names the oldest fitness that runs the check, and an older one stops the run naming the upgrade.
-- `Files` is the pattern of the paths the check reads, its `files` field. An edit to any other file reuses its pass.
+- `Files` is the pattern of the paths the check reads, its `files` field.
 - An error from `Run` reports info, which never fails a run.
-
-A check that reads only paths, such as a filename rule, also sets `Names`. Its pass then stands until a path `Files` finds is added, moved or deleted.
 
 ## Unit-test a check
 
@@ -103,7 +101,7 @@ n=$(git ls-files '*.swift' | grep -c .)
 printf '{"ok":true,"errors":[],"filesChecked":%s}\n' "$n"
 ```
 
-The `--describe` line is optional. A script that answers no handshake runs once more for it, so answer it when the work is slow. A script reuses a pass only when its line sets `cache` to `files` or `names`, as the [check protocol](check-protocol.md#reused-passes) says.
+The `--describe` line is optional. A script that answers no handshake runs once more for it, so answer it when the work is slow. Every run asks for it again, as the [check protocol](check-protocol.md#every-run-judges-afresh) says.
 
 ## ADR and requirement checks
 

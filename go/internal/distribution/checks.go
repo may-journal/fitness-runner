@@ -96,9 +96,20 @@ func (i *Installer) released(pins []CheckPin, releases []checkRelease) ([]string
 	return names, kept
 }
 
-// installCheck returns the cached program of one check release, or downloads,
-// verifies and caches it.
+// installCheck places check name's program from release, with the describe
+// line its release published beside it, read beside the download.
 func (i *Installer) installCheck(ctx context.Context, name string, release checkRelease) (string, error) {
+	save := i.startPublished(ctx, name, release)
+	program, err := i.placeProgram(ctx, name, release)
+	if err == nil {
+		save()
+	}
+	return program, err
+}
+
+// placeProgram returns the cached program of one check release, or downloads,
+// verifies and caches it.
+func (i *Installer) placeProgram(ctx context.Context, name string, release checkRelease) (string, error) {
 	asset := i.asset(release)
 	program := i.checkPath(name, release)
 	if cachedProgram(program) {

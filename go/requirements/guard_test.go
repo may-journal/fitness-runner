@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -751,14 +750,14 @@ func addUserLine(t *testing.T, transcript, prompt, text string) {
 	mustDo(t, err)
 }
 
-// slowChecks are local checks, four per processor, that each pass after
-// four seconds, so together they outlast the start hook's deadline.
+// slowChecks are two local checks that each pass after 30 seconds, past the
+// start hook's deadline, though every check starts at once.
 func slowChecks() map[string]string {
 	files := map[string]string{".fitnessrc.json": `{"localChecks": "checks"}` + "\n"}
-	for i := range 4 * runtime.NumCPU() {
+	for i := range 2 {
 		name := fmt.Sprintf("slow-%d", i)
 		files["checks/fitness-check-"+name] = "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\":\"" + name +
-			"\",\"scope\":\"files\"}'; exit 0; }\nsleep 4\necho '" + passing + "'\n"
+			"\",\"scope\":\"files\"}'; exit 0; }\nsleep 30\necho '" + passing + "'\n"
 	}
 	return files
 }
