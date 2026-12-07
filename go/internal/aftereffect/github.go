@@ -52,6 +52,9 @@ type Target struct {
 	// Commits are a local branch's commits past its PR base; nil reads the
 	// PR's commits from GitHub.
 	Commits *[]string `json:"-"`
+	// EntryFilesAt reads from git the entry files of a local branch's lower
+	// PR at its head commit; nil reads them from GitHub.
+	EntryFilesAt func(head string) ([]FileChange, error) `json:"-"`
 	// Comment is set when the target is one comment on issue or PR Number.
 	Comment *Comment `json:"-"`
 	// State is open or closed, as the event payload and the issue list
@@ -423,6 +426,32 @@ func (g Client) OpenHeads() ([]PRHead, error) {
 	}
 	g.heads.once.Do(func() { g.heads.heads, g.heads.err = g.readHeads() })
 	return g.heads.heads, g.heads.err
+}
+
+// PrefetchHeads reads the open pull requests' heads in the background when
+// wanted says so, for a later OpenHeads to find. stop ends a read still
+// running and forgets a failed one, so no gh outlives the caller.
+func (g Client) PrefetchHeads(ctx context.Context, wanted func(context.Context) bool) (stop func()) {
+	if g.heads == nil {
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	ahead := g
+	ahead.ctx = ctx
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if wanted(ctx) {
+			_, _ = ahead.OpenHeads()
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+		if g.heads.err != nil {
+			*g.heads = headsResult{}
+		}
+	}
 }
 
 // readHeads reads each open pull request's head commit from GitHub.

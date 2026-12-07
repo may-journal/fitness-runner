@@ -165,6 +165,19 @@ func Test0007_2(t *testing.T) {
 				}
 			}
 		}},
+		{"the fitness-install action while the release index is republished", func(t *testing.T) {
+			t.Parallel()
+			index := `{"format":1}`
+			rp := standIn(t, map[string][]response{"curl": {
+				{Match: []string{"index.json"}, Stderr: "curl: (22) The requested URL returned error: 404\n", Exit: 22, Times: 1},
+				{Match: []string{"index.json"}, Stdout: index},
+			}})
+			keys := scriptCIFetch(t, "index-key", append(rp.env, "RUNNER_OS=Linux", "RUNNER_ARCH=ARM64", "GITHUB_JOB=check")...)
+			sum := sha256.Sum256([]byte(index))
+			if want := "fitness-checks-Linux-ARM64-" + hex.EncodeToString(sum[:]) + "-"; keys["index"] != want || rp.count("curl", "index.json") != 2 {
+				t.Errorf("a 404 while the index is republished must be read again, want index key %q, got %q after %q", want, keys, rp.calls("curl"))
+			}
+		}},
 		{"the fitness-command action and this repo's CI workflow", func(t *testing.T) {
 			t.Parallel()
 			install := stepCIFetch(t, actionCIFetch(t, "fitness-command"), "Install fitness")

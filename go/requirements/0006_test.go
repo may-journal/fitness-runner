@@ -684,7 +684,7 @@ func Test0006_6(t *testing.T) {
 			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr, issuePR(t, 11, planBody("- [x] Write the tests."), "Plan"))})
 			local, localCode := fitness(t, repo, rp.env, "branch-check")
 			sees(t, local, localCode, 0, "pr-check #1", "plan-check #11", "https://github.com/"+repoPR+"/pull/1")
-			if rp.called("gh", "-X") || rp.called("gh", "graphql") {
+			if rp.called("gh", "-X") || rp.called("gh", "mutation") {
 				t.Fatalf("local validation wrote GitHub state: %q", rp.calls("gh"))
 			}
 		}},
@@ -761,7 +761,7 @@ func Test0006_6(t *testing.T) {
 		{"a branch whose open PR read cannot reach GitHub", func(t *testing.T) {
 			t.Parallel()
 			repo := branchRepo(t, nil)
-			offline := response{Match: []string{"pulls?state=open"}, Exit: 1, Stderr: "error connecting to api.github.com\n"}
+			offline := response{Match: []string{lookupPR}, Exit: 1, Stderr: "error connecting to api.github.com\n"}
 			rp := standIn(t, map[string][]response{"gh": {{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"}, offline}})
 			out, code := fitness(t, repo, rp.env, "branch-check")
 			sees(t, out, code, 0, "error connecting to api.github.com")

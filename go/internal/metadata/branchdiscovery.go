@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -27,6 +26,16 @@ type branchPR struct {
 	URL     string `json:"url"`
 	// Repo is the base repo's owner/name, as the pulls read names it.
 	Repo string `json:"repo"`
+	// Closing are the issues GitHub links the PR to close, read with it.
+	Closing []closingIssue `json:"closing,omitempty"`
+}
+
+// closingIssue is one issue a PR closes, as the PR read returns it.
+type closingIssue struct {
+	Number int      `json:"number"`
+	Body   string   `json:"body"`
+	Labels []string `json:"labels"`
+	Repo   string   `json:"repo"`
 }
 
 // discoverBranchPR finds the open PR from the local source's branch in the
@@ -37,17 +46,15 @@ func discoverBranchPR(ctx context.Context, root, branch string) (*branchPR, stri
 	if source == "" {
 		return nil, "", fmt.Errorf("no GitHub origin remote; configure the branch repository first")
 	}
-	owner, _, _ := strings.Cut(source, "/")
-	query := "/pulls?state=open&head=" + url.QueryEscape(owner+":"+branch) + "&per_page=100"
-	repo, path := "", "repos/"+placeholderRepo(source)+query
+	repo, target := "", placeholderRepo(source)
 	if !oneUnresolvedRemote(ctx, root) {
 		var err error
 		if repo, err = branchRepository(ctx, root); err != nil {
 			return nil, "", err
 		}
-		path = "repos/" + repo + query
+		target = repo
 	}
-	out, err := branchPulls(ctx, root, path)
+	out, err := branchPulls(ctx, root, target, branch)
 	if err != nil {
 		return nil, "", err
 	}
@@ -80,11 +87,32 @@ func branchRepository(ctx context.Context, root string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// branchPulls reads the open PRs at path.
-func branchPulls(ctx context.Context, root, path string) ([]byte, error) {
-	filter := `.[] | {number, title, body: (.body // ""), head: .head.ref, source: .head.repo.full_name, base: .base.ref, baseSHA: .base.sha, url: .html_url, repo: .base.repo.full_name}`
-	return branchOutput(ctx, root, "api", "--paginate", "--jq", filter, path)
+// branchPulls reads repo's open PRs from branch in one GraphQL read. Each
+// brings the issues it closes, so judging its Plans waits on no second read.
+func branchPulls(ctx context.Context, root, repo, branch string) ([]byte, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	return branchOutput(ctx, root, "api", "graphql", "-f", "owner="+owner, "-f", "name="+name, "-f", "head="+branch, "-f", "query="+pullsQuery, "--jq", pullsFilter)
 }
+
+// pullsQuery reads the open PRs from one branch name and the issues each
+// closes. A fork's PR from the same name is dropped once read.
+const pullsQuery = `query($owner: String!, $name: String!, $head: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(headRefName: $head, states: OPEN, first: 20) {
+      nodes {
+        number title body url headRefName baseRefName baseRefOid
+        headRepository { nameWithOwner }
+        baseRepository { nameWithOwner }
+        closingIssuesReferences(first: 20) {
+          nodes { number body repository { nameWithOwner } labels(first: 30) { nodes { name } } }
+        }
+      }
+    }
+  }
+}`
+
+// pullsFilter prints each PR pullsQuery read as one branchPR line.
+const pullsFilter = `.data.repository.pullRequests.nodes[] | {number, title, body: (.body // ""), head: .headRefName, source: .headRepository.nameWithOwner, base: .baseRefName, baseSHA: .baseRefOid, url, repo: .baseRepository.nameWithOwner, closing: [.closingIssuesReferences.nodes[] | {number, body: (.body // ""), labels: [.labels.nodes[].name], repo: .repository.nameWithOwner}]}`
 
 // remoteConfigs holds each checkout's `git config --get-regexp ^remote\.`
 // read, started once, so the read may run beside other git calls.

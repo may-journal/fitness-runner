@@ -37,7 +37,7 @@ commits and pushes
          1. THEN its PR findings show before Actions runs
          2. THEN its Plan findings show before Actions runs
          3. THEN an unreachable GitHub or a missing base commit shows info
-         4. THEN a second run reads each issue once more
+         4. THEN each run reads its PR before its issues
 6. Checks each pushed branch once
    1. GIVEN Developer has branches whose PRs a push names
       1. WHEN I push them
@@ -46,7 +46,7 @@ commits and pushes
 7. Shows Claude the red checks
    1. GIVEN Developer works with Claude Code in a fitness repo
       1. WHEN Claude edits or stops or starts a session
-         1. THEN it shows the red checks Claude must fix
+         1. THEN it shows Claude the red checks to fix
          2. THEN it logs in the cache folder named from its start
 8. Runs the repo's own tests before a push
    1. GIVEN Developer has an executable `.githooks/pre-push.local`

@@ -106,18 +106,12 @@ func Prune(cache string, inUse []string, online func() bool) []string {
 	p.prune(root, bundleKey)
 	p.prune(root, stagedSet)
 	removeRetired(root)
-	// A branch idle for a month starts its reads without a hint.
-	pruneOlder(filepath.Join(root, BranchHintsFolder), 30*24*time.Hour)
 	return append(p.removed, pruneSuperseded(root, keep)...)
 }
 
-// BranchHintsFolder holds one file per branch naming the issues its last
-// local-branch run read, under the cache folder.
-const BranchHintsFolder = "branch-hints"
-
-// retiredFolders held saved `--describe` answers and clean passes that
-// earlier releases reused between runs. No run reads them now.
-var retiredFolders = []string{"describes", "results"}
+// retiredFolders held saved `--describe` answers, clean passes and
+// local-branch's read hints that earlier releases kept between runs. No run reads them now.
+var retiredFolders = []string{"describes", "results", "branch-hints"}
 
 // removeRetired deletes the retired folders under root.
 func removeRetired(root string) {

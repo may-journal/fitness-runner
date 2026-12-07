@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -179,7 +178,7 @@ func pushRepo(t *testing.T, rc, body string) (string, []string, replays) {
 	if body != "" {
 		saved = append(saved, pushedAnswer(t, repo, "topic", "feat(app): add a feature", body, 1))
 	}
-	saved = append(saved, response{Match: []string{"pulls?state=open"}})
+	saved = append(saved, response{Match: []string{lookupPR}}, response{Match: []string{"pulls?state=open"}})
 	rp := standIn(t, map[string][]response{"gh": slices.Concat(saved, pushPlans(t), orgPlans(t), pushIdentity())})
 	env := pushEnv(hookEnv, rp)
 	if out, code := user(t, repo, env, "push", "-q", "origin", "HEAD:main"); code != 0 {
@@ -332,7 +331,7 @@ func branchAnswer(t *testing.T, repo, title, body string) response {
 		"base": "main", "baseSHA": strings.TrimSpace(string(base)), "url": "https://github.com/" + repoPR + "/pull/1", "draft": true,
 	})
 	mustDo(t, err)
-	return response{Match: []string{"pulls?state=open&head=" + url.QueryEscape("may-journal:work")}, Stdout: string(data) + "\n"}
+	return response{Match: []string{lookupPR, "head=work"}, Stdout: string(data) + "\n"}
 }
 
 func branchGitHub(pr response, issues ...response) []response {
@@ -349,19 +348,23 @@ func forkBranch(t *testing.T, base string) (string, response) {
 	commit(t, repo, nil, "feat(app): update upstream\n\nPlan #999")
 	git(t, repo, "update-ref", "refs/remotes/upstream/"+base, "HEAD")
 	pr := branchAnswer(t, repo, "test(app): add one file", prPR(11))
-	pr.Match = []string{"head=" + url.QueryEscape("fork-owner:work")}
+	pr.Match = []string{lookupPR, "head=work"}
 	pr.Stdout = strings.ReplaceAll(pr.Stdout, `"source":"`+repoPR+`"`, `"source":"fork-owner/example"`)
 	pr.Stdout = strings.ReplaceAll(pr.Stdout, `"base":"main"`, `"base":"`+base+`"`)
 	commit(t, repo, nil, "feat(app): add one file\n\nPlan #12")
 	return repo, pr
 }
 
+// lookupPR is in every read of a branch's open PRs: one GraphQL read that
+// brings the issues each closes.
+const lookupPR = "headRefName"
+
 // branchReadOnce proves selection does not append a second metadata run.
 func branchReadOnce(t *testing.T, rp replays) {
 	t.Helper()
 	count := 0
 	for _, call := range rp.calls("gh") {
-		if strings.Contains(call, "pulls?state=open") {
+		if strings.Contains(call, lookupPR) {
 			count++
 		}
 	}
@@ -427,7 +430,7 @@ func pushedAnswer(t *testing.T, repo, branch, title, body string, number int) re
 	raw, err := json.Marshal(data)
 	mustDo(t, err)
 	pr.Stdout = string(raw)
-	pr.Match = []string{"head=" + url.QueryEscape("may-journal:"+branch)}
+	pr.Match = []string{lookupPR, "head=" + branch}
 	return pr
 }
 

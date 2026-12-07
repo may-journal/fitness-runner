@@ -25,7 +25,7 @@ events
          1. THEN they install its pinned checks on the right runner
          2. THEN they show a bill I can read
          3. THEN pr-check installs a just-pushed head straight from GitHub
-         4. THEN pr-check tries the install again after a brief GitHub outage
+         4. THEN each install step tries again after a brief GitHub outage
 3. Keeps unfinished issues open
    1. GIVEN Developer has an issue with unfinished work
       1. WHEN it or a child closes
