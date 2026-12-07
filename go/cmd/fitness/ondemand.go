@@ -276,10 +276,13 @@ type handshake struct {
 }
 
 // described holds each handshake reachesDocument asked for, failed ones too.
-var described = struct {
-	sync.Mutex
-	by map[string]handshake
-}{by: map[string]handshake{}}
+var described sync.Map
+
+// describedOnce is one check's handshake, which callers side by side share.
+type describedOnce struct {
+	once sync.Once
+	h    handshake
+}
 
 // reachesDocument reports whether check name's effective patterns let a body
 // at virtual path doc reach it. One whose handshake fails is reached.
@@ -293,16 +296,13 @@ func reachesDocument(name, doc string) bool {
 	return !h.ok || reaches(h.desc, doc)
 }
 
-// describedAs is check name's handshake, run once per run.
+// describedAs is check name's handshake, run once per run. Handshakes of
+// different checks run side by side.
 func describedAs(name string) handshake {
-	described.Lock()
-	defer described.Unlock()
-	if h, ok := described.by[name]; ok {
-		return h
-	}
-	h := handshakeOf(name)
-	described.by[name] = h
-	return h
+	entry, _ := described.LoadOrStore(name, &describedOnce{})
+	d := entry.(*describedOnce)
+	d.once.Do(func() { d.h = handshakeOf(name) })
+	return d.h
 }
 
 // handshakeOf runs check name's handshake, unless the run fetched it and

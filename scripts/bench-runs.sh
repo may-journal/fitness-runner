@@ -13,7 +13,8 @@
 
 # Each build runs each case 10 times unless runs says otherwise.
 
-# Cases is a list from cold, warm, nocache, markdown, code and hook, all by default.
+# Cases is a list from cold, warm, nocache, markdown, code, hook and branch;
+# all but branch by default.
 
 # It clones the work tree and edits only the clone.
 
@@ -31,6 +32,11 @@
 # code: the first tracked Go or Swift file gains a new comment for one run.
 
 # hook: `fitness claude-hook` judges one new Markdown file in a small repo, with a new cache folder.
+
+# branch: `fitness branch-check` judges the work tree's own branch and its open PR, in place.
+
+# Only branch reads the work tree itself, and it changes nothing there. It is
+# not among the defaults, since it reads GitHub.
 
 # The builds take turns and swap who goes first, so a change in load hits both alike.
 
@@ -53,7 +59,7 @@ abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 base="$(abs "$1")"
 new="$(abs "$2")"
 checks="$(cd "$3" && pwd)"
-tree="$4"
+tree="$(cd "$4" && pwd -P)"
 runs="${5:-10}"
 cases="${6:-cold warm nocache markdown code hook}"
 work="$(mktemp -d)"
@@ -82,6 +88,8 @@ cmd() { # cmd <build> <case> prints the timed command.
   drop="env -u HYPERFINE_ITERATION -u HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET"
   if [ "$2" = hook ]; then
     echo "cd '$hook_tree' && $drop FITNESS_CACHE_DIR='$work/hook-$1' FITNESS_CHECKS_DIR='$dir' '$(eval echo "\$$1")' claude-hook <'$work/event'"
+  elif [ "$2" = branch ]; then
+    echo "cd '$tree' && $drop NO_COLOR=1 FITNESS_CACHE_DIR='$work/cache-$1' FITNESS_CHECKS_DIR='$dir' '$(eval echo "\$$1")' branch-check"
   else
     nocache=""
     if [ "$2" = nocache ]; then nocache="FITNESS_NO_CACHE=1 "; fi
@@ -91,7 +99,7 @@ cmd() { # cmd <build> <case> prints the timed command.
 prep() { # prep <build> <case> prints what runs before each timed run.
   case "$2" in
   cold) echo "rm -rf '$work/cache-$1'" ;;
-  warm | nocache) echo "true" ;;
+  warm | nocache | branch) echo "true" ;;
   markdown) echo "$next; printf '\nA short note %s.\n' \$n >>'$repo/$markdown'" ;;
   code) echo "$next; printf '\n// A short note %s.\n' \$n >>'$repo/$code'" ;;
   hook) echo "rm -rf '$work/hook-$1'; $next; printf 'A short note %s.\n' \$n >'$hook_tree/note.md'; printf '$event' \$n >'$work/event'" ;;

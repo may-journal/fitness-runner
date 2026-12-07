@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/internal/report"
+	"github.com/may-journal/fitness-runner/go/pkg/changelog"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
 	"github.com/may-journal/fitness-runner/go/pkg/par"
@@ -78,13 +80,13 @@ func (c repoClients) get(ctx context.Context, repo string) aftereffect.Client {
 }
 
 func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, clients repoClients) checkkit.Result {
-	hint := readHint(root, branch.Name)
-	startHinted(ctx, hint, clients)
+	defer startHeads(ctx, root, clients)()
 	pr, repo, err := pushedPR(ctx, root, branch.Name)
 	if err != nil || pr == nil {
-		return noBranchPR(root, branch.Name, hint, err)
+		return noBranchPR(root, branch.Name, err)
 	}
 	gh := clients.get(ctx, repo)
+	seedClosing(ctx, pr.Closing, repo, clients)
 	b := blobChecker{root}
 	closed := b.closedIssues(pr.Body)
 	go readIssues(uniqueIssues(closed), gh)
@@ -95,8 +97,7 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, cl
 	}
 	own, others := localPlans(plans, repo)
 	nums := uniqueIssues(append(closed, own...))
-	heads := readAhead(pr, nums, gh)
-	keepHint(root, branch.Name, hint, branchHint{Repo: repo, Issues: nums, Heads: heads})
+	readAhead(pr, nums, gh)
 	errs := judgeBranchPR(pr, gh, b)
 	issues, readErrs := readIssues(nums, gh)
 	errs = append(errs, readErrs...)
@@ -108,15 +109,38 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, cl
 }
 
 // readAhead starts the GitHub reads the judgments below ask for, side by
-// side, and reports whether the open heads are among them. The client
-// keeps each answer, so each judgment finds its own waiting.
-func readAhead(pr *branchPR, issues []int, gh aftereffect.Client) (heads bool) {
+// side. The client keeps each answer, so each judgment finds its own waiting.
+func readAhead(pr *branchPR, issues []int, gh aftereffect.Client) {
 	go readIssues(issues, gh)
-	heads = pr.EntryFiles != nil && len(addedEntries(*pr.EntryFiles)) > 0
-	if heads {
+	if pr.EntryFiles != nil && len(addedEntries(*pr.EntryFiles)) > 0 {
 		go gh.OpenHeads()
 	}
-	return heads
+}
+
+// seedClosing hands each issue the PR read brought to its repo's client, so
+// judging the PR's Plans reads none of them again.
+func seedClosing(ctx context.Context, closing []closingIssue, base string, clients repoClients) {
+	for _, issue := range closing {
+		clients.get(ctx, cmp.Or(issue.Repo, base)).Seed(issue.Number, issue.Body, issue.Labels)
+	}
+}
+
+// startHeads reads origin's open PR heads beside the PR read, until stop,
+// when the branch adds a changelog entry.
+func startHeads(ctx context.Context, root string, clients repoClients) (stop func()) {
+	repo := gitx.OriginSlug(root)
+	if repo == "" {
+		return func() {}
+	}
+	return clients.get(ctx, repo).PrefetchHeads(ctx, func(ctx context.Context) bool { return addsEntries(ctx, root) })
+}
+
+// addsEntries reports whether HEAD adds a changelog entry file since it left
+// origin's default branch. Without that branch it says no, and the read
+// starts once the PR names its base.
+func addsEntries(ctx context.Context, root string) bool {
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "diff", "--name-only", "--diff-filter=A", "origin/HEAD...HEAD", "--", changelog.EntryDir).Output()
+	return err == nil && len(bytes.TrimSpace(out)) > 0
 }
 
 // judgeOtherPlans judges the Plans the branch names in other repos of its
@@ -151,14 +175,16 @@ func readBranch(ctx context.Context, root, repo, tip string, pr *branchPR) ([]gi
 		return err
 	})
 	pr.EntryFiles, pr.Commits = &files, &commits
+	pr.EntryFilesAt = func(head string) ([]aftereffect.FileChange, error) {
+		return branchEntryNames(ctx, root, head, pr)
+	}
 	return plans, cmp.Or(errs...)
 }
 
 // noBranchPR is the result for a branch whose PR read failed or found no
-// open PR. Either skips the branch, and no open PR drops its hint.
-func noBranchPR(root, branch string, hint branchHint, err error) checkkit.Result {
+// open PR. Either skips the branch.
+func noBranchPR(root, branch string, err error) checkkit.Result {
 	if err == nil {
-		keepHint(root, branch, hint, branchHint{})
 		fmt.Fprintf(os.Stderr, "branch-check: no open PR for %s:%s; skipped.\n", gitx.OriginSlug(root), branch)
 	}
 	return branchReadResult(err)

@@ -46,9 +46,9 @@ posted comments and bodies
          1. THEN it passes only if the title is ready
          2. THEN it passes only if the body is ready
          3. THEN it passes only if the closed issues are ready
-         4. THEN it reports info only for an unreachable GitHub
+         4. THEN it only reads or notes unreachable GitHub as info
 7. Passes one new changelog entry
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges its changelog entry
          1. THEN it passes at most one new entry file of its own that the body links
-         2. THEN in Actions it reads the files again after GitHub was briefly too busy
+         2. THEN in Actions it rereads the files after GitHub was briefly busy

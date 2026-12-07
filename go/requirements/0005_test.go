@@ -6,10 +6,10 @@ package requirements
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -245,7 +245,7 @@ func Test0005_4(t *testing.T) {
 			t.Parallel()
 			out, code, rp := pushClosing(t, "")
 			sees(t, out, code, 0, "pre-push: info: topic has no open PR yet, so its PR check gates the Plan.", "topic -> topic")
-			if !rp.called("gh", "head=may-journal%3Atopic") || rp.called("gh", "issue view") {
+			if !rp.called("gh", lookupPR, "head=topic") || rp.called("gh", "issue view") {
 				t.Errorf("want one PR lookup for topic and no Plan read; gh calls: %q", rp.calls("gh"))
 			}
 		}},
@@ -291,7 +291,7 @@ func Test0005_4(t *testing.T) {
 			user(t, repo, env, "commit", "--allow-empty", "-m", "feat(app): add a feature")
 			out, code := user(t, repo, env, "push", "origin", "topic")
 			sees(t, out, code, 0, "topic -> topic")
-			if rp.called("gh", "head=may-journal%3Atopic") {
+			if rp.called("gh", lookupPR, "head=topic") {
 				t.Errorf("the gate ran with plan-trailer off; gh calls: %q", rp.calls("gh"))
 			}
 		}},
@@ -371,7 +371,7 @@ func Test0005_5(t *testing.T) {
 		}},
 		{"no open PR on the branch", func(t *testing.T) {
 			t.Parallel()
-			rp := standIn(t, map[string][]response{"gh": branchGitHub(response{Match: []string{"pulls?state=open"}})})
+			rp := standIn(t, map[string][]response{"gh": branchGitHub(response{Match: []string{lookupPR}})})
 			out, code := fitness(t, branchRepo(t, nil), rp.env, "branch-check")
 			sees(t, out, code, 0, "no open PR", "skipped")
 		}},
@@ -386,7 +386,7 @@ func Test0005_5(t *testing.T) {
 				t.Fatalf("detached run queried GitHub: %q", rp.calls("gh"))
 			}
 		}},
-		{"a PR closing a Plan, checked twice: the second run starts its issue read early and reads the issue once", func(t *testing.T) {
+		{"a PR closing a Plan, checked twice: each run reads its PR before its issues", func(t *testing.T) {
 			t.Parallel()
 			repo := branchRepo(t, nil)
 			pr := branchAnswer(t, repo, "test(app): add one file", prPR(11))
@@ -395,8 +395,28 @@ func Test0005_5(t *testing.T) {
 			sees(t, first, code, code, "pr-check #1", "plan-check #11")
 			second, again := fitness(t, repo, rp.env, "branch-check")
 			sees(t, second, again, code, "pr-check #1", "plan-check #11")
-			if reads := rp.count("gh", "issues/11"); reads != 2 {
-				t.Errorf("two runs must read issue 11 once each, got %d reads: %q", reads, rp.calls("gh"))
+			var order []string
+			for _, call := range rp.calls("gh") {
+				switch {
+				case strings.Contains(call, lookupPR):
+					order = append(order, "pr")
+				case strings.Contains(call, "issues/11"):
+					order = append(order, "issue")
+				}
+			}
+			if want := []string{"pr", "issue", "pr", "issue"}; !slices.Equal(order, want) {
+				t.Errorf("each run must read its PR, then issue 11, with nothing kept between runs; got %q from %q", order, rp.calls("gh"))
+			}
+		}},
+		{"a PR whose read brings the Plan it closes: no issue read follows", func(t *testing.T) {
+			t.Parallel()
+			repo := branchRepo(t, nil)
+			pr := closingAnswer(t, branchAnswer(t, repo, "test(app): add one file", prPR(11)), 11, planBody("- [x] Write the tests."), "Plan")
+			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr)})
+			out, code := fitness(t, repo, rp.env, "branch-check")
+			sees(t, out, code, code, "pr-check #1", "plan-check #11")
+			if rp.called("gh", "issues/11") {
+				t.Errorf("the PR read brought issue 11, yet it was read again: %q", rp.calls("gh"))
 			}
 		}},
 		{"two open PRs matching the branch", func(t *testing.T) {
@@ -410,7 +430,7 @@ func Test0005_5(t *testing.T) {
 		}},
 		{"credentials GitHub rejects", func(t *testing.T) {
 			t.Parallel()
-			pr := response{Match: []string{"pulls?state=open"}, Exit: 1, Stderr: "HTTP 401: authentication required"}
+			pr := response{Match: []string{lookupPR}, Exit: 1, Stderr: "HTTP 401: authentication required"}
 			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr)})
 			out, code := fitness(t, branchRepo(t, nil), rp.env, "branch-check")
 			sees(t, out, code, 0, "1 info", "HTTP 401", "retry fitness branch-check")
@@ -516,7 +536,7 @@ func Test0005_6(t *testing.T) {
 			repo, env, _ := metadataPushRepo(t, "added one file")
 			checkoutMain(t, repo)
 			pr := pushedAnswer(t, repo, "work", "added one file", prPR(11), 1)
-			empty := response{Match: []string{"head=" + url.QueryEscape("may-journal:main")}}
+			empty := response{Match: []string{lookupPR, "head=main"}}
 			saved := pushedGitHub(t, planBody("- [x] Write the tests."), pr, empty)
 			rp := standIn(t, map[string][]response{"gh": saved})
 			out, code := user(t, repo, pushEnv(env, rp), "push", "origin", "work")
@@ -553,8 +573,9 @@ func Test0005_6(t *testing.T) {
 				t.Fatalf("want one meta-check invocation: %s", out)
 			}
 			for _, pr := range []response{invalid, valid} {
-				if count := strings.Count(strings.Join(rp.calls("gh"), "\n"), pr.Match[0]); count != 1 {
-					t.Errorf("want one discovery for %s, got %d", pr.Match[0], count)
+				head := pr.Match[len(pr.Match)-1]
+				if count := strings.Count(strings.Join(rp.calls("gh"), "\n"), head); count != 1 {
+					t.Errorf("want one discovery for %s, got %d", head, count)
 				}
 			}
 		}},
@@ -872,4 +893,17 @@ func loggedFrom(t *testing.T, repo, dir string) {
 	if _, err := os.Stat(filepath.Join(repo, "hook-cache", "claude-hooks.jsonl")); err == nil {
 		t.Errorf("the hook logged in a cache folder beside the repo's root, not where it started:\n%s", out)
 	}
+}
+
+// closingAnswer is pr's read also bringing issue n, which it closes, with
+// body and labels.
+func closingAnswer(t *testing.T, pr response, n int, body string, labels ...string) response {
+	t.Helper()
+	var data map[string]any
+	mustDo(t, json.Unmarshal([]byte(pr.Stdout), &data))
+	data["closing"] = []map[string]any{{"number": n, "body": body, "labels": labels, "repo": repoPR}}
+	raw, err := json.Marshal(data)
+	mustDo(t, err)
+	pr.Stdout = string(raw) + "\n"
+	return pr
 }

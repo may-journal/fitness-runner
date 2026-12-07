@@ -9,6 +9,7 @@ import (
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/pkg/changelog"
+	"github.com/may-journal/fitness-runner/go/pkg/par"
 )
 
 // changelogErrors holds a PR to one changelog/ entry file, which its
@@ -28,17 +29,19 @@ func changelogErrors(t target, gh aftereffect.Client) []string {
 }
 
 // ownEntries drops the entry files a lower PR in the stack adds, which
-// GitHub lists as this PR's while both share a base.
+// GitHub lists as this PR's while both share a base. It reads every lower PR side by side.
 func ownEntries(added []aftereffect.FileChange, t target, gh aftereffect.Client) ([]aftereffect.FileChange, error) {
 	if len(added) == 0 {
 		return added, nil
 	}
 	lower, err := lowerPRs(t, gh)
-	for _, n := range lower {
-		var files []aftereffect.FileChange
-		if files, err = gh.DirFiles(n, changelog.EntryDir); err != nil {
-			break
-		}
+	if err != nil {
+		return added, err
+	}
+	read, err := par.MapErr(context.Background(), len(lower), len(lower), func(_ context.Context, i int) ([]aftereffect.FileChange, error) {
+		return lowerEntryFiles(lower[i], t, gh)
+	})
+	for _, files := range read {
 		theirs := addedEntries(files)
 		added = slices.DeleteFunc(added, func(f aftereffect.FileChange) bool {
 			return slices.ContainsFunc(theirs, func(o aftereffect.FileChange) bool { return o.Filename == f.Filename })
@@ -47,9 +50,18 @@ func ownEntries(added []aftereffect.FileChange, t target, gh aftereffect.Client)
 	return added, err
 }
 
+// lowerEntryFiles are the entry files the lower PR h changes: from git at its
+// head commit for a local branch, else from GitHub.
+func lowerEntryFiles(h aftereffect.PRHead, t target, gh aftereffect.Client) ([]aftereffect.FileChange, error) {
+	if t.EntryFilesAt != nil {
+		return t.EntryFilesAt(h.SHA)
+	}
+	return gh.DirFiles(h.Number, changelog.EntryDir)
+}
+
 // lowerPRs are the other open PRs whose head commit is one of this PR's
 // commits: the PRs it stacks on. The commits say so, never the description.
-func lowerPRs(t target, gh aftereffect.Client) ([]int, error) {
+func lowerPRs(t target, gh aftereffect.Client) ([]aftereffect.PRHead, error) {
 	commits, err := prCommits(t, gh)
 	if err != nil {
 		return nil, err
@@ -58,10 +70,10 @@ func lowerPRs(t target, gh aftereffect.Client) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	var lower []int
+	var lower []aftereffect.PRHead
 	for _, h := range withoutTwins(heads, t.Number) {
 		if slices.Contains(commits, h.SHA) {
-			lower = append(lower, h.Number)
+			lower = append(lower, h)
 		}
 	}
 	return lower, nil
@@ -209,24 +221,49 @@ func copyErrors(file string, bullets []string, body string) []string {
 }
 
 // branchEntryFiles are the entry files the local tip changes against the PR's
-// base commit, with the status and diff GitHub will show.
+// base commit, with the status and diff GitHub will show. It diffs them side by side.
 func branchEntryFiles(ctx context.Context, root, tip string, pr *branchPR) ([]aftereffect.FileChange, error) {
-	span := pr.BaseSHA + "..." + tip
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "diff", "--name-status", "--no-renames", span, "--", changelog.EntryDir).Output()
+	span, lines, err := entryLines(ctx, root, tip, pr)
 	if err != nil {
-		return nil, fmt.Errorf("cannot list %s/ changes from base commit %s: %w", changelog.EntryDir, pr.BaseSHA, err)
+		return nil, err
+	}
+	found, err := par.MapErr(ctx, len(lines), len(lines), func(ctx context.Context, i int) (*aftereffect.FileChange, error) {
+		return entryChange(ctx, root, span, lines[i])
+	})
+	if err != nil {
+		return nil, err
 	}
 	var files []aftereffect.FileChange
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		f, err := entryChange(ctx, root, span, line)
-		if err != nil {
-			return nil, err
-		}
+	for _, f := range found {
 		if f != nil {
 			files = append(files, *f)
 		}
 	}
 	return files, nil
+}
+
+// branchEntryNames are the entry files head changes against the PR's base
+// commit, with their status but no diff.
+func branchEntryNames(ctx context.Context, root, head string, pr *branchPR) ([]aftereffect.FileChange, error) {
+	_, lines, err := entryLines(ctx, root, head, pr)
+	var files []aftereffect.FileChange
+	for _, line := range lines {
+		if code, name, ok := strings.Cut(line, "\t"); ok && changelog.IsEntryPath(name) {
+			files = append(files, aftereffect.FileChange{Filename: name, Status: gitStatus(code)})
+		}
+	}
+	return files, err
+}
+
+// entryLines are git's --name-status lines for the changelog folder from the
+// PR's base commit to tip, and the span they cover.
+func entryLines(ctx context.Context, root, tip string, pr *branchPR) (string, []string, error) {
+	span := pr.BaseSHA + "..." + tip
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "diff", "--name-status", "--no-renames", span, "--", changelog.EntryDir).Output()
+	if err != nil {
+		return span, nil, fmt.Errorf("cannot list %s/ changes from base commit %s: %w", changelog.EntryDir, pr.BaseSHA, err)
+	}
+	return span, strings.Split(strings.TrimSpace(string(out)), "\n"), nil
 }
 
 // branchCommits are the commits the local tip holds past the PR's base

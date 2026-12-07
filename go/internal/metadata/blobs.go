@@ -60,13 +60,13 @@ func (b blobChecker) judge(doc string, checks []string, body string) []string {
 		return []string{err.Error()}
 	}
 	defer os.Remove(file)
-	var errs []string
-	for _, name := range checks {
-		if !skips(name, doc) {
-			errs = append(errs, b.errorsOf(name, "--root", b.root, "--body-file", file)...)
+	found := par.Map(len(checks), len(checks), func(i int) []string {
+		if skips(checks[i], doc) {
+			return nil
 		}
-	}
-	return errs
+		return b.errorsOf(checks[i], "--root", b.root, "--body-file", file)
+	})
+	return slices.Concat(found...)
 }
 
 // skips reports whether the repo turns check name off, or its patterns leave
