@@ -1,7 +1,7 @@
 ### 2026.12.07.1730
 
-> The README states that every rule is a check, never text.
+> The README opens with what code fitness is and why every rule is a check.
 
-- Docs: the README defines code fitness in one sentence.
-- Docs: every rule is a check the runner enforces deterministically.
-- Docs: markdown holds one copy of the architecture and requirements, and nothing else.
+- Docs: the README opening defines code fitness in two sentences.
+- Docs: every rule is a check the runner enforces deterministically, never prose.
+- Docs: Markdown keeps one copy of the architecture and the requirements, and the stale timing claim is gone.
