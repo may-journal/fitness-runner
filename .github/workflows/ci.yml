@@ -51,6 +51,43 @@ jobs:
         if: ${{ always() }}
         run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
 
+  # Times main's runner and this pull request's by turns and saves each
+  # report. The perf-vs-main check judges them, so nobody types timing tables.
+  speed:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04-arm
+    # Ten full runs of about 4s each, plus two builds and the check install.
+    timeout-minutes: 9
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history, so the base branch can be checked out beside it.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-go-cache
+        with:
+          cache-key: fitness
+      - run: bin/fitness-ci build-fitness
+      - run: bin/fitness-ci build-main-fitness
+      - run: bin/fitness-ci export-checks-dir
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: bin/fitness-ci speed-reports
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: fitness-speed
+          path: ${{ runner.temp }}/fitness-speed/
+          if-no-files-found: ignore
+      - run: bin/fitness-ci judge-speed
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Report job outcome
+        if: ${{ always() }}
+        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
   release-please:
     concurrency:
       group: fitness-release-please

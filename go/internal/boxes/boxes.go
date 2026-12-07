@@ -17,10 +17,13 @@ import (
 type Report struct {
 	// Start is when the run began to start its checks, where ElapsedMs
 	// counts from.
-	Start       time.Time `json:"start"`
-	ElapsedMs   int64     `json:"elapsedMs"`
-	RunnerBytes int64     `json:"runnerBytes"`
-	Checks      []Check   `json:"checks"`
+	Start     time.Time `json:"start"`
+	ElapsedMs int64     `json:"elapsedMs"`
+	// RunMs is the whole command's wall time less downloads, which the
+	// run budget judges outside CI.
+	RunMs       int64   `json:"runMs,omitempty"`
+	RunnerBytes int64   `json:"runnerBytes"`
+	Checks      []Check `json:"checks"`
 }
 
 // Check is one check's cost: wall time, stage, whether its stage's total
@@ -39,6 +42,17 @@ type Check struct {
 	// has neither.
 	Start *time.Time `json:"start,omitempty"`
 	End   *time.Time `json:"end,omitempty"`
+	// ProcessorMs is the processor time, user plus system, the check's process
+	// and the children it waited on spent. Load moves it far less than Ms,
+	// so the speed gate compares it.
+	ProcessorMs int64 `json:"cpuMs"`
+	// NotStarted marks a check the run never started. Its stage's total
+	// ran out first, the deadline cut it, or its program would not start.
+	NotStarted bool `json:"notStarted,omitempty"`
+	// Reused and Cached mark a result the check says it did not judge in
+	// this run. Either fails the run, as Unproven says.
+	Reused bool `json:"reused,omitempty"`
+	Cached bool `json:"cached,omitempty"`
 }
 
 // Parse decodes a report, refusing JSON that holds no checks, since a
@@ -52,6 +66,48 @@ func Parse(data []byte) (Report, error) {
 		return Report{}, errors.New("not a fitness --json report: it lists no checks")
 	}
 	return r, nil
+}
+
+// Unproven lists each check whose result the report does not prove its run
+// judged, and why. A run judges every file afresh, so any of these fails it.
+func (r Report) Unproven() []Doubt {
+	var doubts []Doubt
+	for _, c := range r.Checks {
+		if why := c.Unproven(); why != "" {
+			doubts = append(doubts, Doubt{Check: c.Name, Why: why})
+		}
+	}
+	return doubts
+}
+
+// Doubt is one check a report cannot prove judged in its run, and why.
+type Doubt struct {
+	Check, Why string
+}
+
+// String reads as a sentence naming the check.
+func (d Doubt) String() string { return d.Check + " " + d.Why }
+
+// Unproven is why c's result is not one its run judged, or "".
+func (c Check) Unproven() string {
+	if c.Reused || c.Cached {
+		return "is marked reused or cached, so it judged nothing in this run"
+	}
+	if c.NotStarted {
+		return ""
+	}
+	return spanDoubt(c.Start, c.End)
+}
+
+// spanDoubt is why a process span from start to end is no real one, or "".
+func spanDoubt(start, end *time.Time) string {
+	if start == nil || end == nil {
+		return "has no process start and end, so nothing shows it judged in this run"
+	}
+	if end.Before(*start) {
+		return "ended before it started, so its span is no real process"
+	}
+	return ""
 }
 
 // measure is one way to size the boxes.

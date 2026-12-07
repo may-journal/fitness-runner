@@ -597,12 +597,16 @@ type perfCheck struct {
 	ErrorLines   int       `json:"errorLines"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
+	ProcessorMs  int64     `json:"cpuMs"`
+	Reused       bool      `json:"reused"`
+	Cached       bool      `json:"cached"`
 }
 
 // perfReport is the `--json` report file.
 type perfReport struct {
 	Start       time.Time   `json:"start"`
 	ElapsedMs   int64       `json:"elapsedMs"`
+	RunMs       int64       `json:"runMs"`
 	RunnerBytes int64       `json:"runnerBytes"`
 	Checks      []perfCheck `json:"checks"`
 }

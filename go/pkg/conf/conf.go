@@ -44,6 +44,13 @@ type Config struct {
 	// folders, so each check judges every package on its own. Unset, the
 	// repo root is the one package, and a glob matching no folder fails.
 	Packages []string `json:"packages"`
+	// RunBudgetMs is the most wall time, in milliseconds, a `fitness` run
+	// may take before it fails, so a slow suite shows at once. It counts the
+	// whole run, but not the time spent downloading checks.
+	RunBudgetMs int `json:"runBudgetMs"`
+	// PerfRuns is how many runs each side of the pull request speed job
+	// takes, by turns, for the perf-vs-main check to compare.
+	PerfRuns int `json:"perfRuns"`
 }
 
 // FileName is the config file the runner reads at the repo root.
@@ -59,6 +66,8 @@ var source []byte
 var Defaults = func() Config {
 	var c Config
 	c.Policy = "org"
+	c.RunBudgetMs = 1000
+	c.PerfRuns = 5
 	return c
 }()
 
@@ -132,4 +141,28 @@ func pronoun(n int) string {
 		return "it"
 	}
 	return "them"
+}
+
+// Speed holds the speed keys of root's config. A key unset or at zero or
+// less takes its default, so no repo drops a speed rule.
+func Speed(root string) (Config, error) {
+	cfg, err := Load(root)
+	if err != nil {
+		return Defaults, err
+	}
+	speed := Defaults
+	if cfg == nil {
+		return speed, nil
+	}
+	speed.RunBudgetMs = positive(cfg.RunBudgetMs, speed.RunBudgetMs)
+	speed.PerfRuns = positive(cfg.PerfRuns, speed.PerfRuns)
+	return speed, nil
+}
+
+// positive is v, or fallback when v is not above zero.
+func positive(v, fallback int) int {
+	if v > 0 {
+		return v
+	}
+	return fallback
 }

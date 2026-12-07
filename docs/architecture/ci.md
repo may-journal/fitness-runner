@@ -181,11 +181,17 @@ When the probe fails, those checks, `workflow-ref-exists` and the pre-push gate 
 
 ## Performance record
 
-`fitness --json=<file>` also writes the run as JSON: its `start`, `elapsedMs` and `runnerBytes`, and per check `ms`, `stage`, `timedOut`, `filesChecked`, `binaryBytes`, `errorLines`, `start`, `end`. A file it cannot write fails the run. In GitHub Actions, the job summary adds a check timing table with each check's stage, slowest first. `fitness perf <file>` prints the same times from a kept record.
+`fitness --json=<file>` also writes the run as JSON: its `start`, `elapsedMs` and `runnerBytes`, and each check's cost, span and `cpuMs`. A file it cannot write fails the run. In GitHub Actions, the job summary adds a check timing table with each check's stage, slowest first. `fitness perf <file>` prints the same times from a kept record.
 
 The shared CI writes this file and the Binary distribution smoke job adds `fitness-release record`. That command prints each release asset's size and the time to install from an empty cache. Release builds run the same job, so each release gets a record per Linux platform.
 
 History is the trail of `fitness-performance-*` workflow artifacts, kept 90 days. Compare runs by downloading them with `gh run download`. A dashboard such as studio-pulse could read the same artifacts later, read-only; nothing in Fitness writes history elsewhere.
+
+## Speed gate
+
+Every run judges afresh. A check fails the run when its result says `reused` or `cached`, or has a verdict but no `start` and `end`. `fitness perf` refuses such a record, and a local command run past `runBudgetMs` fails, while CI only records `runMs`; see [config](../../go/docs/config.md).
+
+The `speed` job of `ci.yml` runs main's `fitness` and each pull request's over every file by turns, `perfRuns` times each. It saves every `--json` report in the `fitness-speed` artifact. The `perf-vs-main` check from fitness-checks then compares the medians, posts the table and fails a check slower than main. Nobody types timing numbers into a pull request.
 
 ## Box diagram
 

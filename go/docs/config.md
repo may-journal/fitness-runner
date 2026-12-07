@@ -45,6 +45,17 @@ Fields that shape a run:
   - Unset, the repo root is the one package.
   - The runner hands every check the matched roots in `FITNESS_PACKAGES`, and `checkkit.PackageRoots` reads them.
 
+## Speed
+
+Speed holds the speed keys of a repo's config. A key left unset, or set to zero or less, takes its default, so no repo turns a speed rule off.
+
+- `runBudgetMs` fails a local `fitness` command whose wall time passes it, in milliseconds. It defaults to 1000, and a monorepo sets 2000.
+- In CI, where `CI` or `GITHUB_ACTIONS` is set, the run prints its time and fails nothing. `--json` records it as `runMs`.
+  - Time spent downloading checks does not count.
+  - Hooks keep their own stage totals instead.
+- `perfRuns` is how many runs each side of the pull request speed job takes, by turns. It defaults to 5.
+- The `perf-vs-main` check owns its margins, `perfMarginPct` and `perfMarginMs`.
+
 ## PackageRoots
 
 PackageRoots returns the folders of files that the packages globs match, sorted and once each. A glob that is malformed or matches no folder fails, naming it.

@@ -216,7 +216,7 @@ func fetchReached(root string, checks []resolved, env, shared []string) ([]resol
 	var fresh []resolved
 	var err error
 	if len(names) > 0 {
-		fresh, err = fetchNamed(names)
+		fresh, err = timedFetch(func() ([]resolved, error) { return fetchNamed(names) })
 	}
 	if err != nil {
 		return nil, nil, err

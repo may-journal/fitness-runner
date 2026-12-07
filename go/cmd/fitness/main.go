@@ -143,10 +143,17 @@ type outcome struct {
 	timedOut bool
 	// cut marks a check the run's deadline stopped or never let start.
 	cut bool
-	// neverStarted marks a check its stage's total ran out before.
+	// neverStarted marks a check its stage's total, or the run's deadline
+	// when cut is set too, ran out before.
 	neverStarted bool
 	// started and ended are when the check's process started and finished.
 	started, ended time.Time
+	// cpu is the processor time the check's process and its waited-on
+	// children spent.
+	cpu time.Duration
+	// reused and cached say the check's result claims it judged nothing in
+	// this run.
+	reused, cached bool
 	crashed        string
 	exit           int
 	startErr       string
@@ -354,7 +361,7 @@ func route(args []string) int {
 			return handler(args[1:])
 		}
 	}
-	return run(args)
+	return budgeted(args)
 }
 
 // runHookArgs runs `fitness hook <name> [args]`; a bare `hook` with no name
@@ -372,15 +379,20 @@ func runHookArgs(args []string) int {
 //fitness:usage
 //fitness:usage <check> [args]
 func run(argv []string) int {
+	return runResult(argv).code
+}
+
+// runResult is run's outcome, whose err says the run never set up.
+func runResult(argv []string) stageResult {
 	argv, err := ready(argv)
 	if err != nil {
 		report.Error("fitness setup", err)
-		return 1
+		return stageResult{code: 1, err: err}
 	}
 	if hasBlobFlag(argv) {
-		return runBlob(argv)
+		return stageResult{code: runBlob(argv)}
 	}
-	return runSuite(argv).code
+	return runSuite(argv)
 }
 
 // runSuite runs the checks argv names on the repo's files, once ready took
@@ -484,9 +496,10 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 
 	rows, totals := summarize(checks, outcomes, hint)
 	totals.Ms = time.Since(start).Milliseconds()
+	perf := perfFor(wantsPerf(perfPath), start, checks, outcomes, rows, totals.Ms)
+	rows, totals = proven(rows, totals, &perf)
 	breach := breachLine(checks, outcomes, rows)
 	found := allFindings(checks, outcomes, rows)
-	perf := perfFor(wantsPerf(perfPath), start, checks, outcomes, rows, totals.Ms)
 	rows, found = withSkipped(all, rows, found, leftOut{skipped: skipped, failedFetches: failedFetches}, &totals)
 	printSummary(rows, totals, breach)
 	skipped.list(humanOut(totals))
@@ -1261,7 +1274,7 @@ func runOne(root string, c resolved, ends stageEnds, passthrough, env []string, 
 
 	budget, cut := deadlineBudget(ends.limit(checkkit.StageOf(c.desc)))
 	if budget <= 0 {
-		return outcome{stderr: w.stderr, cut: cut, neverStarted: !cut}
+		return outcome{stderr: w.stderr, cut: cut, neverStarted: true}
 	}
 	live := liveCheck{name: c.name, start: time.Now(), limit: budget}
 	if err := cmd.Start(); err != nil {
@@ -1272,7 +1285,7 @@ func runOne(root string, c resolved, ends stageEnds, passthrough, env []string, 
 	timedOut := waitWithBudget(cmd, live.limit)
 	ms := ranMs(c, live.start, timedOut, cut)
 
-	o := outcome{ms: ms, started: live.start, ended: time.Now(), stderr: w.stderr, timedOut: timedOut, cut: timedOut && cut}
+	o := outcome{ms: ms, started: live.start, ended: time.Now(), cpu: cpuOf(cmd.ProcessState), stderr: w.stderr, timedOut: timedOut, cut: timedOut && cut}
 	if timedOut {
 		return o
 	}
@@ -1322,7 +1335,19 @@ func decodeOutcome(o outcome, cmd *exec.Cmd, stdout []byte) outcome {
 		return o
 	}
 	o.res = res
+	var marks struct{ Reused, Cached bool }
+	_ = json.Unmarshal(checkkit.LastJSONLine(stdout), &marks) // the line already parsed as a result
+	o.reused, o.cached = marks.Reused, marks.Cached
 	return o
+}
+
+// cpuOf is the user plus system time a finished process and its waited-on
+// children spent, or 0 before it finishes.
+func cpuOf(s *os.ProcessState) time.Duration {
+	if s == nil {
+		return 0
+	}
+	return s.UserTime() + s.SystemTime()
 }
 
 // killGroup signals the whole process group, falling back to the pid.
