@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
@@ -44,6 +45,10 @@ type PushPlans struct {
 	ctx   context.Context
 	reads map[string]planRead
 	prs   map[string]pushPR
+	// pusher is the login gh is signed in as, read once per push by Pusher.
+	pusher     string
+	pusherErr  error
+	pusherOnce sync.Once
 }
 
 // pushPR is the gate's read of one pushed branch: its open PR, nil when it
@@ -111,16 +116,72 @@ func (p *PushPlans) TimedOut() string {
 }
 
 // Approved reports whether the Plan ref names has the `Plan` label and a
-// comment by an allowed approver that says approve.
+// comment by an allowed approver that says approve. An agent never approves
+// its own Plan: a comment by a bot or by the account pushing never counts,
+// whatever planApprovers lists.
 func (p *PushPlans) Approved(ref gitx.PlanRef, approvers []string) bool {
 	key := strings.ToLower(ref.String())
 	r, ok := p.reads[key]
 	if !ok {
 		r, ok = p.read(key, ref)
 	}
-	return ok && slices.Contains(r.view.Labels, "Plan") && slices.ContainsFunc(r.view.Comments, func(c aftereffect.IssueComment) bool {
-		return saysApproved(c.Body) && allowed(c, approvers)
+	return ok && slices.Contains(r.view.Labels, "Plan") && p.byPerson(ref, r.view, approvers)
+}
+
+// byPerson reports whether an allowed approver, neither a bot nor the pusher,
+// says approve on view. Only then does it ask GitHub for the Bots.
+func (p *PushPlans) byPerson(ref gitx.PlanRef, view aftereffect.IssueView, approvers []string) bool {
+	approving := slices.DeleteFunc(slices.Clone(view.Comments), func(c aftereffect.IssueComment) bool {
+		return !saysApproved(c.Body) || !allowed(c, approvers) || botLogin(c.Author) || p.pushedBy(c.Author)
 	})
+	if len(approving) == 0 {
+		return false
+	}
+	bots, err := aftereffect.BotAuthors(p.ctx, cmp.Or(view.Repo(), ref.Slug()), ref.Number)
+	return err == nil && slices.ContainsFunc(approving, func(c aftereffect.IssueComment) bool {
+		return !bots[strings.ToLower(c.Author)]
+	})
+}
+
+// botLogin reports whether login is a bot's by its name, as the REST API
+// spells an App's login.
+func botLogin(login string) bool {
+	return strings.HasSuffix(strings.ToLower(login), "[bot]")
+}
+
+// Pusher is the login of the account gh is signed in as, which pushes,
+// read once per push; empty when gh cannot say.
+func (p *PushPlans) Pusher() string {
+	p.pusherOnce.Do(func() { p.pusher, p.pusherErr = aftereffect.ViewerLogin(p.ctx) })
+	return p.pusher
+}
+
+// pushedBy reports whether login is the account pushing, by gh or git. Every
+// login is when gh cannot say who pushes.
+func (p *PushPlans) pushedBy(login string) bool {
+	if p.Pusher(); p.pusherErr != nil {
+		return true
+	}
+	return slices.ContainsFunc(append(gitIdentity(), p.pusher), func(id string) bool {
+		return id != "" && strings.EqualFold(id, login)
+	})
+}
+
+// gitIdentity is the logins git pushes under in this repo: user.name, and
+// the login a GitHub noreply user.email names, such as 12+login@users.noreply.github.com.
+func gitIdentity() []string {
+	repo := gitx.Repo(".")
+	name, _ := repo.Config("user.name")
+	email, _ := repo.Config("user.email")
+	local, found := strings.CutSuffix(strings.TrimSpace(email), "@users.noreply.github.com")
+	if !found {
+		local = ""
+	}
+	_, login, ok := strings.Cut(local, "+")
+	if !ok {
+		login = local
+	}
+	return []string{strings.TrimSpace(name), login}
 }
 
 // allowed reports whether c's author may approve, as a listed login or, with no

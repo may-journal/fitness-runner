@@ -277,6 +277,15 @@ func refuseUnapproved(plans []gitx.PlanRef, owner string, approvers []string) {
 		}
 	}
 	fmt.Fprintln(os.Stderr, "  A Plan needs a comment saying approved, in any form or with a typo, from "+approverNames(approvers)+".")
+	fmt.Fprintln(os.Stderr, "  Agents can't approve their own Plans: an approval by a bot or by "+pusherName(planReads.Pusher())+" never counts. The owner must approve the Plan.")
+}
+
+// pusherName names the account pushing in a refusal, or says gh could not.
+func pusherName(login string) string {
+	if login == "" {
+		return "the account pushing (gh could not say which)"
+	}
+	return "the account pushing (" + login + ")"
 }
 
 // planName names p in a refusal: the number alone for a Plan of this repo,

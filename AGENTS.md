@@ -12,6 +12,8 @@ A plan names the bug or feature it solves with a GitHub closing keyword (`Fixes 
 
 An agent may work an Issue as it sees fit: implement it, branch, commit, and push. This is allowed once an allowed approver comments approve in any form, typos allowed, unless negated, as in "not approved". The `planApprovers` key in `.fitnessrc.json` lists the approvers; unset, the repo's owner and org members may approve. Until such a comment exists, do not start the work; refine the Issue description instead, then wait for approval.
 
+Agents can't approve their own Plans. The gate never counts an approval by a bot or by the account pushing, so the owner must approve.
+
 ## Once approved
 
 Follow the repo's normal flow. Commit straight to `main`, run the full `fitness` suite before committing, and pair each change with an [entry file](https://github.com/may-journal/fitness-checks/blob/main/cmd/fitness-check-changelog/README.md#entry-files). A pull request adds one `changelog/<yyyy-mm-dd-HHMM>-<change>.md` in its first commit, and later commits edit its bullets, which release notes list. The PR description's `## Changelog` links that file, as the [PR template](.github/PULL_REQUEST_TEMPLATE.md) shows, and never copies its bullets.

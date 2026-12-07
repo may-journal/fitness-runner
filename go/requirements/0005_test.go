@@ -326,7 +326,7 @@ func Test0005_4(t *testing.T) {
 			}
 			out, code, _ = pushFeature(t, listed, "Closes #218", "feat(app): add a feature")
 			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (218)",
-				`A Plan needs a comment saying approved, in any form or with a typo, from one of planApprovers: Reviewer-Bot.`)
+				`A Plan needs a comment saying approved, in any form or with a typo, from one of planApprovers: Reviewer-Bot, `+pusher+`.`)
 			out, code, rp = pushClosing(t, "Closes may-journal/.github#141")
 			sees(t, out, code, 1, "no approved Plan Issue among (may-journal/.github#141)")
 			pushAsked(t, rp, "141", "-R may-journal/.github")
@@ -335,6 +335,22 @@ func Test0005_4(t *testing.T) {
 			if rp.called("gh", "issue view 7 ") {
 				t.Errorf("pre-push read another owner's Plan; gh calls: %q", rp.calls("gh"))
 			}
+		}},
+		{"a branch whose PR closes a Plan approved only by an agent: a bot, or the account pushing even when planApprovers lists it", func(t *testing.T) {
+			t.Parallel()
+			agentsRefused := "Agents can't approve their own Plans: an approval by a bot or by the account pushing (" + pusher + ") never counts. The owner must approve the Plan."
+			for _, plan := range []string{"331", "332", "333"} {
+				out, code, _ := pushClosing(t, "Closes #"+plan)
+				sees(t, out, code, 1, "pre-push: no approved Plan Issue among ("+plan+")", agentsRefused)
+			}
+			out, code, _ := pushFeature(t, listed, "Closes #331", "feat(app): add a feature")
+			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (331)", agentsRefused)
+			repo, env, _ := pushRepo(t, gateOnly, "Closes #334")
+			user(t, repo, env, "commit", "-q", "--allow-empty", "-m", "feat(app): add a feature")
+			out, code = user(t, repo, env, "-c", "user.email=9+git-agent@users.noreply.github.com", "push", "origin", "topic")
+			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (334)", agentsRefused)
+			out, code = user(t, repo, env, "push", "origin", "topic")
+			sees(t, out, code, 0, "topic -> topic")
 		}},
 	}.run(t)
 }

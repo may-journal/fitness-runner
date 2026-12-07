@@ -37,6 +37,7 @@ Fields that shape a run:
 
 - `planApprovers` lists the GitHub logins whose comment saying approve approves a Plan for the pre-push gate, under either policy.
   - Unset, the repo's owner and its org's members may approve, as GitHub reports each comment author's association.
+  - A bot's or the pusher's approval never counts.
 - `scopedPullRequests` true skips a pull request's full scan, for a huge repo. A push to main still scans every file.
 - `packages` lists globs, such as `"cmd/*"`, that name a monorepo's package folders, so each check judges every package on its own.
   - Each `*` matches within one folder name, and `.` names the repo root.

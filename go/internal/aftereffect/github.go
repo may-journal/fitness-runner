@@ -4,6 +4,7 @@ package aftereffect
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -348,6 +349,27 @@ func ViewIssue(ctx context.Context, repo, n string) (IssueView, error) {
 	var v IssueView
 	err = json.Unmarshal(out, &v)
 	return v, err
+}
+
+// BotAuthors are the logins of issue n of repo's Bot comment authors, read
+// as ViewIssue spells them. repo empty means the working directory's.
+func BotAuthors(ctx context.Context, repo, n string) (map[string]bool, error) {
+	out, err := exec.CommandContext(ctx, "gh", "api", "repos/"+cmp.Or(repo, "{owner}/{repo}")+"/issues/"+n+"/comments", "--paginate",
+		"--jq", `.[] | select(.user.type == "Bot") | .user.login`).Output()
+	if err != nil {
+		return nil, err
+	}
+	bots := map[string]bool{}
+	for _, login := range strings.Fields(string(out)) {
+		bots[strings.ToLower(strings.TrimSuffix(login, "[bot]"))] = true
+	}
+	return bots, nil
+}
+
+// ViewerLogin is the login of the account gh is signed in as.
+func ViewerLogin(ctx context.Context) (string, error) {
+	out, err := exec.CommandContext(ctx, "gh", "api", "user", "--jq", ".login").Output()
+	return strings.TrimSpace(string(out)), err
 }
 
 // readIssue reads issue n's body and labels. A 404 or 410, an issue deleted
