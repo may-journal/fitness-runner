@@ -344,129 +344,24 @@ func Test0003_3(t *testing.T) {
 				}
 			}
 		}},
-		{"a repo whose checks passed, run again with nothing changed, then with one file written again unchanged", func(t *testing.T) {
+		{"a repo whose checks passed, run again with nothing changed, then a text file that gains an unknown word", func(t *testing.T) {
 			t.Parallel()
-			repo := example(t, "happyRepo", map[string]string{"notes.txt": "Some notes.\n"})
-			_, first := withReport(t, repo)
+			asked := filepath.Join(t.TempDir(), "asked")
+			files := localCheck("count", passing)
+			files["checks/fitness-check-count"] = "#!/bin/sh\n[ \"$1\" = --describe ] && { echo describe >>'" + asked + "'; echo '{\"name\": \"count\"}'; exit 0; }\necho '" + passing + "'\n"
+			files["notes.txt"] = "Some notes.\n"
+			repo := example(t, "happyRepo", files)
+			withReport(t, repo)
 			_, second := withReport(t, repo)
-			for _, name := range []string{"cspell", "markdown-links"} {
-				reusedPass(t, reported(t, first, name), reported(t, second, name))
+			startsEvery(t, second)
+			if got, err := os.ReadFile(asked); err != nil || strings.Count(string(got), "describe") != 2 {
+				t.Errorf("each run must ask a check for its metadata again, got %q, %v", got, err)
 			}
-			for _, name := range []string{"semantic-commit", "plan-trailer"} {
-				if c := reported(t, second, name); c.Reused {
-					t.Errorf("a check that reads the history or the commit message must run every time, got %+v", c)
-				}
-			}
-			write(t, repo, map[string]string{"notes.txt": "Some notes.\n"})
-			_, third := withReport(t, repo)
-			if stood, still := reusedNames(second), reusedNames(third); !slices.Equal(stood, still) {
-				t.Errorf("a file written again with the same content must start no check again; reused %q, then %q", stood, still)
-			}
-		}},
-		{"a repo whose checks passed, then a text file that gains an unknown word", func(t *testing.T) {
-			t.Parallel()
-			repo := example(t, "happyRepo", map[string]string{"notes.txt": "Some notes.\n"})
-			withReport(t, repo)
 			write(t, repo, map[string]string{"notes.txt": "Some notes.\n\nThe zorbleflux sits here.\n"})
-			out, report := withReport(t, repo)
-			if c := reported(t, report, "cspell"); c.Reused || c.Ok {
-				t.Errorf("cspell must run again and fail on the changed file, got %+v:\n%s", c, out)
+			out, third := withReport(t, repo)
+			if c := reported(t, third, "cspell"); c.Ok {
+				t.Errorf("cspell must fail on the changed file, got %+v:\n%s", c, out)
 			}
-			if c := reported(t, report, "markdown-links"); !c.Reused {
-				t.Errorf("a changed text file must not start a check that reads only Markdown, got %+v", c)
-			}
-		}},
-		{"a repo whose checks passed, then one Markdown file changes, then one Go file", func(t *testing.T) {
-			t.Parallel()
-			repo := example(t, "happyRepo", map[string]string{"notes.md": "# Notes\n\nSome notes.\n", "tool/main.go": changedGo("one")})
-			withReport(t, repo)
-			_, warm := withReport(t, repo)
-			stood := reusedNames(warm)
-			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
-			startsReaders(t, repo, stood, "notes.md", "gofmt", "markdown-links")
-			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
-			startsReaders(t, repo, stood, "tool/main.go", "markdown-links", "gofmt")
-		}},
-		{"a repo whose checks passed, then one Go file loses its executable bit, then a Markdown file git assumes unchanged is edited", func(t *testing.T) {
-			t.Parallel()
-			repo := example(t, "happyRepo", map[string]string{"notes.md": "# Notes\n\nSome notes.\n", "tool/main.go": changedGo("one")})
-			withReport(t, repo)
-			_, warm := withReport(t, repo)
-			stood := reusedNames(warm)
-			mustDo(t, os.Chmod(filepath.Join(repo, "tool", "main.go"), 0o644))
-			startsReaders(t, repo, stood, "tool/main.go", "markdown-links", "gofmt")
-			gitOutput(t, repo, "update-index", "--assume-unchanged", "notes.md")
-			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
-			startsReaders(t, repo, stood, "notes.md", "gofmt", "markdown-links")
-		}},
-		{"a repo whose local Go check declares it reads only Markdown, then one Go file changes, then one Markdown file", func(t *testing.T) {
-			t.Parallel()
-			files := goCheck(t, "go-rule", t.TempDir())
-			files["fitness/go-rule/main.go"] = strings.Replace(files["fitness/go-rule/main.go"], "check.Check{", "check.Check{Files: `\\.md$`, ", 1)
-			files["notes.md"], files["tool/main.go"] = "# Notes\n\nSome notes.\n", changedGo("one")
-			repo := example(t, "happyRepo", files)
-			withReport(t, repo)
-			_, warm := withReport(t, repo)
-			stood := reusedNames(warm)
-			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
-			startsReaders(t, repo, stood, "tool/main.go", "go-rule", "gofmt")
-			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
-			startsReaders(t, repo, stood, "notes.md", "gofmt", "go-rule")
-		}},
-		{"a repo whose local test runner declares it reads only Go files, then one Markdown file changes, then one Go file", func(t *testing.T) {
-			t.Parallel()
-			files := declaredCheck(t, "go-tests", "Tests: true, Files: `\\.go$`, ", ".go")
-			files["notes.md"], files["tool/main.go"] = "# Notes\n\nSome notes.\n", changedGo("one")
-			repo := example(t, "happyRepo", files)
-			withReport(t, repo)
-			_, warm := withReport(t, repo)
-			stood := reusedNames(warm)
-			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
-			startsReaders(t, repo, stood, "notes.md", "go-tests", "markdown-links")
-			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
-			startsReaders(t, repo, stood, "tool/main.go", "markdown-links", "go-tests")
-		}},
-		{"a repo whose local check reads only the names of Markdown files, then one Markdown file changes, then a Go file is added, then a Markdown file", func(t *testing.T) {
-			t.Parallel()
-			files := declaredCheck(t, "md-names", "Names: true, Files: `\\.md$`, ", ".md")
-			files["notes.md"], files["tool/main.go"] = "# Notes\n\nSome notes.\n", changedGo("one")
-			repo := example(t, "happyRepo", files)
-			withReport(t, repo)
-			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
-			namesReused(t, repo, true, "a Markdown file's new content")
-			write(t, repo, map[string]string{"tool/more.go": changedGo("more")})
-			git(t, repo, "add", "tool/more.go")
-			namesReused(t, repo, true, "a new Go file")
-			write(t, repo, map[string]string{"guide.md": "# Guide\n\nA guide.\n"})
-			git(t, repo, "add", "guide.md")
-			namesReused(t, repo, false, "a new Markdown file")
-			mustDo(t, os.Remove(filepath.Join(repo, "guide.md")))
-			namesReused(t, repo, false, "a Markdown file deleted from disk")
-		}},
-		{"a repo whose local script declares the files it reads, then one Go file changes, then one Markdown file", func(t *testing.T) {
-			t.Parallel()
-			files := map[string]string{
-				"fitness/md-script/README.md": "# Markdown script\n\nPasses a repo of Markdown files.\n",
-				"fitness/md-script/check": "#!/bin/sh\n[ \"$1\" = --describe ] && { printf '%s\\n' '{\"name\":\"md-script\",\"files\":\"\\\\.md$\",\"cache\":\"files\"}'; exit 0; }\n" +
-					"echo '{\"ok\":true,\"errors\":[],\"filesChecked\":1}'\n",
-				"notes.md": "# Notes\n\nSome notes.\n", "tool/main.go": changedGo("one"),
-			}
-			repo := example(t, "happyRepo", files)
-			mustDo(t, os.Chmod(filepath.Join(repo, "fitness", "md-script", "check"), 0o755))
-			withReport(t, repo)
-			_, warm := withReport(t, repo)
-			stood := reusedNames(warm)
-			write(t, repo, map[string]string{"tool/main.go": changedGo("two")})
-			startsReaders(t, repo, stood, "tool/main.go", "md-script", "gofmt")
-			write(t, repo, map[string]string{"notes.md": "# Notes\n\nSome notes, and one more.\n"})
-			startsReaders(t, repo, stood, "notes.md", "gofmt", "md-script")
-		}},
-		{"a repo whose checks passed, then a run in GitHub Actions and one with FITNESS_NO_CACHE", func(t *testing.T) {
-			t.Parallel()
-			repo := example(t, "happyRepo", nil)
-			withReport(t, repo)
-			noneReused(t, repo, "GITHUB_ACTIONS=true", "GITHUB_WORKSPACE="+repo)
-			noneReused(t, repo, "FITNESS_NO_CACHE=1")
 		}},
 	}.run(t)
 }
@@ -475,8 +370,7 @@ func Test0003_4(t *testing.T) {
 	cases{
 		{"slow checks, one of them a test runner", func(t *testing.T) {
 			t.Parallel()
-			// slow-zz is a test runner but sits last in catalog order, so it would
-			// wait for a free pool slot.
+			// slow-zz is a test runner but sits last in catalog order.
 			stages := map[string]string{"slow-zz": "tests"}
 			for i := range runtime.NumCPU() {
 				stages[fmt.Sprintf("slow-%02d", i)] = "fast"
@@ -484,8 +378,7 @@ func Test0003_4(t *testing.T) {
 			out, code, stamps := timedRun(t, stages)
 			sees(t, out, code, 0, fmt.Sprintf("All %d checks passed", len(strings.Fields(catalogRows))+len(stages)))
 			describes, runs := stamps.phase(t, "describe", stages), stamps.phase(t, "run", stages)
-			// One core gives the pool one slot, so only there may steps not overlap.
-			if runtime.NumCPU() > 1 && overlapping(describes) < 2 {
+			if overlapping(describes) < 2 {
 				t.Errorf("the describe steps must overlap, but none started before the first ended: %v", describes)
 			}
 			if long, first := runs["slow-zz"], earliestEnd(runs, "slow-zz"); !long.start.Before(first) {
@@ -493,7 +386,7 @@ func Test0003_4(t *testing.T) {
 			}
 			keepsCatalogOrder(t, out, slices.Sorted(maps.Keys(stages)))
 			showsProgress(t)
-			runnerTakesNoSlot(t)
+			startsAllAtOnce(t)
 		}},
 		{"a started check, like `cspell` or `duplicate-code` on 20,000 files, past the fast total, or whose git or ssh prompts", func(t *testing.T) {
 			t.Parallel()
@@ -593,7 +486,7 @@ func Test0003_4(t *testing.T) {
 				t.Errorf("the wait on the test runner must spend none of the fast total:\n%s", out)
 			}
 		}},
-		{"more checks that run past the fast total than the run starts at once", func(t *testing.T) {
+		{"more checks that run past the fast total than the machine has cores", func(t *testing.T) {
 			t.Parallel()
 			files := localCheck("late", passing)
 			var names []string
@@ -604,9 +497,10 @@ func Test0003_4(t *testing.T) {
 			}
 			repo := example(t, "happyRepo", files)
 			out, code := fitness(t, repo, []string{fastTotal(1000)}, "--policy=external", "--checks="+strings.Join(append(names, "late"), ","))
-			sees(t, out, code, 1, "Stopped at the 1s fast total", "not run: the 1s fast total ran out before it started")
-			if late := row(out, "late"); !strings.Contains(late, "│ info ") {
-				t.Errorf("a check the fast total never let start must not fail, got row %q:\n%s", late, out)
+			sees(t, out, code, 1, "Stopped at the 1s fast total")
+			absentText(t, out, "not run")
+			if late := row(out, "late"); !strings.Contains(late, "passed") {
+				t.Errorf("every check starts at once, so one beside the hung ones must still pass, got row %q:\n%s", late, out)
 			}
 		}},
 	}.run(t)

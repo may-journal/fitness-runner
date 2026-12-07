@@ -24,7 +24,6 @@ var generatedDescribe = checkkit.Describe{
 	Summary: "Fails when a file or region `go generate` writes is stale, or a Markdown file in go/docs lacks its title and summary.",
 	Scope:   checkkit.ScopeFiles,
 	Files:   generatedReads,
-	Cache:   checkkit.CacheFiles,
 }
 
 // generatedReads finds each file the check reads. That is the go module,

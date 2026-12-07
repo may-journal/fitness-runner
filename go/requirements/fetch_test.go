@@ -282,8 +282,11 @@ const checksOnDemand = "--checks=md-files,go-files,swift-files,no-fields"
 type releasesOnDemand struct {
 	url, cache string
 	archives   map[string][]byte
-	mu         sync.Mutex
-	fetched    []string
+	// published holds the describe line each release publishes by tag; a
+	// tag missing from it publishes none.
+	published map[string][]byte
+	mu        sync.Mutex
+	fetched   []string
 }
 
 // downloaded lists the checks downloaded so far, in name order.
@@ -296,7 +299,13 @@ func (r *releasesOnDemand) downloaded() []string {
 // archiveOnDemand is a check release archive holding the program of name.
 func archiveOnDemand(t *testing.T, name string) []byte {
 	t.Helper()
-	program := []byte(scriptApplies(name, fmt.Sprintf(`{"name":%q}`, name)))
+	return archiveProgram(t, name, scriptApplies(name, fmt.Sprintf(`{"name":%q}`, name)))
+}
+
+// archiveProgram is a check release archive holding script as name's program.
+func archiveProgram(t *testing.T, name, script string) []byte {
+	t.Helper()
+	program := []byte(script)
 	var buf bytes.Buffer
 	w := tar.NewWriter(&buf)
 	mustDo(t, w.WriteHeader(&tar.Header{Name: "fitness-check-" + name, Mode: 0o755, Size: int64(len(program)), Typeflag: tar.TypeReg}))
@@ -311,11 +320,15 @@ func archiveOnDemand(t *testing.T, name string) []byte {
 // bytes its SHA-256 does not match.
 func serveOnDemand(t *testing.T, tampered ...string) *releasesOnDemand {
 	t.Helper()
-	r := &releasesOnDemand{cache: t.TempDir(), archives: map[string][]byte{}}
+	r := &releasesOnDemand{cache: t.TempDir(), archives: map[string][]byte{}, published: map[string][]byte{}}
 	for name := range fieldsOnDemand {
 		r.archives[name] = archiveOnDemand(t, name)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if tag, ok := strings.CutSuffix(strings.TrimPrefix(req.URL.Path, "/"), ".describe.json"); ok {
+			r.servePublished(w, tag)
+			return
+		}
 		name := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/"), ".tar")
 		r.mu.Lock()
 		r.fetched = append(r.fetched, name)
@@ -330,6 +343,44 @@ func serveOnDemand(t *testing.T, tampered ...string) *releasesOnDemand {
 	r.url = srv.URL
 	r.publish(t, firstIndexOnDemand, time.Now())
 	return r
+}
+
+// servePublished answers tag's published describe line, or 404 without one.
+func (r *releasesOnDemand) servePublished(w http.ResponseWriter, tag string) {
+	r.mu.Lock()
+	line, ok := r.published[tag]
+	r.mu.Unlock()
+	if !ok {
+		http.NotFound(w, nil)
+		return
+	}
+	_, _ = w.Write(line)
+}
+
+// publishDescribes has each fake check's release publish its describe line,
+// with its fields, and ship a program whose own --describe fails.
+func (r *releasesOnDemand) publishDescribes(t *testing.T) {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for name, version := range firstIndexOnDemand {
+		line := map[string]string{"name": name}
+		for key, value := range fieldsOnDemand[name] {
+			line[key] = value
+		}
+		data, err := json.Marshal(line)
+		mustDo(t, err)
+		r.published["fitness-check-"+name+"-v"+version] = append(data, '\n')
+		r.archives[name] = archiveProgram(t, name, describeRefused(name))
+	}
+	r.publish(t, firstIndexOnDemand, time.Now())
+}
+
+// describeRefused is a check program that fails --describe and otherwise
+// fails naming itself.
+func describeRefused(name string) string {
+	return "#!/bin/sh\n[ \"$1\" = --describe ] && exit 1\n" +
+		"echo '{\"ok\":false,\"errors\":[\"" + name + " ran\"],\"filesChecked\":1}'\nexit 1\n"
 }
 
 // publish records in r's cache a release index read at checked. It names

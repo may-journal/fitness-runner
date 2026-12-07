@@ -7,6 +7,6 @@ Fails when a file `go generate` writes is stale or edited by hand. It also fails
 - Outputs: the check's JSON result, with one error per stale file.
 - Fix: run `go -C go generate ./cmd/fitness` and commit what it writes.
 
-The program answers `--describe` itself, since compiling `fitness-release` can outlast the handshake's budget. The check fails when that line drifts from the Go copy. Every other run goes to `fitness-release generated`, which compares the files on disk with what the generator writes now. Its `files` pattern finds the `go` module and every file the generator writes, so a run reuses its pass until one changes.
+The program answers `--describe` itself, since compiling `fitness-release` can outlast the handshake's budget. The check fails when that line drifts from the Go copy. Every other run goes to `fitness-release generated`, which compares the files on disk with what the generator writes now. Its `files` pattern finds the `go` module and every file the generator writes.
 
 It is one of this repo's [local checks](../../docs/local-checks.md), as [ADR 0012](https://github.com/may-journal/fitness-runner/issues/864) decides.

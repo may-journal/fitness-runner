@@ -367,6 +367,20 @@ func Test0002_4(t *testing.T) {
 				})
 			}
 		}},
+		{"the same repo, and each release publishes its describe line beside a program that refuses `--describe`", func(t *testing.T) {
+			t.Parallel()
+			r := serveOnDemand(t)
+			r.publishDescribes(t)
+			repo := stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"})
+			var out string
+			for range 2 {
+				var code int
+				out, code = fetchRunOnDemand(t, r, repo)
+				sees(t, out, code, 1, "md-files ran", "no-fields ran", "Skipped (no matching files): go-files, swift-files")
+				absentText(t, out, "gave no metadata")
+			}
+			fetchedOnly(t, r, out, "md-files", "no-fields")
+		}},
 		{"the same repo, and the Markdown check's download does not match its index SHA-256", func(t *testing.T) {
 			t.Parallel()
 			r := serveOnDemand(t, "md-files")
