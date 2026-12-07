@@ -264,11 +264,18 @@ const authorReleaseApprove = "app/may-journal-automation"
 // next step.
 func sectionReleaseApprove(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(workflowReleaseApprove)
+	return sectionApprove(t, workflowReleaseApprove, name)
+}
+
+// sectionApprove returns the text of workflow's step named name, up to the
+// next step.
+func sectionApprove(t *testing.T, workflow, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(workflow)
 	mustDo(t, err)
 	_, rest, ok := strings.Cut(string(raw), "- name: "+name+"\n")
 	if !ok {
-		t.Fatalf("%s has no step %q", workflowReleaseApprove, name)
+		t.Fatalf("%s has no step %q", workflow, name)
 	}
 	section, _, _ := strings.Cut(rest, "      - name: ")
 	return section
@@ -278,7 +285,13 @@ func sectionReleaseApprove(t *testing.T, name string) string {
 // commit abc123 in run 99, with env overriding.
 func runReleaseApprove(t *testing.T, name string, gh []response, env ...string) (replays, string, int, string) {
 	t.Helper()
-	script, ok := stepScript(t, sectionReleaseApprove(t, name))
+	return runApprove(t, workflowReleaseApprove, name, gh, env...)
+}
+
+// runApprove runs workflow's named step as runReleaseApprove does.
+func runApprove(t *testing.T, workflow, name string, gh []response, env ...string) (replays, string, int, string) {
+	t.Helper()
+	script, ok := stepScript(t, sectionApprove(t, workflow, name))
 	if !ok {
 		t.Fatalf("step %q has no run script", name)
 	}
@@ -367,7 +380,13 @@ var outputReleaseApprove = regexp.MustCompile(`(?:steps\.(\w+)\.outputs|inputs)\
 // outputs keyed step.output and inputs keyed inputs.name, missing ones empty.
 func runsReleaseApprove(t *testing.T, name string, outputs map[string]string) bool {
 	t.Helper()
-	_, cond, ok := strings.Cut(sectionReleaseApprove(t, name), "if: ${{ ")
+	return runsApprove(t, workflowReleaseApprove, name, outputs)
+}
+
+// runsApprove evaluates workflow's named step `if:` as runsReleaseApprove does.
+func runsApprove(t *testing.T, workflow, name string, outputs map[string]string) bool {
+	t.Helper()
+	_, cond, ok := strings.Cut(sectionApprove(t, workflow, name), "if: ${{ ")
 	if !ok {
 		t.Fatalf("step %q has no if", name)
 	}
@@ -398,6 +417,25 @@ func skipsAllButReportReleaseApprove(t *testing.T) {
 	if !runsReleaseApprove(t, "Report job outcome", map[string]string{}) {
 		t.Error("without the approver token, the report step skips, want it run")
 	}
+}
+
+// workflowDependabotApprove is the reusable workflow that approves green
+// Dependabot PRs.
+const workflowDependabotApprove = "../../.github/workflows/dependabot-approve.yml"
+
+// guardDependabotApprove runs the Dependabot PR check on PR 23 by author, at
+// head abc123, with commits its REST commit list.
+func guardDependabotApprove(t *testing.T, author, commits string) (replays, string, int, string) {
+	t.Helper()
+	return runApprove(t, workflowDependabotApprove, "Check the Dependabot PR", []response{
+		viewReleaseApprove(author), {Match: []string{"pulls/23/commits --paginate"}, Stdout: commits + "\n"},
+	}, "AUTHOR=app/dependabot")
+}
+
+// commitDependabotApprove is one REST commit by author, committed by
+// committer, signed when verified.
+func commitDependabotApprove(sha, author, committer string, verified bool) string {
+	return fmt.Sprintf(`{"sha":%q,"author":{"login":%q},"committer":{"login":%q},"commit":{"verification":{"verified":%t}}}`, sha, author, committer, verified)
 }
 
 // manifestDepApprove is a package.json with one runtime dependency, zod at zod,
@@ -1014,4 +1052,158 @@ func cacheCIFetch(t *testing.T) string {
 	mustDo(t, os.MkdirAll(filepath.Join(cache, "check-sets", "run"), 0o755))
 	mustDo(t, os.Symlink(filepath.Join(cache, "checks", "a-1", "fitness-check-a"), filepath.Join(cache, "check-sets", "run", "fitness-check-a")))
 	return home
+}
+
+// signedDependabotApprove lists a Dependabot commit, then the automation
+// App's changelog commit at abc123, both signed by GitHub.
+var signedDependabotApprove = "[" + commitDependabotApprove("aaa111", "dependabot[bot]", "web-flow", true) + "," +
+	commitDependabotApprove("abc123", "may-journal-automation[bot]", "web-flow", true) + "]"
+
+// dependabotApproveCases prove 0007.7 for Dependabot approve: only
+// Dependabot's own signed pull request is approved and set to merge.
+func dependabotApproveCases() cases {
+	return cases{
+		{"a green Dependabot pull request whose commits Dependabot and the automation App signed", greenDependabotApprove},
+		{"pull requests by a person, the automation App, GitHub Actions and Copilot", othersDependabotApprove},
+		{"a Dependabot pull request holding a person's commit, one under a borrowed author, then one with no commits", commitsDependabotApprove},
+		{"a Dependabot pull request in a repo without the approver token", withoutTokenDependabotApprove},
+	}
+}
+
+// greenDependabotApprove walks a qualifying PR from the guard to the approval.
+func greenDependabotApprove(t *testing.T) {
+	t.Parallel()
+	_, out, code, written := guardDependabotApprove(t, "app/dependabot", signedDependabotApprove)
+	sees(t, out, code, 0)
+	if written != "sha=abc123\n" {
+		t.Fatalf("a Dependabot PR was not passed on: output %q\n%s", written, out)
+	}
+	_, out, code, written = runApprove(t, workflowDependabotApprove, "Wait for green checks",
+		[]response{checksReleaseApprove(`[{"bucket":"pass","link":"https://github.com/may-journal/example/actions/runs/11/job/1"}]`, 0), headReleaseApprove("abc123")})
+	sees(t, out, code, 0)
+	if written != "green=true\n" {
+		t.Fatalf("green checks were not reported green: output %q\n%s", written, out)
+	}
+	rp, out, code, _ := runApprove(t, workflowDependabotApprove, "Approve the PR", reviewsReleaseApprove(`[]`), "REASON="+reasonDependabotApprove(t))
+	sees(t, out, code, 0, "Approved PR #23 at abc123.")
+	if !rp.called("gh", "-X POST repos/"+repoPR+"/pulls/23/reviews -f event=APPROVE -f commit_id=abc123 -f body=Approved: Dependabot opened this PR") {
+		t.Fatalf("the Dependabot PR was not approved at the checked commit: %q", rp.calls("gh"))
+	}
+	mergesWhenGreenDependabotApprove(t)
+}
+
+// reasonDependabotApprove is the approval text the approve step passes.
+func reasonDependabotApprove(t *testing.T) string {
+	t.Helper()
+	_, reason, _ := strings.Cut(sectionApprove(t, workflowDependabotApprove, "Approve the PR"), "REASON: ")
+	reason, _, _ = strings.Cut(reason, "\n")
+	return strings.Trim(reason, `"`)
+}
+
+// mergesWhenGreenDependabotApprove asserts the approval and auto-merge run
+// only on green checks, each with its own token.
+func mergesWhenGreenDependabotApprove(t *testing.T) {
+	t.Helper()
+	green := map[string]string{"secrets.ready": "true", "guard.sha": "abc123", "checks.green": "true"}
+	pending := map[string]string{"secrets.ready": "true", "guard.sha": "abc123"}
+	for _, step := range []string{"Approve the PR", "Mint a one-hour App token", "Enable squash auto-merge"} {
+		if !runsApprove(t, workflowDependabotApprove, step, green) || runsApprove(t, workflowDependabotApprove, step, pending) {
+			t.Errorf("step %q must run once the checks are green, and only then", step)
+		}
+	}
+	tokensDependabotApprove(t)
+	if sub, _ := stepCommand(sectionApprove(t, workflowDependabotApprove, "Enable squash auto-merge")); sub != "auto-merge" {
+		t.Errorf("the auto-merge step runs %q, want auto-merge", sub)
+	}
+}
+
+// tokensDependabotApprove asserts the run's token reads, the approver's
+// approves and the App's turns on auto-merge.
+func tokensDependabotApprove(t *testing.T) {
+	t.Helper()
+	for step, token := range map[string]string{
+		"Check the Dependabot PR":  "github.token",
+		"Wait for green checks":    "github.token",
+		"Approve the PR":           "secrets.APPROVER_TOKEN",
+		"Enable squash auto-merge": "steps.app-token.outputs.token",
+	} {
+		if want := "GH_TOKEN: ${{ " + token + " }}\n"; !strings.Contains(sectionApprove(t, workflowDependabotApprove, step), want) {
+			t.Errorf("step %q does not use %s", step, token)
+		}
+	}
+}
+
+// othersDependabotApprove asserts no other author's PR starts the job or
+// passes the guard.
+func othersDependabotApprove(t *testing.T) {
+	t.Parallel()
+	if !startsDependabotApprove(t, "dependabot[bot]") {
+		t.Error("a Dependabot PR does not start the approve job")
+	}
+	for login, author := range map[string]string{
+		"jasonvanderslice": "jasonvanderslice", "may-journal-automation[bot]": authorReleaseApprove,
+		"github-actions[bot]": "app/github-actions", "Copilot": "app/copilot-swe-agent",
+	} {
+		if startsDependabotApprove(t, login) {
+			t.Errorf("a PR by %s starts the approve job", login)
+		}
+		refusedDependabotApprove(t, author)
+	}
+}
+
+// refusedDependabotApprove asserts the guard leaves a PR by author to a
+// person without reading its commits.
+func refusedDependabotApprove(t *testing.T, author string) {
+	t.Helper()
+	rp, out, code, written := guardDependabotApprove(t, author, signedDependabotApprove)
+	sees(t, out, code, 0, "::notice::PR #23 is by "+author+", not app/dependabot, so a person approves it.")
+	if written != "" || rp.called("gh", "pulls/23/commits") {
+		t.Errorf("a PR by %s went on toward approval: output %q, gh calls %q", author, written, rp.calls("gh"))
+	}
+}
+
+// startsDependabotApprove evaluates the job's `if:` for a PR opened by login.
+func startsDependabotApprove(t *testing.T, login string) bool {
+	t.Helper()
+	raw, err := os.ReadFile(workflowDependabotApprove)
+	mustDo(t, err)
+	_, cond, _ := strings.Cut(string(raw), "    if: ${{ ")
+	cond, _, _ = strings.Cut(cond, " }}\n")
+	return holdsAutoMerge(t, cond, map[string]string{"pull_request.user.login": login})
+}
+
+// commitsDependabotApprove asserts a commit outside Dependabot and the App's
+// signed ones leaves the PR to a person.
+func commitsDependabotApprove(t *testing.T) {
+	t.Parallel()
+	for want, commits := range map[string]string{
+		"holds commit bbb222 by json-claude-bot": "[" + commitDependabotApprove("aaa111", "dependabot[bot]", "web-flow", true) + "," +
+			commitDependabotApprove("bbb222", "json-claude-bot", "json-claude-bot", false) + "]",
+		"holds commit ccc333 by dependabot[bot]":             "[" + commitDependabotApprove("ccc333", "dependabot[bot]", "json-claude-bot", false) + "]",
+		"holds commit ddd444 by dependabot[bot]":             "[" + commitDependabotApprove("ddd444", "dependabot[bot]", "web-flow", false) + "]",
+		"holds commit eee555 by may-journal-automation[bot]": "[" + commitDependabotApprove("eee555", "may-journal-automation[bot]", "may-journal-automation[bot]", true) + "]",
+		"has no commits": "[]",
+	} {
+		_, out, code, written := guardDependabotApprove(t, "app/dependabot", commits)
+		sees(t, out, code, 0, "::notice::PR #23 "+want)
+		if written != "" {
+			t.Errorf("a Dependabot PR that %s was passed on: %q", want, written)
+		}
+	}
+}
+
+// withoutTokenDependabotApprove asserts every step but the report skips
+// without the approver token.
+func withoutTokenDependabotApprove(t *testing.T) {
+	t.Parallel()
+	_, out, code, written := runApprove(t, workflowDependabotApprove, "Check the approver token", nil, "TOKEN=", "KIND=dependabot")
+	sees(t, out, code, 0, "::notice::APPROVER_TOKEN is not available to this repo, so a person approves the PR.")
+	if written != "" {
+		t.Errorf("a missing token was reported ready: %q", written)
+	}
+	for _, step := range []string{"Check the Dependabot PR", "Wait for green checks", "Approve the PR", "Enable squash auto-merge"} {
+		if runsApprove(t, workflowDependabotApprove, step, map[string]string{}) {
+			t.Errorf("without the approver token, step %q runs, want it skipped", step)
+		}
+	}
 }

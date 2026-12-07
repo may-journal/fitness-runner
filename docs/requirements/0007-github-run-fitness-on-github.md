@@ -43,10 +43,11 @@ events
       1. WHEN Auto-merge runs
          1. THEN it merges or a comment says why it waits
 7. Approves only a lone dependency change
-   1. GIVEN Developer has a green release or dev dependency pull request
-      1. WHEN Release approve runs
+   1. GIVEN Developer has a green release or dependency pull request
+      1. WHEN Release approve or Dependabot approve runs
          1. THEN it approves only one that changes nothing else
          2. THEN a file its base lacks reads as empty
+         3. THEN only Dependabot's own pull request merges by itself
 8. Completes a Dependabot pull request
    1. GIVEN Developer has a Dependabot pull request
       1. WHEN dependabot-pr runs
