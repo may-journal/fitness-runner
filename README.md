@@ -4,6 +4,12 @@ Zero-dependency Go fitness runner. It runs checks for local dev, CI/CD, and GenA
 
 Every check is its own static binary (`fitness-check-<name>`), orchestrated by a `fitness` runner binary. No runtime dependencies, no build step for consumers, instant startup, parallel execution. The full suite this repo gates its own commits on runs in about 100 milliseconds. The original TypeScript implementation has been retired, its checks ported one at a time with side-by-side parity (see the Go-rewrite plan, issue #51).
 
+## Premise
+
+Code fitness means the codebase checks itself on every change against the rules you set. Problems are caught the moment they are made, not later by a person or an AI.
+
+Every rule is a check that this runner enforces deterministically. A rule never lives only in text or markdown. Markdown holds one copy of the architecture and the requirements, and nothing else.
+
 ## Install
 
 <!-- cspell:ignore xzf -->
