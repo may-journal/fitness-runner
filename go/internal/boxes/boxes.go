@@ -39,9 +39,6 @@ type Check struct {
 	// has neither.
 	Start *time.Time `json:"start,omitempty"`
 	End   *time.Time `json:"end,omitempty"`
-	// Reused marks a check that started no process, since its last clean
-	// pass still stood.
-	Reused bool `json:"reused,omitempty"`
 }
 
 // Parse decodes a report, refusing JSON that holds no checks, since a

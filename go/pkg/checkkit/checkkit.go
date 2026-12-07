@@ -166,23 +166,7 @@ type Describe struct {
 	// Config lists the top-level .fitnessrc.json keys the check reads, which
 	// the engine's schema, `fitness config` and `fitness explain` show.
 	Config []ConfigKey `json:"config,omitempty"`
-	// Cache is CacheNever, CacheNames or CacheFiles, as each constant says.
-	// Empty lets a compiled check reuse its last clean pass, as
-	// docs/check-protocol.md says.
-	Cache string `json:"cache,omitempty"`
 }
-
-// CacheNever is the Cache value of a check that runs every time.
-const CacheNever = "never"
-
-// CacheNames is the Cache value of a check that reads only the paths its
-// patterns find. A local run reuses its pass until that set of paths
-// changes.
-const CacheNames = "names"
-
-// CacheFiles is the Cache value of a check whose verdict follows only the
-// files it declares. It lets a script reuse its pass.
-const CacheFiles = "files"
 
 // ConfigKey is one key the config file may set, as a check or a registered
 // engine section declares it.

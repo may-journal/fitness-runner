@@ -60,9 +60,6 @@ type Check struct {
 	// Files is the pattern of the paths whose content the check reads, its
 	// describe line's files field, and empty reads every file.
 	Files string
-	// Names marks a check that reads only the paths Files finds. A run
-	// reuses its pass until that set of paths changes.
-	Names bool
 	// Run judges the repo the context names. An error means the check could
 	// not judge, which reports info and never fails a run.
 	Run func(ctx *Context) (Result, error)
@@ -101,14 +98,6 @@ func (c Check) stage() string {
 	return ""
 }
 
-// cache is the describe line's cache field.
-func (c Check) cache() string {
-	if c.Names {
-		return checkkit.CacheNames
-	}
-	return ""
-}
-
 // kit is the check as the shared protocol code runs it.
 func (c Check) kit() checkkit.Check {
 	name := c.Name
@@ -116,7 +105,7 @@ func (c Check) kit() checkkit.Check {
 		name = strings.TrimPrefix(filepath.Base(os.Args[0]), checkkit.BinPrefix)
 	}
 	return checkkit.Check{
-		Describe: checkkit.Describe{Name: name, Summary: c.Summary, Stage: c.stage(), MinFitness: c.MinFitness, Files: c.Files, Cache: c.cache()},
+		Describe: checkkit.Describe{Name: name, Summary: c.Summary, Stage: c.stage(), MinFitness: c.MinFitness, Files: c.Files},
 		Run: func(root string, args []string) (checkkit.Result, error) {
 			return c.Run(&Context{Root: root, Args: args, Changed: checkkit.ChangedFiles(), Dir: os.Getenv(DirEnv)})
 		},

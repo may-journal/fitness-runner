@@ -122,31 +122,9 @@ Org mode runs every check, so each owes the runner one more rule. In a repo it d
 
 A check's `requires` names what it needs beyond its documents, and a run lacking one lists the check as skipped, saying why. `fitness --blob` skips one requiring `repo`, `diff` or `history`, and a run of no changed files, such as `--all` or `--dir`, one requiring `diff`. When the GitHub probe gets no answer, a run skips an uncached one requiring `github` or `network`. A cached one runs and judges what it can, while any run skips a requirement this fitness does not know.
 
-## Reused passes
+## Every run judges afresh
 
-A local run of two or more checks reuses a check's last clean pass while its inputs hash the same. It starts no process for that check. A clean pass exits 0 with no error, note or line on stderr, and a run reuses it for up to a day.
-
-The inputs are the check's program, its `--describe` answer and the run's arguments. They hold `PATH`, `HOME` and every `FITNESS_` and `GIT_` variable. They also hold the content of the files the check reads. So a change to one file starts only the checks that read it.
-
-### The files a check reads
-
-A check that requires `repo` reads every tracked file. Any other check reads the tracked, scoped and staged files that its `files` and `exclude` patterns find, and those its `needs` pattern finds. Every check also reads `.fitnessrc.json` and each `.gitattributes` file, and all but a `names` check read the names of all tracked files. So a new, moved or deleted file starts those checks again.
-
-A check that reads the content of any other file must require `repo`, or widen its `files` pattern to find that file.
-
-The run names a file by the blob and mode git's index holds for it. It reads only the files `git diff-files` lists as changed since staged, and those the index lacks or git assumes unchanged. So a file written again with the same content starts no check.
-
-### Checks that read names
-
-A check that reads only paths, such as a filename rule, sets `cache` to `names`. It then reads the names its patterns find and whether each is on disk, `.fitnessrc.json` and each `.gitattributes` file, and never their content. So an edit starts it again only when the set of paths it finds changes. One that also requires `repo` reads the names of all tracked files.
-
-### What never reuses a pass
-
-A script never does unless it sets `cache` to `files` or `names`, which says its verdict follows only the files it declares. A test runner reuses a pass as any check does, so its patterns must find every file its tests read. No check that requires `diff`, `history`, `github` or `network` does, nor one whose `files` pattern finds the commit message. So a check that reads any of those must declare it.
-
-A check whose verdict follows something else a run cannot see, such as the clock or an ignored file, sets `cache` to `never`.
-
-A run in GitHub Actions reuses nothing. Neither does a run of one check, such as `fitness cspell`, or any run with `FITNESS_NO_CACHE` set. A reused pass shows as any pass does, with its saved file count.
+Every run starts each check it reaches and asks each program for its `--describe` answer. No pass, verdict or answer outlives the run, so a run is fast only when its checks are. Within one run, checks share what the runner read once, such as the tracked-file list.
 
 ## Changed files
 

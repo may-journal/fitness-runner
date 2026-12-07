@@ -28,18 +28,6 @@ BinPrefix starts the name every built-in check runs under, and every local check
 
 BodyPattern finds the virtual path of every GitHub body and piped text.
 
-## CacheFiles
-
-CacheFiles is the Cache value of a check whose verdict follows only the files it declares. It lets a script reuse its pass.
-
-## CacheNames
-
-CacheNames is the Cache value of a check that reads only the paths its patterns find. A local run reuses its pass until that set of paths changes.
-
-## CacheNever
-
-CacheNever is the Cache value of a check that runs every time.
-
 ## ChecksDirEnv
 
 ChecksDirEnv names the folder of check programs that Discover searches first, ahead of the folder beside fitness and PATH.
@@ -137,7 +125,6 @@ Fields:
 | `requires` | What the check needs beyond its documents. A run lacking one skips the check, as docs/check-protocol.md lists. |
 | `tests` | Whether the check reads the repo's requirement tests. Two such checks in a run share one scan. |
 | `contextInlineArg` | A flag, such as "--message", whose value the runner moves into `FITNESS_CTX_MESSAGE` and strips from the arguments. |
-| `cache` | CacheNever for a check whose verdict follows something a run cannot see, such as the clock or an ignored file. CacheNames marks a check that reads only the paths its patterns find. CacheFiles marks a script that reads only the files it declares. Empty lets a compiled check reuse its last clean pass. |
 | `scope` | Deprecated: one of the Scope constants, which Effective maps onto `files` and `requires`. |
 | `blob` | Deprecated: whether `fitness --blob` runs the check, which Effective maps onto `files` and `exclude`. |
 
