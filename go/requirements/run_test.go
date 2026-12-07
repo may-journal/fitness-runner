@@ -584,19 +584,22 @@ func runAlone(t *testing.T, alone, repo string, args ...string) (string, int) {
 // perfCheck is one check's entry in the `--json` report, as a reader of the
 // file sees it.
 type perfCheck struct {
-	Name         string `json:"name"`
-	Ok           bool   `json:"ok"`
-	Ms           int64  `json:"ms"`
-	Stage        string `json:"stage"`
-	TimedOut     bool   `json:"timedOut"`
-	FilesChecked int    `json:"filesChecked"`
-	BinaryBytes  int64  `json:"binaryBytes"`
-	ErrorLines   int    `json:"errorLines"`
-	Reused       bool   `json:"reused"`
+	Name         string    `json:"name"`
+	Ok           bool      `json:"ok"`
+	Ms           int64     `json:"ms"`
+	Stage        string    `json:"stage"`
+	TimedOut     bool      `json:"timedOut"`
+	FilesChecked int       `json:"filesChecked"`
+	BinaryBytes  int64     `json:"binaryBytes"`
+	ErrorLines   int       `json:"errorLines"`
+	Reused       bool      `json:"reused"`
+	Start        time.Time `json:"start"`
+	End          time.Time `json:"end"`
 }
 
 // perfReport is the `--json` report file.
 type perfReport struct {
+	Start       time.Time   `json:"start"`
 	ElapsedMs   int64       `json:"elapsedMs"`
 	RunnerBytes int64       `json:"runnerBytes"`
 	Checks      []perfCheck `json:"checks"`
@@ -621,6 +624,34 @@ func selectedReport(t *testing.T, repo string, env []string, selection string) (
 	var report perfReport
 	mustDo(t, json.Unmarshal(raw, &report))
 	return out, report
+}
+
+// placesOnTimeline fails unless the report at record gives the run's start
+// and each check's start and end inside the run. Its pause check sleeps 2s
+// beside markdown-links, so their spans must overlap.
+func placesOnTimeline(t *testing.T, record string) {
+	t.Helper()
+	raw, err := os.ReadFile(record)
+	mustDo(t, err)
+	var report perfReport
+	mustDo(t, json.Unmarshal(raw, &report))
+	for _, c := range report.Checks {
+		if !insideRun(report, c) {
+			t.Errorf("%s must start and end inside the run, which started %v and took %dms, got %v to %v", c.Name, report.Start, report.ElapsedMs, c.Start, c.End)
+		}
+	}
+	pause, links := reported(t, report, "pause"), reported(t, report, "markdown-links")
+	if pause.End.Sub(pause.Start) < 2*time.Second || !links.Start.Before(pause.End) {
+		t.Errorf("pause must span its 2s sleep and markdown-links start before it ends, got pause %v to %v, markdown-links from %v", pause.Start, pause.End, links.Start)
+	}
+}
+
+// insideRun reports whether c started at or after the report's start and
+// ended, after it started, within the run's time.
+func insideRun(report perfReport, c perfCheck) bool {
+	end := report.Start.Add(time.Duration(report.ElapsedMs+1) * time.Millisecond)
+	started := !report.Start.IsZero() && !c.Start.Before(report.Start)
+	return started && !c.End.Before(c.Start) && !c.End.After(end)
 }
 
 // reported returns the report's entry for check.
@@ -1413,6 +1444,7 @@ func specNames(spec ast.Spec) []string {
 func reusedPass(t *testing.T, was, now perfCheck) {
 	t.Helper()
 	was.Ms, now.Ms = 0, 0
+	was.Start, was.End = time.Time{}, time.Time{}
 	first, again := was, was
 	first.Ok, first.Reused, again.Reused = true, false, true
 	if was != first || now != again {

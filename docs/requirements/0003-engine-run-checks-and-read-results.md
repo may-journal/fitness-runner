@@ -44,7 +44,7 @@ runs
    1. GIVEN AI agent wants results as data
       1. WHEN fitness runs with `--format=json` or `--json`
          1. THEN each finding comes back as JSON
-         2. THEN each check's cost comes back as JSON
+         2. THEN each check's cost on a timeline returns as JSON
 7. Explains itself from the code
    1. GIVEN AI agent has fitness installed
       1. WHEN it runs `fitness list` or `explain` or `docs` or `llms` or `--help`

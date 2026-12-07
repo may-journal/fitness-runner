@@ -8,15 +8,19 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 )
 
 // Report is the `fitness --json` record of one run: how long it took, how
 // big the runner is, and each check's cost. CI keeps it as an artifact, so
 // the trail of runs shows which checks slow down or grow.
 type Report struct {
-	ElapsedMs   int64   `json:"elapsedMs"`
-	RunnerBytes int64   `json:"runnerBytes"`
-	Checks      []Check `json:"checks"`
+	// Start is when the run began to start its checks, where ElapsedMs
+	// counts from.
+	Start       time.Time `json:"start"`
+	ElapsedMs   int64     `json:"elapsedMs"`
+	RunnerBytes int64     `json:"runnerBytes"`
+	Checks      []Check   `json:"checks"`
 }
 
 // Check is one check's cost: wall time, stage, whether its stage's total
@@ -30,6 +34,11 @@ type Check struct {
 	FilesChecked int    `json:"filesChecked"`
 	BinaryBytes  int64  `json:"binaryBytes"`
 	ErrorLines   int    `json:"errorLines"`
+	// Start and End are when the check's process started and ended, so the
+	// run's checks can be drawn on one timeline. A check that never started
+	// has neither.
+	Start *time.Time `json:"start,omitempty"`
+	End   *time.Time `json:"end,omitempty"`
 	// Reused marks a check that started no process, since its last clean
 	// pass still stood.
 	Reused bool `json:"reused,omitempty"`

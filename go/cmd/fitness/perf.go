@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/boxes"
 	"github.com/may-journal/fitness-runner/go/internal/report"
@@ -69,11 +70,13 @@ func wantsPerf(path string) bool {
 
 // perfFor builds the report only when `--json` or the CI summary reads it, so a
 // plain local run never stats the binaries.
-func perfFor(wanted bool, checks []resolved, outcomes []outcome, rows []render.Row, elapsedMs int64) perfReport {
+func perfFor(wanted bool, start time.Time, checks []resolved, outcomes []outcome, rows []render.Row, elapsedMs int64) perfReport {
 	if !wanted {
 		return perfReport{}
 	}
-	return buildPerfReport(checks, outcomes, rows, elapsedMs)
+	r := buildPerfReport(checks, outcomes, rows, elapsedMs)
+	r.Start = start
+	return r
 }
 
 // buildPerfReport pairs each check with its row, in dispatch order.
@@ -92,8 +95,18 @@ func buildPerfReport(checks []resolved, outcomes []outcome, rows []render.Row, e
 			ErrorLines:   len(rows[i].Errors),
 			Reused:       c.reused != nil,
 		}
+		r.Checks[i].Start, r.Checks[i].End = spanOf(outcomes[i])
 	}
 	return r
+}
+
+// spanOf is when o's process started and ended, or nil when it started
+// none, since such a check has no span to draw.
+func spanOf(o outcome) (start, end *time.Time) {
+	if o.started.IsZero() {
+		return nil, nil
+	}
+	return &o.started, &o.ended
 }
 
 // writePerfReport writes the report as indented JSON, creating its folder.
