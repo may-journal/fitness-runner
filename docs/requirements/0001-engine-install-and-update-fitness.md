@@ -40,7 +40,7 @@ installs
    1. GIVEN Developer has the onboarding skill linked
       1. WHEN I follow it
          1. THEN it covers adopting fitness
-         2. THEN every doc it links exists
+         2. THEN every doc heading it links exists
 6. Adds hooks to Claude settings once
    1. GIVEN Developer has a Claude Code settings file of my own
       1. WHEN I run `fitness-install --claude-settings` with it twice

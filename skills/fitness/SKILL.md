@@ -42,13 +42,13 @@ Every check keeps its truth in docs that already exist. Read them in this order,
 
 ## Read the failure
 
-The error names the check, such as `doc-template`. Find it in [the checks index](../../docs/checks.md).
+The error names the check, such as `doc-template`. Find it in [the checks index](../../docs/architecture/checks.md).
 
 ## Read the check
 
 Open `cmd/fitness-check-<name>/README.md` in the `may-journal/fitness-checks` repo. It states the rule, the exact errors and how a pass looks.
 
-A repo's own check lives in its `fitness/<name>/` folder instead, with its README beside its Go source. To add one, write it in Go on the check SDK with unit tests, as the [local checks guide](../../docs/local-checks.md) shows.
+A repo's own check lives in its `fitness/<name>/` folder instead, with its README beside its Go source. To add one, write it in Go on the check SDK with unit tests, as the [local checks guide](../../docs/architecture/local-checks.md) shows.
 
 ## Read the requirements
 
@@ -56,7 +56,7 @@ Open [docs/requirements](../../docs/requirements) and search for the check name.
 
 ## Read the architecture
 
-Open [docs/architecture](../../docs/architecture) for where the check sits. [The check protocol](../../docs/check-protocol.md) explains how checks report.
+Open [docs/architecture](../../docs/architecture) for where the check sits. [The check protocol](../../docs/architecture/checks.md) explains how checks report.
 
 ## Fix and rerun
 

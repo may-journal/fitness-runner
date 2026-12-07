@@ -122,7 +122,7 @@ var llmsPage = path.Join(docsFolder, docs.RunnerFolder, "fitness.md")
 
 // checksDocFile lists the checks the engine runs itself, among other notes
 // on checks, relative to the repository root.
-const checksDocFile = "docs/checks.md"
+const checksDocFile = "docs/architecture/checks.md"
 
 // The markers of the regions the generator writes.
 const (

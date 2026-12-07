@@ -95,7 +95,7 @@ jobs:
           VERIFIER: out/fitness-release-${{ matrix.platform }}
           FITNESS_CACHE_DIR: ${{ runner.temp }}/fitness-native-cache
         run: bin/fitness-ci run-verifier smoke
-      # Release builds run this job too; see docs/ci.md#performance-record.
+      # Release builds run this job too; see docs/architecture/ci.md#performance-record.
       - name: Record binary sizes and install time
         # The record only measures; a failed timing never blocks a release,
         # and only a finished record reaches the artifact.

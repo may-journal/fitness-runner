@@ -263,7 +263,7 @@ func Test0001_4(t *testing.T) {
 			out, code := fiRun(t, t.TempDir(), nil, "--link-skills", folder)
 			sees(t, out, code, 0, "fitness: skill "+filepath.Join(folder, "fitness")+" linked to ")
 			skill := fiFile(t, filepath.Join(folder, "fitness", "SKILL.md"))
-			sees(t, skill, 0, 0, "name: fitness\n", "](../../docs/checks.md)", "](../../docs/requirements)", "](../../docs/architecture)")
+			sees(t, skill, 0, 0, "name: fitness\n", "](../../docs/architecture/checks.md)", "](../../docs/requirements)", "](../../docs/architecture)")
 			source := filepath.Join("..", "..", "skills", "fitness")
 			if kept := fiFile(t, filepath.Join(source, "SKILL.md")); kept != skill {
 				t.Fatalf("linked fitness skill differs from the one kept in %s", source)
@@ -302,8 +302,8 @@ func Test0001_5(t *testing.T) {
 		{"the onboarding skill linked into an agent's skills folder", func(t *testing.T) {
 			t.Parallel()
 			skill := onboardingSkill(t)
-			sees(t, skill, 0, 0, "## Install and run", "docs/ci.md#download-the-go-installer", "docs/ci.md#run-checks",
-				"docs/ci.md#commit-hook", "## Read a failure", "skills/fitness/SKILL.md", "## Plans and pull requests", "fitness-check-plan-trailer/README.md")
+			sees(t, skill, 0, 0, "## Install and run", "docs/architecture/ci.md#download-the-go-installer", "docs/architecture/ci.md#run-checks",
+				"docs/architecture/ci.md#commit-hook", "## Read a failure", "skills/fitness/SKILL.md", "## Plans and pull requests", "fitness-check-plan-trailer/README.md")
 		}},
 		{"the onboarding skill linked into an agent's skills folder: every link names a file and a real heading, not a code comment, that exist in the repo", func(t *testing.T) {
 			t.Parallel()

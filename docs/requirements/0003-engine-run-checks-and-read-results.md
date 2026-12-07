@@ -49,7 +49,7 @@ runs
    1. GIVEN AI agent has fitness installed
       1. WHEN it runs `fitness list` or `explain` or `docs` or `llms` or `--help`
          1. THEN it explains each command from its comment
-         2. THEN it explains each page from go/docs Markdown
+         2. THEN each page comes from go/docs Markdown
          3. THEN a test fails drift from the code
          4. THEN it prints no em dash
 8. Judges comments as prose

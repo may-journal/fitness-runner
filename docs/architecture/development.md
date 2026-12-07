@@ -15,7 +15,7 @@ git config core.hooksPath githooks
 
 The spell-check dictionaries under [internal/spell/dict](https://github.com/may-journal/fitness-checks/blob/main/internal/spell/dict) are frozen, committed data (provenance in each file header). A Go regeneration tool that fetches dictionary sources directly is deferred to a later milestone.
 
-See [docs/architecture-index.md](architecture-index.md) for the C4 model ([docs/architecture/](architecture/)). Every check but `local-branch` is its own program in [fitness-checks](https://github.com/may-journal/fitness-checks); `go/cmd/fitness-check-local-branch` holds the one the engine judges.
+The build takes about 300ms warm. See the [architecture index](../architecture-index.md) for the C4 model. Every check but `local-branch` is its own program in [fitness-checks](https://github.com/may-journal/fitness-checks); `go/cmd/fitness-check-local-branch` holds the one the engine judges.
 
 ## Comparing two builds
 
@@ -31,23 +31,23 @@ Before any check starts, a run builds a code view and a comment view of each fil
 
 ## Generated docs
 
-People edit the runner's docs as Markdown in [go/docs](../go/docs), which the binary embeds. That holds the topics, the llms page, and the rule of `local-branch`. Only the code's own facts are generated, by one command: `go -C go generate ./cmd/fitness`.
+People edit the runner's docs as Markdown in [go/docs](../../go/docs), which the binary embeds. That holds the topics, the llms page, and the rule of `local-branch`. Only the code's own facts are generated, by one command: `go -C go generate ./cmd/fitness`.
 
-It writes the command line into `fitness`. It fills the marked regions that list the commands, the checks the engine runs itself, the topics and the config keys. Those regions sit in the llms page, the README and `docs/checks.md`, and `llms.txt` copies the llms page.
+It writes the command line into `fitness`. It fills the marked regions that list the commands, the checks the engine runs itself, the topics and the config keys. Those regions sit in the llms page, the README and `docs/architecture/checks.md`, and `llms.txt` copies the llms page.
 
-Edit the Markdown or the usage comment, never a generated region. The local [generated check](../fitness/generated/README.md) fails a generated file that is stale or edited by hand. Each subcommand needs a `//fitness:usage` line in its comment, which `fitness --help` prints, or generation fails. Two tests of requirement 0003.7 fail on a stale region, or on a subcommand or config key without a section.
+Edit the Markdown or the usage comment, never a generated region. The local [generated check](../../fitness/generated/README.md) fails a generated file that is stale or edited by hand. Each subcommand needs a `//fitness:usage` line in its comment, which `fitness --help` prints, or generation fails. Two tests of requirement 0003.7 fail on a stale region, or on a subcommand or config key without a section.
 
 ## Requirement tests
 
 `make requirements` builds the candidate for this host's platform only, then runs the requirement tests against it. Release and CI builds keep all four platforms.
 
-Three helpers in [traps_test.go](../go/requirements/traps_test.go) stage what hangs a real machine, so a test proves fitness still ends:
+Three helpers in [traps_test.go](../../go/requirements/traps_test.go) stage what hangs a real machine, so a test proves fitness still ends:
 
 - `promptingTools` puts a `git` and `ssh` on `PATH` that wait for a password, or fail at once under `GIT_TERMINAL_PROMPT=0` or `BatchMode=yes`.
 - `silentListener` accepts connections and never answers, as a proxy that drops traffic does. Use its URL as `HTTPS_PROXY` or as a registry.
 - `generatedTree` commits a temporary repo with as many tracked files as a test asks for. Nothing it writes lands in this repo.
 
-CI splits the tests over two `requirements` jobs per platform with [tests/requirements-shard.sh](../tests/requirements-shard.sh). `sh tests/requirements-shard.sh 1 2` runs the first half against the candidate in `FITNESS_INSTALL`.
+CI splits the tests over two `requirements` jobs per platform with [tests/requirements-shard.sh](../../tests/requirements-shard.sh). `sh tests/requirements-shard.sh 1 2` runs the first half against the candidate in `FITNESS_INSTALL`.
 
 ### Large trees
 
@@ -57,6 +57,6 @@ To time every check on large trees, run `FITNESS_TREE_SIZES=10000,100000,500000 
 
 ## Skills
 
-Each skill is a folder under [skills](../skills) with a `SKILL.md`, named for its topic, as [ADR 0011](https://github.com/may-journal/fitness-runner/issues/863) decides. The [fitness skill](../skills/fitness/SKILL.md) teaches how to read any failing check, so no check has a skill of its own. Release bundles carry every skill, and `fitness-install --link-skills <folder>` links each into an agent's skills folder; run it again after an upgrade. `fitness-install --claude-settings <file>` adds the fitness skill's hooks to a Claude Code settings file.
+Each skill is a folder under [skills](../../skills) with a `SKILL.md`, named for its topic, as [ADR 0011](https://github.com/may-journal/fitness-runner/issues/863) decides. The [fitness skill](../../skills/fitness/SKILL.md) teaches how to read any failing check, so no check has a skill of its own. Release bundles carry every skill, and `fitness-install --link-skills <folder>` links each into an agent's skills folder; run it again after an upgrade. `fitness-install --claude-settings <file>` adds the fitness skill's hooks to a Claude Code settings file.
 
 A skill links the docs that hold the rules and copies none of them.

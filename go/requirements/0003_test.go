@@ -887,8 +887,8 @@ func Test0003_7(t *testing.T) {
 			if len(readmes) > 0 {
 				t.Errorf("check READMEs remain in this repo: %v", readmes)
 			}
-			if !strings.Contains(repoFile(t, "docs/checks.md"), "https://github.com/may-journal/fitness-checks") {
-				t.Error("docs/checks.md does not link fitness-checks, where each check's README lives")
+			if !strings.Contains(repoFile(t, "docs/architecture/checks.md"), "https://github.com/may-journal/fitness-checks") {
+				t.Error("docs/architecture/checks.md does not link fitness-checks, where each check's README lives")
 			}
 		}},
 		{"reads the command list in the README", func(t *testing.T) {

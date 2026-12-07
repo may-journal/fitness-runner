@@ -204,7 +204,7 @@ Numbers on classes and letters on relationships match the callout table.
 fitness-runner/
   .fitnessrc.json              the dogfood exceptions + options
   .github/                     CI and the tag-triggered release workflow
-  docs/                        C4 architecture (this folder), plans, research
+  docs/                        C4 architecture (this folder) and requirements
   go/
     go.mod                     single module, stdlib-only
     cmd/fitness/               the one fitness binary: runner and local-branch
@@ -235,4 +235,4 @@ consumer-repo/                 (not in this monorepo)
 
 ## Development in this repo
 
-`mkdir -p bin && go build -o bin ./cmd/...` from `go/` is the whole toolchain (about 300ms warm). `go/bin/fitness` runs the suite this repo gates its own commits on, driven by `.fitnessrc.json`. The pre-commit hook builds and runs the suite. `go test ./...` covers everything; there are no node scripts left.
+[Development](development.md) gives the build, test and hook commands.

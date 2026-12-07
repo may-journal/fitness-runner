@@ -25,8 +25,8 @@
 //
 //	func main() { check.Main(Rule) }
 //
-// Main speaks the check protocol (docs/check-protocol.md) and reports a panic
-// as info; Judge and Test run a check in a unit test (docs/local-checks.md).
+// Main speaks the check protocol (docs/architecture/checks.md) and reports a panic
+// as info; Judge and Test run a check in a unit test (docs/architecture/local-checks.md).
 package check
 
 import (
