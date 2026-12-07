@@ -147,11 +147,11 @@ type outcome struct {
 	cut bool
 	// neverStarted marks a check its stage's total ran out before.
 	neverStarted bool
-	// ended is when the check's process finished.
-	ended    time.Time
-	crashed  string
-	exit     int
-	startErr string
+	// started and ended are when the check's process started and finished.
+	started, ended time.Time
+	crashed        string
+	exit           int
+	startErr       string
 }
 
 //go:generate go run ../fitness-release checks --root ../../..
@@ -494,7 +494,7 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	totals.Ms = time.Since(start).Milliseconds()
 	breach := breachLine(checks, outcomes, rows)
 	found := allFindings(checks, outcomes, rows)
-	perf := perfFor(wantsPerf(perfPath), checks, outcomes, rows, totals.Ms)
+	perf := perfFor(wantsPerf(perfPath), start, checks, outcomes, rows, totals.Ms)
 	rows, found = withSkipped(all, rows, found, leftOut{skipped: skipped, failedFetches: failedFetches}, &totals)
 	printSummary(rows, totals, breach)
 	skipped.list(humanOut(totals))
@@ -1307,7 +1307,7 @@ func runOne(root string, c resolved, ends stageEnds, passthrough, env []string, 
 	timedOut := waitWithBudget(cmd, live.limit)
 	ms := ranMs(c, live.start, timedOut, cut)
 
-	o := outcome{ms: ms, ended: time.Now(), stderr: w.stderr, timedOut: timedOut, cut: timedOut && cut}
+	o := outcome{ms: ms, started: live.start, ended: time.Now(), stderr: w.stderr, timedOut: timedOut, cut: timedOut && cut}
 	if timedOut {
 		return o
 	}

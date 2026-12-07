@@ -138,7 +138,7 @@ func judgeBlob(root string, req blobRequest, checks []resolved, skipped skipGrou
 	out := humanOut(totals)
 	skipped.list(out)
 	listSkipped(out, "does not apply to this text", notApplying)
-	perf := perfFor(wantsPerf(req.perfPath), checks, outcomes, rows, totals.Ms)
+	perf := perfFor(wantsPerf(req.perfPath), start, checks, outcomes, rows, totals.Ms)
 	return withPerfReport(req.perfPath, perf, finish(rows, found, perf, totals))
 }
 

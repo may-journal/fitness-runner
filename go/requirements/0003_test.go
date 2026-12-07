@@ -818,6 +818,7 @@ func Test0003_6(t *testing.T) {
 			if strings.Join(names, " ") != "pause markdown-links" {
 				t.Errorf("fitness perf must list each check slowest first, got %v:\n%s", names, out)
 			}
+			placesOnTimeline(t, record)
 		}},
 		{"a repo whose checks pass", func(t *testing.T) {
 			t.Parallel()
