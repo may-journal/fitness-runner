@@ -1185,9 +1185,9 @@ func inlineMatch(args []string, i int, argName string) (value string, consumed i
 	return "", 1
 }
 
-// runPool executes every check inside ends, printing the progress line as
-// each starts and the heartbeat while they run. Test runners start first,
-// beside the fast checks, and outcomes stay in catalog order.
+// runPool starts every check inside ends at once in startOrder, so none
+// waits for a slot. It prints the progress line as each starts and the
+// heartbeat while they run, and outcomes stay in catalog order.
 func runPool(root string, checks []resolved, passthrough, env []string, ends stageEnds) []outcome {
 	outcomes := make([]outcome, len(checks))
 	out := newStreams(len(checks))
@@ -1195,42 +1195,18 @@ func runPool(root string, checks []resolved, passthrough, env []string, ends sta
 	if heartbeat {
 		defer startHeartbeat(heartbeatEvery)()
 	}
-	sem := make(chan struct{}, par.Processes())
 	var wg sync.WaitGroup
-	start := func(i int, enter func() (release func())) {
+	for _, i := range startOrder(checks) {
+		fmt.Fprintf(os.Stderr, "  → %s\n", checks[i].name)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer enter()()
 			outcomes[i] = runOne(root, checks[i], ends, passthrough, env, out.watch(i, heartbeat))
 			out.finish(i)
 		}()
 	}
-	startWaiting(checks, start)
-	for _, i := range startOrder(checks) {
-		release := acquire(sem, checks[i])
-		fmt.Fprintf(os.Stderr, "  → %s\n", checks[i].name)
-		if !waitsOnline(checks[i]) {
-			start(i, func() func() { return release })
-		}
-	}
 	wg.Wait()
 	return outcomes
-}
-
-// startWaiting starts each check that waits on the network before any
-// other, one slot per core among themselves. Its progress line keeps its
-// place in the order, so it may print after the check began.
-func startWaiting(checks []resolved, start func(i int, enter func() (release func()))) {
-	slots := make(chan struct{}, par.Processes())
-	for i, c := range checks {
-		if waitsOnline(c) {
-			start(i, func() func() {
-				slots <- struct{}{}
-				return func() { <-slots }
-			})
-		}
-	}
 }
 
 // waitsOnline reports a fast check that reads GitHub or the network. It
@@ -1239,35 +1215,29 @@ func waitsOnline(c resolved) bool {
 	return stageOf(c) != checkkit.StageTests && readsOnline(c.desc)
 }
 
-// acquire takes a pool slot for a fast check and returns what frees it. A
-// test runner or a check waiting on the network takes none.
-func acquire(sem chan struct{}, c resolved) (release func()) {
-	if stageOf(c) == checkkit.StageTests || waitsOnline(c) {
-		return func() {}
-	}
-	sem <- struct{}{}
-	return func() { <-sem }
-}
-
-// startOrder lists check indices with the test runners first, since they
-// take longest, keeping catalog order within each stage.
+// startOrder lists check indices by startRank, keeping catalog order
+// within each rank.
 func startOrder(checks []resolved) []int {
 	order := make([]int, len(checks))
 	for i := range order {
 		order[i] = i
 	}
 	slices.SortStableFunc(order, func(a, b int) int {
-		return cmp.Compare(stageRank(checks[a]), stageRank(checks[b]))
+		return cmp.Compare(startRank(checks[a]), startRank(checks[b]))
 	})
 	return order
 }
 
-// stageRank orders the test stage before the fast one.
-func stageRank(c resolved) int {
-	if stageOf(c) == checkkit.StageTests {
+// startRank starts the checks that wait on GitHub or the network first,
+// since they wait longest, then the test runners, then the rest.
+func startRank(c resolved) int {
+	switch {
+	case waitsOnline(c):
 		return 0
+	case stageOf(c) == checkkit.StageTests:
+		return 1
 	}
-	return 1
+	return 2
 }
 
 // runOne execs a single check in its own process group, and kills the group

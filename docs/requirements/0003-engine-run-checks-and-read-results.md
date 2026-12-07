@@ -33,7 +33,7 @@ runs
 4. Overlaps slow checks
    1. GIVEN Developer has slow checks
       1. WHEN fitness runs
-         1. THEN they overlap
+         1. THEN all start at once
          2. THEN a check past its stage's total stops named with its time
 5. Shows findings in Actions
    1. GIVEN Developer has a run in GitHub Actions

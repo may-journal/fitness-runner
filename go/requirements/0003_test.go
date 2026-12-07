@@ -370,8 +370,7 @@ func Test0003_4(t *testing.T) {
 	cases{
 		{"slow checks, one of them a test runner", func(t *testing.T) {
 			t.Parallel()
-			// slow-zz is a test runner but sits last in catalog order, so it would
-			// wait for a free pool slot.
+			// slow-zz is a test runner but sits last in catalog order.
 			stages := map[string]string{"slow-zz": "tests"}
 			for i := range runtime.NumCPU() {
 				stages[fmt.Sprintf("slow-%02d", i)] = "fast"
@@ -379,8 +378,7 @@ func Test0003_4(t *testing.T) {
 			out, code, stamps := timedRun(t, stages)
 			sees(t, out, code, 0, fmt.Sprintf("All %d checks passed", len(strings.Fields(catalogRows))+len(stages)))
 			describes, runs := stamps.phase(t, "describe", stages), stamps.phase(t, "run", stages)
-			// One core gives the pool one slot, so only there may steps not overlap.
-			if runtime.NumCPU() > 1 && overlapping(describes) < 2 {
+			if overlapping(describes) < 2 {
 				t.Errorf("the describe steps must overlap, but none started before the first ended: %v", describes)
 			}
 			if long, first := runs["slow-zz"], earliestEnd(runs, "slow-zz"); !long.start.Before(first) {
@@ -388,7 +386,7 @@ func Test0003_4(t *testing.T) {
 			}
 			keepsCatalogOrder(t, out, slices.Sorted(maps.Keys(stages)))
 			showsProgress(t)
-			runnerTakesNoSlot(t)
+			startsAllAtOnce(t)
 		}},
 		{"a started check, like `cspell` or `duplicate-code` on 20,000 files, past the fast total, or whose git or ssh prompts", func(t *testing.T) {
 			t.Parallel()
@@ -488,7 +486,7 @@ func Test0003_4(t *testing.T) {
 				t.Errorf("the wait on the test runner must spend none of the fast total:\n%s", out)
 			}
 		}},
-		{"more checks that run past the fast total than the run starts at once", func(t *testing.T) {
+		{"more checks that run past the fast total than the machine has cores", func(t *testing.T) {
 			t.Parallel()
 			files := localCheck("late", passing)
 			var names []string
@@ -499,9 +497,10 @@ func Test0003_4(t *testing.T) {
 			}
 			repo := example(t, "happyRepo", files)
 			out, code := fitness(t, repo, []string{fastTotal(1000)}, "--policy=external", "--checks="+strings.Join(append(names, "late"), ","))
-			sees(t, out, code, 1, "Stopped at the 1s fast total", "not run: the 1s fast total ran out before it started")
-			if late := row(out, "late"); !strings.Contains(late, "│ info ") {
-				t.Errorf("a check the fast total never let start must not fail, got row %q:\n%s", late, out)
+			sees(t, out, code, 1, "Stopped at the 1s fast total")
+			absentText(t, out, "not run")
+			if late := row(out, "late"); !strings.Contains(late, "passed") {
+				t.Errorf("every check starts at once, so one beside the hung ones must still pass, got row %q:\n%s", late, out)
 			}
 		}},
 	}.run(t)
