@@ -38,7 +38,14 @@ const sourceModule = "github.com/may-journal/fitness-runner/go/cmd/..."
 var goDirect = actions.Call{Env: []string{"GOPRIVATE=" + strings.Trim(env("GOPRIVATE")+",github.com/may-journal", ",")}}
 
 func indexKey(step actions.Step, _ []string) error {
-	index, err := actions.Call{}.Raw("curl", "-fsSL", "--retry", "3", checkIndex)
+	// Publishing deletes the index before it uploads the new one.
+	// A read in that gap gets a 404, so it tries again.
+	var index []byte
+	err := checkkit.Retry(context.Background(), "the release index read", func() (bool, error) {
+		var err error
+		index, err = actions.Call{}.Raw("curl", "-fsSL", "--retry", "3", checkIndex)
+		return true, err
+	})
 	if err != nil {
 		actions.Warning("Could not read the release index, so the checks cache is not restored.")
 		return nil
