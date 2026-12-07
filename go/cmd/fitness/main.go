@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/internal/metadata"
 	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -128,9 +129,6 @@ type resolved struct {
 	// required makes the check's internal error fail the run, as
 	// requiredChecks or --require asked.
 	required bool
-	// reused is the check's saved clean pass when its inputs still hash the
-	// same, so this stage starts no process for it.
-	reused *savedPass
 }
 
 // outcome is one finished check, in dispatch order.
@@ -423,14 +421,11 @@ func runSelected(s setup, argv []string) stageResult {
 
 // startGitReads starts the git reads every run opens with, beside the
 // selection of its checks. A run of the whole suite also lists the tracked
-// files, and the changed ones that key a reused pass.
+// files.
 func startGitReads(root string, argv []string) {
 	gitx.Repo(root).Ahead(gitx.OpeningCalls()...)
 	if spec, _ := parseArgv(argv); spec == "" && trackedAhead == nil {
 		trackedAhead = walkfs.PrepareTracked(root)
-		if mayReuse() {
-			gitx.Repo(root).Ahead(gitx.UnstagedCall)
-		}
 	}
 }
 
@@ -472,13 +467,11 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	if err != nil {
 		return setupFailed(err)
 	}
-	changed := startUnstaged(root, checks, tracked)
 	all := checks
 	checks, skipped := applicable(root, checks, env, tracked.Paths)
 	checks, failedFetches := withoutFailedFetches(checks)
-	checks, passes := reusePasses(root, checks, passthrough, env, tracked, changed)
-	tracked, env = withViews(root, started(checks), env, tracked)
-	tracked, env = withTestScan(root, started(checks), env, tracked)
+	tracked, env = withViews(root, checks, env, tracked)
+	tracked, env = withTestScan(root, checks, env, tracked)
 	defer tracked.Remove()
 	defer stopOnInterrupt(tracked.Remove)()
 	hint := scopeHint(env, tracked.Files)
@@ -488,7 +481,6 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	fmt.Fprintln(os.Stderr, "Running checks:")
 	outcomes := runPool(root, checks, passthrough, env, clock.start(start))
 	clock.spend(start, checks, outcomes)
-	passes.keep(checks, outcomes)
 
 	rows, totals := summarize(checks, outcomes, hint)
 	totals.Ms = time.Since(start).Milliseconds()
@@ -853,7 +845,7 @@ func retryOverran(checks []resolved) {
 			again = append(again, i)
 		}
 	}
-	retried := par.Map(len(again), par.Processes(), func(k int) resolved {
+	retried := par.Map(len(again), len(again), func(k int) resolved {
 		return describeCheck(checks[again[k]].name, checks[again[k]].prog)
 	})
 	for k, i := range again {
@@ -876,7 +868,7 @@ func isScript(bin string) bool {
 
 // describeCheck runs one check's --describe handshake.
 func describeCheck(name string, prog checkkit.Program) resolved {
-	desc, describeErr, overran := describeOnce(prog)
+	desc, describeErr, overran := describe(prog)
 	r := asLocal(resolved{name: name, prog: prog, desc: desc, describeErr: describeErr, overran: overran})
 	if describeErr == "" {
 		r.needs = cmp.Or(r.needs, protocolMismatch(name, desc), unhonored(name, desc))
@@ -909,7 +901,7 @@ func protocolVar() string {
 }
 
 // describeAll resolves each named program: a built-in check in this process,
-// and every other through its --describe handshake, side by side.
+// and every other through its --describe handshake, all at once.
 func describeAll(names []string, progs []checkkit.Program) []resolved {
 	checks := make([]resolved, len(names))
 	var spawned []int
@@ -924,7 +916,7 @@ func describeAll(names []string, progs []checkkit.Program) []resolved {
 		}
 		spawned = append(spawned, i)
 	}
-	described := par.Map(len(spawned), par.Processes(), func(k int) resolved {
+	described := par.Map(len(spawned), len(spawned), func(k int) resolved {
 		return describeCheck(names[spawned[k]], progs[spawned[k]])
 	})
 	for k, i := range spawned {
@@ -950,10 +942,13 @@ func describeBuiltin(name string, prog checkkit.Program) (resolved, bool) {
 // describeFailed starts the info note of a check that gave no metadata.
 const describeFailed = "--describe gave no metadata, so the check ran with defaults: "
 
-// describe asks a check binary for its metadata, returning the zero value and
-// an info note on failure. The handshake gets its own short budget and kill,
-// and overran reports one killed at it.
+// describe asks a program once per process for its metadata, or gives a note.
+// overran reports a handshake its short budget killed.
 func describe(prog checkkit.Program) (d checkkit.Describe, note string, overran bool) {
+	key := prog.Path + "\x00" + prog.Name
+	if saved, ok := handshakes.Load(key); ok {
+		return saved.(checkkit.Describe), "", false
+	}
 	line, note, overran := describeLine(prog)
 	if note != "" {
 		return d, note, overran
@@ -961,12 +956,21 @@ func describe(prog checkkit.Program) (d checkkit.Describe, note string, overran 
 	if err := json.Unmarshal(line, &d); err != nil {
 		return checkkit.Describe{}, describeFailed + err.Error(), false
 	}
+	handshakes.Store(key, d)
 	return d, "", false
 }
 
-// describeLine runs prog with --describe and returns the JSON line it printed,
-// or the note saying why it gave none.
+// handshakes holds each answer this process read, by program path and name.
+var handshakes sync.Map
+
+// describeLine is prog's describe line: the one its release published beside
+// it, else the one it prints for --describe. note says why it gave none.
 func describeLine(prog checkkit.Program) (line []byte, note string, overran bool) {
+	if prog.Name == "" {
+		if line, ok := distribution.ReadPublished(prog.Path); ok {
+			return line, "", false
+		}
+	}
 	cmd := prog.Command("--describe")
 	cmd.Env = append(os.Environ(), protocolVar())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -1204,7 +1208,7 @@ func runPool(root string, checks []resolved, passthrough, env []string, ends sta
 		go func() {
 			defer wg.Done()
 			defer enter()()
-			outcomes[i] = runOrReuse(root, checks[i], ends, passthrough, env, out.watch(i, heartbeat))
+			outcomes[i] = runOne(root, checks[i], ends, passthrough, env, out.watch(i, heartbeat))
 			out.finish(i)
 		}()
 	}
@@ -1270,15 +1274,6 @@ func stageRank(c resolved) int {
 		return 0
 	}
 	return 1
-}
-
-// runOrReuse answers with c's saved pass when the stage reuses it, and
-// runs the check otherwise.
-func runOrReuse(root string, c resolved, ends stageEnds, passthrough, env []string, w watch) outcome {
-	if c.reused != nil {
-		return reusedOutcome(c.reused, w.stderr)
-	}
-	return runOne(root, c, ends, passthrough, env, w)
 }
 
 // runOne execs a single check in its own process group, and kills the group

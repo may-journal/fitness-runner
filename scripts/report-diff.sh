@@ -5,7 +5,7 @@
 # Usage: sh scripts/report-diff.sh <base fitness> <new fitness> <work tree>
 
 # It runs `fitness --all` with the first build, then twice with the second.
-# The last run reuses the passes the one before it saved.
+# The second run of the new build must report as the first did.
 
 # It prints each run's total line, wall time and peak memory, then `same` or
 # the diff. Nothing is written to the tree.
@@ -48,8 +48,8 @@ run() { # run <fitness> <name> runs the build that starts name once.
 }
 run "$base" base
 run "$new" new
-run "$new" new-reused
-if diff "$work/base.txt" "$work/new.txt" && diff "$work/base.txt" "$work/new-reused.txt"; then
+run "$new" new-again
+if diff "$work/base.txt" "$work/new.txt" && diff "$work/base.txt" "$work/new-again.txt"; then
   echo same
 else
   exit 1

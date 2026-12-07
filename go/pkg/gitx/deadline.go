@@ -79,17 +79,6 @@ func indexEntry(line string) (IndexEntry, bool) {
 	return IndexEntry{Mode: mode, Blob: blob, Path: path, Unwatched: unwatched}, ok
 }
 
-// UnstagedCall lists the tracked files whose work tree copy differs from
-// the index, for Ahead.
-var UnstagedCall = []string{"diff-files", "--name-only", "--relative", "-z"}
-
-// Unstaged returns the tracked paths git finds changed, deleted or newly
-// stamped since they were staged. Git compares each file's stamp with the
-// index, and reads only a file whose stamp differs.
-func (r Repo) Unstaged() ([]string, error) {
-	return r.rawNames(UnstagedCall...)
-}
-
 // GitPath returns the absolute path git uses for name inside the git
 // directory, such as index or hooks/commit-msg.
 func (r Repo) GitPath(name string) (string, error) {

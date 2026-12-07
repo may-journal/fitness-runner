@@ -592,7 +592,6 @@ type perfCheck struct {
 	FilesChecked int       `json:"filesChecked"`
 	BinaryBytes  int64     `json:"binaryBytes"`
 	ErrorLines   int       `json:"errorLines"`
-	Reused       bool      `json:"reused"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -1439,26 +1438,12 @@ func specNames(spec ast.Spec) []string {
 	return names
 }
 
-// reusedPass asserts a second run reused the pass was, the first run's, as
-// now: with no process started, and the same file count.
-func reusedPass(t *testing.T, was, now perfCheck) {
+// startsEvery asserts each check in report started a process of its own.
+func startsEvery(t *testing.T, report perfReport) {
 	t.Helper()
-	was.Ms, now.Ms = 0, 0
-	was.Start, was.End = time.Time{}, time.Time{}
-	first, again := was, was
-	first.Ok, first.Reused, again.Reused = true, false, true
-	if was != first || now != again {
-		t.Errorf("a second run must reuse the pass of %s with its file count, got %+v after %+v", now.Name, now, was)
-	}
-}
-
-// noneReused asserts a full run in repo with env starts every check.
-func noneReused(t *testing.T, repo string, env ...string) {
-	t.Helper()
-	_, report := withReport(t, repo, env...)
 	for _, c := range report.Checks {
-		if c.Reused {
-			t.Errorf("a run with %s must start every check, but it reused %s", env[0], c.Name)
+		if c.Start.IsZero() {
+			t.Errorf("every run must start every check, but %s started no process", c.Name)
 		}
 	}
 }

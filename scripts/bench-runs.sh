@@ -6,14 +6,14 @@
 # The checks folder is the one `sh tests/install-checks.sh` prints.
 
 # Each run drops the variables hyperfine sets per run. A user's terminal
-# lacks them, and a check may key its own reuse on them.
+# lacks them.
 
 # BASE_CHECKS and NEW_CHECKS, when set, replace it for each build, to time
 # two builds of the checks under one fitness.
 
 # Each build runs each case 10 times unless runs says otherwise.
 
-# Cases is a list from cold, warm, markdown, code and hook, all by default.
+# Cases is a list from cold, warm, nocache, markdown, code and hook, all by default.
 
 # It clones the work tree and edits only the clone.
 
@@ -22,6 +22,9 @@
 # cold: the build's cache folder is removed before each run.
 
 # warm: nothing changed since the build's last run.
+
+# nocache: warm, with FITNESS_NO_CACHE=1 set for both builds, which a build
+# that reuses no result ignores.
 
 # markdown: README.md, or the first tracked Markdown file, gains a new line for one run.
 
@@ -52,7 +55,7 @@ new="$(abs "$2")"
 checks="$(cd "$3" && pwd)"
 tree="$4"
 runs="${5:-10}"
-cases="${6:-cold warm markdown code hook}"
+cases="${6:-cold warm nocache markdown code hook}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 git clone -q "$tree" "$work/repo"
@@ -80,13 +83,15 @@ cmd() { # cmd <build> <case> prints the timed command.
   if [ "$2" = hook ]; then
     echo "cd '$hook_tree' && $drop FITNESS_CACHE_DIR='$work/hook-$1' FITNESS_CHECKS_DIR='$dir' '$(eval echo "\$$1")' claude-hook <'$work/event'"
   else
-    echo "cd '$repo' && $drop NO_COLOR=1 FITNESS_CACHE_DIR='$work/cache-$1' FITNESS_CHECKS_DIR='$dir' '$(eval echo "\$$1")' --all"
+    nocache=""
+    if [ "$2" = nocache ]; then nocache="FITNESS_NO_CACHE=1 "; fi
+    echo "cd '$repo' && $drop NO_COLOR=1 ${nocache}FITNESS_CACHE_DIR='$work/cache-$1' FITNESS_CHECKS_DIR='$dir' '$(eval echo "\$$1")' --all"
   fi
 }
 prep() { # prep <build> <case> prints what runs before each timed run.
   case "$2" in
   cold) echo "rm -rf '$work/cache-$1'" ;;
-  warm) echo "true" ;;
+  warm | nocache) echo "true" ;;
   markdown) echo "$next; printf '\nA short note %s.\n' \$n >>'$repo/$markdown'" ;;
   code) echo "$next; printf '\n// A short note %s.\n' \$n >>'$repo/$code'" ;;
   hook) echo "rm -rf '$work/hook-$1'; $next; printf 'A short note %s.\n' \$n >'$hook_tree/note.md'; printf '$event' \$n >'$work/event'" ;;

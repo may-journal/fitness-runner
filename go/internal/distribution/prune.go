@@ -1,7 +1,6 @@
 package distribution
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -106,25 +105,26 @@ func Prune(cache string, inUse []string, online func() bool) []string {
 	p.prune(filepath.Join(root, checksFolder), nil)
 	p.prune(root, bundleKey)
 	p.prune(root, stagedSet)
-	pruneDescribes(filepath.Join(root, DescribesFolder))
-	// No pass older than a day is reused, and a branch idle for a month
-	// starts its reads without a hint.
-	pruneOlder(filepath.Join(root, ResultsFolder), 24*time.Hour)
+	removeRetired(root)
+	// A branch idle for a month starts its reads without a hint.
 	pruneOlder(filepath.Join(root, BranchHintsFolder), 30*24*time.Hour)
 	return append(p.removed, pruneSuperseded(root, keep)...)
 }
-
-// DescribesFolder holds one saved `--describe` answer per check program,
-// under the cache folder.
-const DescribesFolder = "describes"
 
 // BranchHintsFolder holds one file per branch naming the issues its last
 // local-branch run read, under the cache folder.
 const BranchHintsFolder = "branch-hints"
 
-// ResultsFolder holds one file of saved clean passes per repo, under the
-// cache folder.
-const ResultsFolder = "results"
+// retiredFolders held saved `--describe` answers and clean passes that
+// earlier releases reused between runs. No run reads them now.
+var retiredFolders = []string{"describes", "results"}
+
+// removeRetired deletes the retired folders under root.
+func removeRetired(root string) {
+	for _, gone := range retiredFolders {
+		_ = os.RemoveAll(filepath.Join(root, gone))
+	}
+}
 
 // pruneOlder deletes each file in dir that no run has written for age.
 func pruneOlder(dir string, age time.Duration) {
@@ -132,22 +132,6 @@ func pruneOlder(dir string, age time.Duration) {
 	for _, e := range entries {
 		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > age {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
-		}
-	}
-}
-
-// pruneDescribes deletes each saved answer in dir whose check program is
-// gone, and any file a stopped write left there.
-func pruneDescribes(dir string) {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		file := filepath.Join(dir, e.Name())
-		var saved struct {
-			Path string `json:"path"`
-		}
-		data, err := os.ReadFile(file)
-		if err != nil || json.Unmarshal(data, &saved) != nil || !exists(saved.Path) {
-			_ = os.Remove(file)
 		}
 	}
 }
