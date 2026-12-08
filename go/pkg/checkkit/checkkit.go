@@ -155,7 +155,7 @@ type Describe struct {
 	// apply, such as package.json; empty needs none.
 	Needs string `json:"needs,omitempty"`
 	// Requires lists what the check needs beyond the documents it judges, and
-	// a run lacking one skips the check: docs/architecture/checks.md lists when.
+	// a run lacking one skips the check: docs/architecture/03-components.md lists when.
 	Requires []Requirement `json:"requires,omitempty"`
 	// MinFitness is the oldest fitness release, as major.minor.patch, that runs
 	// the check as written. An older one stops the run and names the upgrade.

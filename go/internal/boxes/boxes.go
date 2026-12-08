@@ -1,5 +1,5 @@
 // Package boxes draws a `fitness --json` report as a static HTML diagram with
-// one box per check, as docs/architecture/ci.md#box-diagram describes.
+// one box per check, as docs/architecture/03-components.md#box-diagram describes.
 package boxes
 
 import (

@@ -55,3 +55,7 @@ Numbers on nodes and letters on arrows match the callout table.
 | D   | Installed fitness-checks programs exec the underlying CLIs.                                           | Orchestration, not reimplementation.                                |
 | E   | CI builds or downloads the binaries and runs `fitness`.                                               | Same command as local.                                              |
 | F   | Non-zero exit fails the pipeline.                                                                     | Pass/fail is deterministic, not LLM-judged.                         |
+
+## Decisions and research
+
+Architecture decisions live in `ADR` issues, each one in force linked from the `fitness/adr-NNNN/` check that keeps it. [ADR 0003: Native GitHub workflow feedback](https://github.com/may-journal/fitness-runner/issues/855) sets the reporting contract for every workflow. Research lives in `Research` issues, such as the [Wardley maps](https://github.com/may-journal/fitness-runner/issues/1181), the [competition](https://github.com/may-journal/fitness-runner/issues/1180) and the [prose study](https://github.com/may-journal/fitness-runner/issues/1179) behind the `text-readability` check. Implementation history lives in `Plan` issues.
