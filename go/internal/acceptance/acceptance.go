@@ -4,6 +4,7 @@
 package acceptance
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -79,8 +81,34 @@ func Example(t *testing.T, name string, files map[string]string) string {
 	if err := os.CopyFS(repo, os.DirFS(filepath.Join(examples(t), name))); err != nil {
 		t.Fatal(err)
 	}
-	Commit(t, repo, files, "docs(readme): add readme")
+	Write(t, repo, files)
+	roomyBudget(t, repo)
+	Commit(t, repo, nil, "docs(readme): add readme")
 	return repo
+}
+
+// testBudgetMs is the run budget of an example whose Given sets none. Many
+// runs at once measure the machine, not the repo, and 0012.1 proves budgets.
+const testBudgetMs = 120000
+
+// roomyBudget sets runBudgetMs to testBudgetMs in repo's config unless it
+// sets one. A missing config, or one that is no JSON object, stays as written.
+func roomyBudget(t *testing.T, repo string) {
+	t.Helper()
+	path := filepath.Join(repo, ".fitnessrc.json")
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return
+	}
+	MustDo(t, err)
+	var config map[string]json.RawMessage
+	if json.Unmarshal(raw, &config) != nil || config == nil || config["runBudgetMs"] != nil {
+		return
+	}
+	config["runBudgetMs"] = json.RawMessage(strconv.Itoa(testBudgetMs))
+	data, err := json.MarshalIndent(config, "", "  ")
+	MustDo(t, err)
+	MustDo(t, os.WriteFile(path, append(data, '\n'), 0o644))
 }
 
 // examples is the repo's tests/examples, beside the Go module that holds the
@@ -196,13 +224,13 @@ func Started(t *testing.T, build func() *exec.Cmd, run func(*exec.Cmd) error) *e
 	}
 }
 
-// UserEnv is this process's environment without the CI job's GITHUB_*
+// UserEnv is this process's environment without the CI job's CI and GITHUB_*
 // variables, which a user's own terminal lacks. It names a local API host in
 // front of GitHub's.
 func UserEnv() []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "GITHUB_") {
+		if !strings.HasPrefix(kv, "GITHUB_") && !strings.HasPrefix(kv, "CI=") {
 			env = append(env, kv)
 		}
 	}

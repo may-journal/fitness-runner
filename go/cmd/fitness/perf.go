@@ -68,35 +68,75 @@ func wantsPerf(path string) bool {
 	return path != "" || isGitHubActions()
 }
 
-// perfFor builds the report only when `--json` or the CI summary reads it, so a
-// plain local run never stats the binaries.
+// perfFor builds the report every run proves itself by, and stats the
+// binaries only when `--json` or the CI summary reads the sizes.
 func perfFor(wanted bool, start time.Time, checks []resolved, outcomes []outcome, rows []render.Row, elapsedMs int64) perfReport {
-	if !wanted {
-		return perfReport{}
-	}
 	r := buildPerfReport(checks, outcomes, rows, elapsedMs)
 	r.Start = start
+	if wanted {
+		withSizes(&r, checks)
+	}
 	return r
 }
 
 // buildPerfReport pairs each check with its row, in dispatch order.
 func buildPerfReport(checks []resolved, outcomes []outcome, rows []render.Row, elapsedMs int64) perfReport {
-	runner, _ := os.Executable()
-	r := perfReport{ElapsedMs: elapsedMs, RunnerBytes: fileBytes(runner), Checks: make([]perfCheck, len(checks))}
+	r := perfReport{ElapsedMs: elapsedMs, Checks: make([]perfCheck, len(checks))}
 	for i, c := range checks {
+		o := outcomes[i]
 		r.Checks[i] = perfCheck{
 			Name:         c.name,
 			Ok:           rows[i].Ok,
 			Ms:           rows[i].Ms,
 			Stage:        stageOf(c),
-			TimedOut:     outcomes[i].timedOut,
+			TimedOut:     o.timedOut,
 			FilesChecked: rows[i].FilesChecked,
-			BinaryBytes:  fileBytes(c.prog.Path),
 			ErrorLines:   len(rows[i].Errors),
+			ProcessorMs:  o.cpu.Milliseconds(),
+			NotStarted:   o.neverStarted || o.startErr != "",
+			Reused:       o.reused,
+			Cached:       o.cached,
 		}
-		r.Checks[i].Start, r.Checks[i].End = spanOf(outcomes[i])
+		r.Checks[i].Start, r.Checks[i].End = spanOf(o)
 	}
 	return r
+}
+
+// proven fails each row whose check did not prove it judged in this run,
+// with its report entry. A kept result hides what changed since.
+func proven(rows []render.Row, totals render.Totals, r *perfReport) ([]render.Row, render.Totals) {
+	failed := false
+	for i, c := range r.Checks {
+		if why := c.Unproven(); why != "" {
+			rows[i] = render.Row{Name: rows[i].Name, FilesChecked: -1, Ms: rows[i].Ms, Errors: []string{reuseFix(boxes.Doubt{Check: c.Name, Why: why})}}
+			r.Checks[i].Ok, r.Checks[i].ErrorLines = false, 1
+			failed = true
+		}
+	}
+	if !failed {
+		return rows, totals
+	}
+	tally := render.Totals{Ms: totals.Ms}
+	for _, row := range rows {
+		tally.Add(row)
+	}
+	return rows, tally
+}
+
+// reuseFix is the failure line for a check whose result is unproven: what
+// is wrong, why the rule exists, and the next step.
+func reuseFix(d boxes.Doubt) string {
+	return d.String() + ". Every run judges every file afresh, because a result kept from an earlier run hides what changed since. " +
+		"Next: make " + d.Check + " start its own process and judge in this run, drop any reused or cached field from its result, then run fitness again."
+}
+
+// withSizes adds the runner's and each check's binary size to r.
+func withSizes(r *perfReport, checks []resolved) {
+	runner, _ := os.Executable()
+	r.RunnerBytes = fileBytes(runner)
+	for i, c := range checks {
+		r.Checks[i].BinaryBytes = fileBytes(c.prog.Path)
+	}
 }
 
 // spanOf is when o's process started and ended, or nil when it started
@@ -142,6 +182,13 @@ func runPerf(args []string) int {
 		return 1
 	}
 	writeDurations(os.Stdout, r)
+	doubts := r.Unproven()
+	for _, d := range doubts {
+		report.Error("fitness perf", errors.New(reuseFix(d)))
+	}
+	if len(doubts) > 0 {
+		return 1
+	}
 	return 0
 }
 
