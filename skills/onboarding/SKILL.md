@@ -9,12 +9,12 @@ Fitness runs every check this org holds code and issues to. Follow these steps i
 
 ## Install and run
 
-1. Commit the repo policy named in [Repo policy](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#repo-policy).
-2. Download the installer as [Download the Go installer](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#download-the-go-installer) shows, then run the suite from the repo root with [Run checks](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#run-checks).
-3. Rerun with `--with-checks` before `--` to install each pinned check, as [Install checks](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#install-checks) shows.
-4. Install the commit hook once with [Commit hook](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#commit-hook). Never pass `--no-verify`.
-5. Add the reusable workflows listed in [Reusable workflows](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#reusable-workflows) so CI and issue checks run on every change.
-6. Link the skills into your agent's skills folder with `fitness-install --link-skills <folder>`, as [Development](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/development.md#skills) explains.
+1. Commit the repo policy named in [Repo policy](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/README.md#repo-policy).
+2. Download the installer as [Download the Go installer](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/README.md#download-the-go-installer) shows, then run the suite from the repo root with [Run checks](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/README.md#run-checks).
+3. Rerun with `--with-checks` before `--` to install each pinned check, as [Install checks](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/README.md#install-checks) shows.
+4. Install the commit hook once with [Commit hook](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/README.md#commit-hook). Never pass `--no-verify`.
+5. Add the reusable workflows listed in [Reusable workflows](https://github.com/may-journal/fitness-runner/blob/main/.github/workflows/README.md#reusable-workflows) so CI and issue checks run on every change.
+6. Link the skills into your agent's skills folder with `fitness-install --link-skills <folder>`, as [Development](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/04-code.md#skills) explains.
 
 ## Read a failure
 
@@ -26,4 +26,4 @@ Plans are GitHub issues, and work starts only after a human approves one. The [P
 
 ## When unsure
 
-[Per-repo pieces](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#per-repo-pieces) and [Org-wide](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/ci.md#org-wide) cover the rest. A rule missing from the docs is a bug in the docs: file a Plan to fix them.
+[Per-repo pieces](https://github.com/may-journal/fitness-runner/blob/main/README.md#per-repo-pieces) and [Org-wide](https://github.com/may-journal/fitness-runner/blob/main/.github/workflows/README.md#org-wide) cover the rest. A rule missing from the docs is a bug in the docs: file a Plan to fix them.

@@ -39,7 +39,7 @@ installs
 5. Ships a complete onboarding skill
    1. GIVEN Developer has the onboarding skill linked
       1. WHEN I follow it
-         1. THEN it covers adopting fitness
+         1. THEN it covers adopting fitness from the installer guide
          2. THEN every doc heading it links exists
 6. Adds hooks to Claude settings once
    1. GIVEN Developer has a Claude Code settings file of my own

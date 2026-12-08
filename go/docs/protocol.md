@@ -126,7 +126,7 @@ Fields:
 | `files` | An RE2 pattern searched in each repo-relative or virtual path, such as PullBodyPath. Empty matches every path. |
 | `exclude` | An RE2 pattern for paths that never reach the check, even when `files` matches them. |
 | `needs` | An RE2 pattern a tracked file must match for the check to apply, such as package.json. |
-| `requires` | What the check needs beyond its documents. A run lacking one skips the check, as docs/architecture/checks.md lists. |
+| `requires` | What the check needs beyond its documents. A run lacking one skips the check, as docs/architecture/03-components.md lists. |
 | `tests` | Whether the check reads the repo's requirement tests. Two such checks in a run share one scan. |
 | `contextInlineArg` | A flag, such as "--message", whose value the runner moves into `FITNESS_CTX_MESSAGE` and strips from the arguments. |
 | `scope` | Deprecated: one of the Scope constants, which Effective maps onto `files` and `requires`. |
@@ -140,7 +140,7 @@ DescribeOf returns the Describe main hands Main without running the check, or ok
 
 ## Effective
 
-Effective maps d's deprecated Scope and Blob onto Files, Exclude and Requires, as docs/architecture/checks.md lists, keeping d's own Files.
+Effective maps d's deprecated Scope and Blob onto Files, Exclude and Requires, as docs/architecture/03-components.md lists, keeping d's own Files.
 
 ## Finding
 

@@ -24,7 +24,7 @@ One command installs `fitness`, the installer and the release tools into `$HOME/
 
 Download the compiled Go installer for your platform from [the releases page](https://github.com/may-journal/fitness-runner/releases). It fetches and checks the full binary bundle, with no Go toolchain on the consumer machine.
 
-The checks install separately, as [install checks](docs/architecture/ci.md#install-checks) explains. The [complete setup guide](docs/architecture/ci.md) gives exact download URLs and commands for hooks, Jenkins, and Actions. The installer, hook, and release tools are Go executables; no shell installer is shipped.
+The checks install separately, as [install checks](go/cmd/fitness-install/README.md#install-checks) explains. The [complete setup guide](go/cmd/fitness-install/README.md) gives exact download URLs and commands for hooks, Jenkins, and Actions. The installer, hook, and release tools are Go executables; no shell installer is shipped.
 
 ### From source
 
@@ -124,9 +124,9 @@ Commands:
 
 <!-- end fitness usage -->
 
-`fitness --help` prints the same list. The [performance record](docs/architecture/ci.md#performance-record) explains `--json`, and the [box diagram](docs/architecture/ci.md#box-diagram) explains `boxes`.
+`fitness --help` prints the same list. The [performance record](docs/architecture/03-components.md#performance-record) explains `--json`, and the [box diagram](docs/architecture/03-components.md#box-diagram) explains `boxes`.
 
-On a terminal, a long run names each running check with its elapsed time and limit every five seconds. Off a terminal, it names a check once at half its limit. The summary then names the slowest checks with their times. The last check running streams its output live, as the [check protocol](docs/architecture/checks.md#progress) explains.
+On a terminal, a long run names each running check with its elapsed time and limit every five seconds. Off a terminal, it names a check once at half its limit. The summary then names the slowest checks with their times. The last check running streams its output live, as the [check protocol](docs/architecture/03-components.md#progress) explains.
 
 ## Configuration
 
@@ -152,28 +152,41 @@ Neither hook runs the full scan a pull request adds, so a red main never blocks 
 
 A full run, such as `fitness --all`, has `semantic-commit` judge only the branch's own commits. See [its README](https://github.com/may-journal/fitness-checks/blob/main/cmd/fitness-check-semantic-commit/README.md#which-message-it-judges) for how it finds the base.
 
+## Per-repo pieces
+
+A repo runs every check, since each check skips itself when its language, tool, or config is absent. Go repos get `go vet`, `go test`, and `gofmt` this way. A `.fitnessrc.json` names only exceptions:
+
+```json
+{
+  "planApprovers": ["your-login"]
+}
+```
+
+Repo-specific build or tests go in an executable `.githooks/pre-commit.local`. A push runs `.githooks/pre-push.local` the same way, on the checked-out tree, except when it only deletes branches. Past the 450s test total its process group is stopped and the commit or push is refused. The hooks also give each git call they make ten seconds.
+
 ## GitHub Actions
 
 Some checks also run as GitHub Actions workflows. They extend the same rules to non-file targets like plan Issues and pull request descriptions. Each workflow step is one `fitness` call. See [.github/workflows/README.md](.github/workflows/README.md).
 
 A pull request runs in two stages. Stage 1 checks the changed files and stops the run when it fails. Stage 2 then scans every file, so a pull request fails while the repo does, and it lists findings outside the change apart.
 
-A huge repo sets `"scopedPullRequests": true` in `.fitnessrc.json` to skip stage 2; a push to main still scans every file. See [pull request stages](docs/architecture/checks.md#pull-request-stages).
+A huge repo sets `"scopedPullRequests": true` in `.fitnessrc.json` to skip stage 2; a push to main still scans every file. See [pull request stages](docs/architecture/03-components.md#pull-request-stages).
 
 ## Release updates
 
 After main CI passes, Release Please opens or updates a release PR from conventional commits. Merging that PR creates a draft release and a `v1.x` tag. GoReleaser builds and packages four platforms; native and public checks gate promotion to latest. Verification adds a Go module tag and moves the `v1` major tag.
 
-Release PRs use the normal review and checks. See [release automation and recovery](docs/architecture/distribution.md#release-automation) for App access and retries. Other repos use `@v1` and get each 1.x release without an update PR.
+Release PRs use the normal review and checks. See [release automation and recovery](go/cmd/fitness-release/README.md#release-automation) for App access and retries. Other repos use `@v1` and get each 1.x release without an update PR.
 
 ## Documentation
 
-- [Distribution and versioning](docs/architecture/distribution.md)
-- [Checks, protocol and config](docs/architecture/checks.md)
-- [CI and reusable workflows](docs/architecture/ci.md)
-- [Local checks](docs/architecture/local-checks.md)
-- [Development](docs/architecture/development.md)
-- [Architecture index](docs/architecture-index.md)
+- [Distribution and versioning](go/cmd/fitness-release/README.md)
+- [Checks, protocol and config](docs/architecture/03-components.md)
+- [Install and run in CI](go/cmd/fitness-install/README.md)
+- [Reusable workflows](.github/workflows/README.md)
+- [Local checks](go/check/README.md)
+- [Development](docs/architecture/04-code.md#development-in-this-repo)
+- [Architecture](docs/architecture), read in order from the system context down to the code
 
 ## Go coverage
 

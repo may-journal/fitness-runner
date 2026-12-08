@@ -1,6 +1,6 @@
 # local-checks
 
-go/pkg/repocheck finds a repo's own checks and builds the Go ones, as ADR 0009, ADR 0012 and docs/architecture/local-checks.md describe.
+go/pkg/repocheck finds a repo's own checks and builds the Go ones, as ADR 0009, ADR 0012 and go/check/README.md describe.
 
 ## ADRPrefix
 

@@ -17,7 +17,7 @@ fitness/
 ```
 
 - `README.md` is required. Its first sentence is the check's summary in `fitness list`, and `fitness explain <name>` prints it.
-- `main.go` is a Go program on the [check SDK](../../go/check/check.go), built with `fitness/go.mod`.
+- `main.go` is a Go program on the [check SDK](check.go), built with `fitness/go.mod`.
 - Folders named `internal` or `testdata`, or starting with `.` or `_`, hold shared code or fixtures, not checks.
 
 ## Write a Go check
@@ -92,7 +92,7 @@ func TestRule(t *testing.T) {
 
 ## Other executables
 
-Where Go is not wanted, an executable `check` file may stand in for `main.go`, such as a shell script. It speaks the [check protocol](checks.md) itself. It runs with the repo root as its working folder and `--root <dir>` in its arguments, and prints one JSON result.
+Where Go is not wanted, an executable `check` file may stand in for `main.go`, such as a shell script. It speaks the [check protocol](../../docs/architecture/03-components.md#protocol) itself. It runs with the repo root as its working folder and `--root <dir>` in its arguments, and prints one JSON result.
 
 ```sh
 #!/bin/sh
@@ -101,7 +101,7 @@ n=$(git ls-files '*.swift' | grep -c .)
 printf '{"ok":true,"errors":[],"filesChecked":%s}\n' "$n"
 ```
 
-The `--describe` line is optional. A script that answers no handshake runs once more for it, so answer it when the work is slow. Every run asks for it again, as the [check protocol](checks.md#every-run-judges-afresh) says.
+The `--describe` line is optional. A script that answers no handshake runs once more for it, so answer it when the work is slow. Every run asks for it again, as the [check protocol](../../docs/architecture/03-components.md#every-run-judges-afresh) says.
 
 ## ADR and requirement checks
 
@@ -129,4 +129,4 @@ The suite runs every local check after the installed ones, under org and externa
 
 A folder check that cannot run fails the run before any check starts. Causes include a missing README or program, a missing `fitness/go.mod`, or Go that does not build. A `localChecks` folder that is missing, empty or outside the repo fails it too. So does a program that is not executable or is named like a `fitness` subcommand.
 
-In CI, the reusable workflow installs Go when `fitness/go.mod` exists. Blob mode (`--blob`) and the GitHub body checks, such as `pr-check`, use the same local and [disabled checks](checks.md#disabled-checks).
+In CI, the reusable workflow installs Go when `fitness/go.mod` exists. Blob mode (`--blob`) and the GitHub body checks, such as `pr-check`, use the same local and [disabled checks](../../docs/architecture/03-components.md#disabled-checks).

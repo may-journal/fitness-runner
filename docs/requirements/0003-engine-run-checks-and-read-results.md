@@ -50,7 +50,7 @@ runs
       1. WHEN it runs `fitness list` or `explain` or `docs` or `llms` or `--help`
          1. THEN it explains each command from its comment
          2. THEN each page comes from go/docs Markdown
-         3. THEN a test fails drift from the code
+         3. THEN a test fails stale generated pages
          4. THEN it prints no em dash
 8. Judges comments as prose
    1. GIVEN Developer has code with comments

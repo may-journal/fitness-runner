@@ -9,4 +9,4 @@ Fails when a file `go generate` writes is stale or edited by hand. It also fails
 
 The program answers `--describe` itself, since compiling `fitness-release` can outlast the handshake's budget. The check fails when that line drifts from the Go copy. Every other run goes to `fitness-release generated`, which compares the files on disk with what the generator writes now. Its `files` pattern finds the `go` module and every file the generator writes.
 
-It is one of this repo's [local checks](../../docs/architecture/local-checks.md), as [ADR 0012](https://github.com/may-journal/fitness-runner/issues/864) decides.
+It is one of this repo's [local checks](../../go/check/README.md), as [ADR 0012](https://github.com/may-journal/fitness-runner/issues/864) decides.

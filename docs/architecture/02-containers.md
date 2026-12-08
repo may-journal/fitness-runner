@@ -89,4 +89,4 @@ Numbers on nodes and letters on arrows match the callout table. Each container n
 
 There is no list of checks to keep in sync: each check detects whether its language, tool, config, or input is present. A leftover `checks` key is ignored with a one-line warning.
 
-Install and usage: [README.md](../../README.md). Artifacts ship through GitHub Releases and the public Go module proxy; see [distribution](distribution.md).
+Install and usage: [README.md](../../README.md). Artifacts ship through GitHub Releases and the public Go module proxy; see [fitness-release](../../go/cmd/fitness-release/README.md).

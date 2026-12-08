@@ -1,3 +1,5 @@
+<!-- cspell:ignore temurin sdkmanrc -->
+
 # Workflows
 
 GitHub Actions workflows for this repo. The runner enforces the checks on commits; these workflows extend the same checks to places that are not files in the tree.
@@ -36,6 +38,63 @@ Each started job bills at least one minute, though a check takes seconds, so run
 Hosted Fitness jobs run on `ubuntu-24.04-arm`, which GitHub bills at $0.005 a minute against $0.008 for x64 Linux. The fitness bundle, SwiftLint, Node and the JDK all ship arm64 builds, so the checks are the same. Only the release and distribution matrices keep an x64 leg, to test that platform's assets. Private repos run the suite and every check on the self-hosted macOS `fitness` runners, which bill nothing and admit no public repo.
 
 A per-issue or per-PR `concurrency` group cancels a superseded run, so a burst of edits ends in one verdict. issue-check queues instead, since only its opened run can close a duplicate, and GitHub keeps only the newest pending run.
+
+## Reusable workflows
+
+Every may-journal repo runs the same checks by calling reusable workflows, which keeps repos current as checks grow. fitness-runner publishes [ci-reusable.yml](ci-reusable.yml), [pr-check-reusable.yml](pr-check-reusable.yml), [issue-check-reusable.yml](issue-check-reusable.yml), [close-check-reusable.yml](close-check-reusable.yml), [dupe-check-reusable.yml](dupe-check-reusable.yml), and [comment-check-reusable.yml](comment-check-reusable.yml). Each runs one `fitness` step from a pinned binary release, so consumers need no Go toolchain, as the [installer downloads](../../go/cmd/fitness-install/README.md#download-the-go-installer) show. An explicit `ref` keeps the source-build path with `GOPROXY=direct`.
+
+`.github/workflows/pr-check.yml`:
+
+```yaml
+name: PR check
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  workflow_dispatch:
+jobs:
+  pr-check:
+    uses: may-journal/fitness-runner/.github/workflows/pr-check-reusable.yml@v1
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+```
+
+`.github/workflows/issue-check.yml`:
+
+```yaml
+name: Issue check
+on:
+  issues:
+    types: [opened, edited, reopened, labeled]
+  workflow_dispatch:
+jobs:
+  issue-check:
+    uses: may-journal/fitness-runner/.github/workflows/issue-check-reusable.yml@v1
+    permissions:
+      contents: read
+      issues: write
+```
+
+## Actions minutes
+
+GitHub bills each job in a private repo rounded up to a whole minute, so job count drives the bill. `fitness-release minutes` totals it from the runs and jobs API:
+
+```sh
+go -C go run ./cmd/fitness-release minutes --org may-journal --days 4
+```
+
+It prints one Markdown row per workflow: jobs that ran, billed minutes, and the median job's seconds. A skipped job started no runner, so it counts neither. `--repos owner/a,owner/b` names repos instead of an org's private ones. GitHub lists at most 1,000 runs per repo for one window, so keep `--days` short on a busy repo.
+
+## What stays
+
+Three changes looked cheaper and were measured instead. None changes a whole-minute bill, so each stays as it is.
+
+| Kept | Measured | Why it stays |
+| --- | --- | --- |
+| No cancel-in-progress on the suite | a cancelled 20 s suite job still bills one minute | cancelling a superseded push saves no minute |
+| Full-history checkout | 1–3 s of a 20–60 s job | changelog-updated, semantic-commit and plan-trailer read the branch's commits |
+| One process per check | a 62-check run took 1,681 ms, the same as its slowest check | the pool starts every check in parallel, so startup adds no measurable time |
 
 ## issue-check
 
@@ -140,6 +199,50 @@ gh api -X POST repos/<owner>/<repo>/actions/runs/<run-id>/rerun
 
 The run id is in the check's details link, or in `gh api repos/<owner>/<repo>/actions/runs?branch=<head>` output. A rerun replays the original event, PR body included, so it suits a cancelled or flaky run. To check an edited body, push a commit before the owner approves.
 
+## Org-wide
+
+An org ruleset runs [fitness-suite.yml](#fitness-suite) from the `v1` tag in every repo with no caller file. So the org needs no separate pr-check ruleset. `pr-check-reusable.yml` stays for a repo that wants pr-check alone. The org `.github` repo supplies the Plan issue template and conventions by default.
+
+The org's [auto-merge.yml](#auto-merge) runs as a ruleset workflow too, reading the org secrets `AUTOMATION_APP_ID` and `AUTOMATION_APP_KEY`. A draft marked ready or an approval never starts it, so may-journal/.github syncs this caller into each repo as `.github/workflows/auto-merge-on-ready.yml`:
+
+```yaml
+name: Auto-merge on ready
+on:
+  pull_request_target:
+    types: [ready_for_review]
+  pull_request_review:
+    types: [submitted]
+permissions:
+  contents: read
+jobs:
+  auto-merge:
+    if: github.event_name != 'pull_request_review' || (github.event.review.state == 'approved' && github.event.pull_request.head.repo.full_name == github.repository)
+    uses: may-journal/fitness-runner/.github/workflows/auto-merge.yml@v1
+    secrets: inherit
+```
+
+## Reusable CI
+
+Node repos get Node from `.nvmrc` and `npm ci` from the lockfile. Java repos get the JDK a root `.java-version`, `.sdkmanrc` or `.tool-versions` pins through `actions/setup-java`, from the vendor `java-distribution` names, `temurin` by default. SwiftLint is pinned by `swiftlint-version`; bump it with laptops.
+
+`.github/workflows/ci.yml` (a Swift repo passes `swift: true`, which installs the pinned SwiftLint):
+
+```yaml
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  fitness:
+    uses: may-journal/fitness-runner/.github/workflows/ci-reusable.yml@v1
+    with:
+      swift: true
+```
+
+A pull request checks only the files it changes, and the push to `main` after merge checks every file. An org ruleset already runs this suite in every repo, so most repos need no caller.
+
 ## fitness-suite
 
 A may-journal/.github ruleset injects [fitness-suite.yml](fitness-suite.yml) on every org pull request. It calls `ci-reusable`, which installs swiftlint when the checkout has Swift files. A job condition skips fitness-runner, which builds checks from source, without starting a runner.
@@ -182,6 +285,24 @@ flowchart TD
 | 5   | Reopen         | Set the Issue back to open.                                        | Unfinished work stays visible.                        |
 | 6   | Comment        | List the items and mention the closer, PR author, and merger.      | The closer hears why it came back.                    |
 
+### close-check caller
+
+may-journal/.github syncs this caller into each repo. A PR that closes an issue with unchecked items fails `fitness pr-check`.
+
+```yaml
+name: Close check
+on:
+  issues:
+    types: [closed]
+jobs:
+  close-check:
+    uses: may-journal/fitness-runner/.github/workflows/close-check-reusable.yml@v1
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+```
+
 ## dupe-check
 
 The issue-check job runs `fitness dupe-check` after its verdict when an issue opens or changes, so a repeat points to the first thread. One job per issue event bills one minute where a second dupe-check job billed two. [dupe-check-reusable.yml](dupe-check-reusable.yml) stays for repos whose caller still names it, and only answers a manual sweep.
@@ -218,6 +339,8 @@ flowchart TD
 ## Configuration (dupe-check)
 
 The `.fitnessrc.json` `dupeCheck` key sets `warnScore` (0.4), `closeScore` (0, off), and `windowDays` (90). A score is the share of words two issues have in common, from 0 to 1. The close tier acts only when `closeScore` is above 0. close-check leaves an issue closed as a duplicate alone.
+
+A manual issue-check run also prints every pair's score, so a repo can tune its `dupeCheck` scores before turning the close tier on.
 
 ## comment-check
 
@@ -267,6 +390,31 @@ flowchart TD
 - `workflow_dispatch`: sweeps recent comments; `FITNESS_SWEEP_DAYS` changes the seven-day window.
 
 A comment that always passed gets no reply. The `.fitnessrc.json` `comment` key sets `maxWords` (100) and `maxTables` (1).
+
+### comment-check caller
+
+may-journal/.github syncs this caller into each repo, which carries no bot list of its own:
+
+```yaml
+name: Comment check
+on:
+  issue_comment:
+    types: [created, edited]
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [edited]
+  workflow_dispatch:
+jobs:
+  comment-check:
+    uses: may-journal/fitness-runner/.github/workflows/comment-check-reusable.yml@v1
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+```
+
+In Claude Code, [the fitness skill's hooks](../../skills/fitness/SKILL.md#hooks-in-claude-code) run `fitness comment-check` on each draft before a `gh` post.
 
 ## setup-go-cache
 
