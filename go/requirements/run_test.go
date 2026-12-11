@@ -1227,11 +1227,12 @@ func stopsUnderLoad(t *testing.T, prelude string) {
 }
 
 // busyCPUs keeps every CPU busy with one spinning shell per CPU until the
-// test ends.
+// test ends. Each shell also stops once this process is gone, since a killed
+// or timed-out run skips its cleanup.
 func busyCPUs(t *testing.T) {
 	t.Helper()
 	for range runtime.NumCPU() {
-		cmd := exec.Command("/bin/sh", "-c", "while :; do :; done")
+		cmd := exec.Command("/bin/sh", "-c", "while kill -0 $PPID 2>/dev/null; do :; done")
 		mustDo(t, cmd.Start())
 		t.Cleanup(func() {
 			_ = cmd.Process.Kill()
