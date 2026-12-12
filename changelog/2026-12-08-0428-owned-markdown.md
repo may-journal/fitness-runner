@@ -6,4 +6,4 @@
 - Docs: the development page joins `docs/architecture/04-code.md`, and the decisions and research links join `01-system-context.md`.
 - Docs: the CI guide splits into the `fitness-install` README, the workflows README and the root README's per-repo pieces.
 - Docs: the distribution page joins the `fitness-release` README, and the local checks guide becomes the `go/check` README.
-- Chore: `docs/architecture-index.md` and the five free-form pages go, and every link to them points at the new homes.
+- Chore: the index and five free-form pages go, links follow them, and fitness allows only skill files, such as onboarding, by exact path.

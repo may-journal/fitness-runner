@@ -27,22 +27,10 @@
   ],
   "markdownAllowlist": {
     "allow": [
-      "**/README.md",
-      "docs/architecture*",
-      "docs/architecture*/**",
-      "docs/requirements/**",
-      "LICENSE*",
-      "CHANGELOG.md",
-      "changelog/**",
-      "tests/**",
-      ".github/**",
-      "**/testdata/**",
-      "**/fastlane/**",
-      "**/requirements*.txt",
-      "**/CMakeLists.txt",
-      "**/robots.txt",
-      "skills/*/SKILL.md",
-      "version.txt"
+      "skills/add-requirements/SKILL.md",
+      "skills/fitness/SKILL.md",
+      "skills/onboarding/SKILL.md",
+      "skills/strip-front-matter/SKILL.md"
     ]
   }
 }
