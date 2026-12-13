@@ -1,5 +1,95 @@
 // Package metadata shares GitHub judgments between local checks and Actions,
 // as go/docs/github.md describes.
+//
+// An Issue's or PR's body is no file, so the file runner never sees it. These
+// commands run its checks on an Actions event, so labeled kinds meet the
+// same rules locally and on GitHub.
+//
+// # issue-check
+//
+// Each .github/ISSUE_TEMPLATE/*.md in the checkout is a kind, keyed by its
+// labels front matter. Its headings and pitch give the sections the body
+// needs. A Plan also gets plan-structure, and an Epic gets epic-structure
+// plus a match against its GitHub sub-issues. Any other kind needs only its
+// template.
+//
+// An issue with no kind label passes, and one with two fails. The command
+// keeps one verdict comment and label per kind and body version. It hides
+// older verdicts and fails the run when any judged issue has violations.
+// Only the bot's own comments count, so a pasted marker never does.
+//
+// A workflow_dispatch run sweeps every open issue with a kind label. It
+// judges each body version not seen before.
+//
+// # pr-check
+//
+// A PR has a status check, so pr-check writes no comment. It judges the
+// title and body, and reads each closed issue's checklist. It writes
+// violations to the run summary and fails the run, so the red check blocks
+// the merge. A workflow_dispatch run sweeps every open PR.
+//
+// Never close and reopen a PR to rerun one check, since that reruns every
+// workflow. In other repos pr-check runs from this repo's workflow, so
+// `gh run rerun` gets a 404 there. Call the rerun endpoint directly instead:
+//
+//	gh api -X POST repos/<owner>/<repo>/actions/runs/<run-id>/rerun
+//
+// A rerun replays the original event, PR body included. To judge an edited
+// body, push a commit.
+//
+// # close-check
+//
+// An issues closed event reopens an issue closed with unchecked items, from
+// a person or a PR keyword alike. A close as not planned or as a duplicate
+// skips. The comment lists the items and mentions the closer, the PR author
+// and the merger. may-journal/.github syncs this caller into each repo:
+//
+//	on:
+//	  issues:
+//	    types: [closed]
+//	jobs:
+//	  close-check:
+//	    uses: may-journal/fitness-runner/.github/workflows/close-check-reusable.yml@v1
+//	    permissions:
+//	      contents: read
+//	      issues: write
+//	      pull-requests: read
+//
+// # dupe-check
+//
+// When an issue opens or changes, dupe-check scores it against the other
+// issues and notes the ones it resembles. A manual run prints every pair's
+// score and writes nothing, to tune the dupeCheck scores first.
+//
+// The close tier acts only on open, when closeScore is above 0. close-check
+// leaves an issue closed as a duplicate alone.
+//
+// # comment-check
+//
+// It judges each new or edited issue, PR and review comment by every author
+// but the known bots. A submitted review is judged in one run, replying in
+// each failing thread. A comment that always passed gets no reply.
+// may-journal/.github syncs this caller into each repo:
+//
+//	on:
+//	  issue_comment:
+//	    types: [created, edited]
+//	  pull_request_review:
+//	    types: [submitted]
+//	  pull_request_review_comment:
+//	    types: [edited]
+//	  workflow_dispatch:
+//	jobs:
+//	  comment-check:
+//	    uses: may-journal/fitness-runner/.github/workflows/comment-check-reusable.yml@v1
+//	    permissions:
+//	      contents: read
+//	      issues: write
+//	      pull-requests: write
+//
+// Before posting, an agent runs `fitness comment-check --blob -` with the
+// draft on stdin, or `--blob "<text>"`. That prints each violation with its
+// line and exits 1 on any. The reply and the run summary point there too.
 package metadata
 
 import (

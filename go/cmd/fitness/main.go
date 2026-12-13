@@ -1,5 +1,35 @@
 // Command fitness runs a repo's fitness checks, as go/docs/runner/fitness.md
 // describes.
+//
+// Whoever makes a mistake, a person or an AI, hears about it the moment they
+// make it. Each rule is a check: a small static Go binary,
+// fitness-check-<name>, that passes or fails the code deterministically. This
+// runner starts them all at once, from git hooks, CI and AI agent sessions.
+//
+// Consumers need only the binaries: no runtime, no dependencies and no build
+// step.
+//
+// # Install
+//
+// A consumer who builds from source installs fitness, the installer and the
+// release tools into $HOME/go/bin, and upgrades by running it again:
+//
+//	go install github.com/may-journal/fitness-runner/go/cmd/...@v1
+//
+// A consumer without Go downloads the compiled fitness-install from the
+// releases page. It fetches and verifies the full bundle, and no shell
+// installer ships. A contributor builds every command from a clone, with Go as
+// the only build requirement:
+//
+//	cd go && mkdir -p bin && go build -o bin ./cmd/...
+//
+// The runner judges local-branch itself. It fetches each other check a repo
+// pins from fitness-checks the first time a run needs it.
+//
+// # Git hooks
+//
+// No hook runs the full scan a pull request adds, so a red main never
+// blocks a commit or a push. `fitness --all` runs that scan locally.
 package main
 
 import (

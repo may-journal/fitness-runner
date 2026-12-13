@@ -1,5 +1,32 @@
 // Package minutes totals what GitHub Actions bills per workflow, rounding each
-// job up to a whole minute as private repos are billed.
+// job up to a whole minute as private repos are billed. Each started job bills
+// at least one minute, so job count drives the bill. A job whose `if` is false
+// starts no runner and bills nothing.
+//
+// The fitness-release minutes command prints it from the runs and jobs API:
+//
+//	go -C go run ./cmd/fitness-release minutes --org may-journal --days 4
+//
+// It prints one Markdown row per workflow: jobs that ran, billed minutes and
+// the median job's seconds. A skipped job started no runner, so it counts
+// neither. The --repos flag names repos, such as owner/a,owner/b, instead of
+// an org's private ones. GitHub lists at most 1,000 runs per repo for one
+// window, so keep --days short on a busy repo.
+//
+// # Measured and kept
+//
+// Three changes looked cheaper and were measured instead. None changes a
+// whole-minute bill.
+//
+// A cancelled 20 s suite job still bills one minute, so the suite has no
+// cancel-in-progress: cancelling a superseded push saves nothing.
+//
+// The full-history checkout costs 1 to 3 s of a 20 to 60 s job. The
+// changelog-updated, semantic-commit and plan-trailer checks read the
+// branch's commits, so it stays.
+//
+// A 62-check run took 1,681 ms, the same as its slowest check. The pool starts
+// every check in parallel, so one process per check adds no measurable time.
 package minutes
 
 import (

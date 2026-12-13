@@ -1,6 +1,8 @@
 #!/bin/sh
 # This local check fails when a file `go generate` writes is stale or edited by
-# hand, as fitness/generated/README.md explains.
+# hand; the fix is `go -C go generate ./cmd/fitness`, then commit the result.
+# It answers --describe here and hands every other run to `fitness-release
+# generated`, which compares the files on disk with what the generator writes.
 set -eu
 if [ "${1:-}" = "--describe" ]; then
   # The same handshake fitness-release gives, answered here because compiling

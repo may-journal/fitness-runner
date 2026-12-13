@@ -169,7 +169,7 @@ Each check is its own [fitness-checks](https://github.com/may-journal/fitness-ch
 - Each [language module](../../go/pkg/lang/langs/langs.go) claims its checks; one passes when its language is absent, and names the install when its tool is
 - `pr-check` holds a PR to one [entry file](https://github.com/may-journal/fitness-checks/blob/main/cmd/fitness-check-changelog/README.md#entry-files), which the description links and never copies a bullet of
 
-Org mode runs every check in the runner's order ([go/cmd/fitness/main.go](../../go/cmd/fitness/main.go)). Each detects whether it applies. External mode also runs all checks by default, with an optional `checks` filter; see [repo policy](../../go/cmd/fitness-install/README.md#repo-policy). A repo can add its own [local checks](../../go/check/README.md), and an external repo can [disable checks](#disabled-checks).
+Org mode runs every check in the runner's order ([go/cmd/fitness/main.go](../../go/cmd/fitness/main.go)). Each detects whether it applies. External mode also runs all checks by default, with an optional `checks` filter; see [repo policy](../../go/cmd/fitness-install/README.md#repo-policy). A repo can add its own [local checks](../../go/check/check.go), and an external repo can [disable checks](#disabled-checks).
 
 ## List the checks
 
