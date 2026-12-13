@@ -39,7 +39,7 @@ func LocalBranch(root string, args []string) (checkkit.Result, error) {
 	result := checkkit.Pass(0)
 	clients := repoClients{}
 	for _, branch := range branches {
-		next := checkBranch(ctx, root, branch, clients)
+		next := checkBranch(ctx, root, branch, branches, clients)
 		result.Errors = append(result.Errors, next.Errors...)
 		result.Info = append(result.Info, next.Info...)
 		result.FilesChecked += next.FilesChecked
@@ -79,7 +79,7 @@ func (c repoClients) get(ctx context.Context, repo string) aftereffect.Client {
 	return gh
 }
 
-func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, clients repoClients) checkkit.Result {
+func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, pushed []gitx.BranchContext, clients repoClients) checkkit.Result {
 	defer startHeads(ctx, root, clients)()
 	pr, repo, err := pushedPR(ctx, root, branch.Name)
 	if err != nil || pr == nil {
@@ -90,7 +90,7 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, cl
 	b := blobChecker{root}
 	closed := b.closedIssues(pr.Body)
 	go readIssues(uniqueIssues(closed), gh)
-	pr.BaseSHA = currentBase(ctx, root, repo, pr)
+	pr.BaseSHA = currentBase(ctx, root, repo, pr, pushed)
 	plans, err := readBranch(ctx, root, repo, branch.Tip, pr)
 	if err != nil {
 		return branchReadResult(err)
@@ -242,12 +242,32 @@ func judgeBranchPlans(issues []linkedIssue, repo string, b blobChecker) []string
 	return errs
 }
 
-// currentBase is the base commit GitHub will diff from once pushed, replaced by
-// the fetched base branch since the API's moves on push.
-func currentBase(ctx context.Context, root, repo string, pr *branchPR) string {
+// currentBase is the base commit GitHub diffs from once pushed. It is the
+// pushed tip of the base branch, else the fetched base.
+func currentBase(ctx context.Context, root, repo string, pr *branchPR, pushed []gitx.BranchContext) string {
 	if pr.BaseSHA == "" || !strings.EqualFold(pr.Source, repo) {
 		return pr.BaseSHA
 	}
+	if tip := pushedTip(pushed, pr.Base); tip != "" {
+		return tip
+	}
+	return fetchedBase(ctx, root, pr)
+}
+
+// pushedTip is the tip this push gives branch, or empty when it leaves it be.
+// The API's base and the fetched one predate the push, so they would count a
+// rebased lower PR's commits as the upper PR's.
+func pushedTip(pushed []gitx.BranchContext, branch string) string {
+	i := slices.IndexFunc(pushed, func(b gitx.BranchContext) bool { return b.Name == branch })
+	if i < 0 {
+		return ""
+	}
+	return pushed[i].Tip
+}
+
+// fetchedBase is the fetched base branch when it holds the API's base commit,
+// since the API's base moves on push.
+func fetchedBase(ctx context.Context, root string, pr *branchPR) string {
 	if fetched := gitx.FetchedBase(ctx, root, pr.Base); fetched != "" && contains(ctx, root, fetched, pr.BaseSHA) {
 		return fetched
 	}
