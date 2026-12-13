@@ -169,6 +169,22 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           RELEASE_TAG: v${{ needs.verify.outputs.version }}
         run: bin/fitness-ci move-engine-major-tag
+      # fitness-checks builds on this Go module, so each release opens its go.mod bump there in place of a timer.
+      # A failed dispatch turns the run red, and a hand start of Engine bump there catches up.
+      - name: Mint a token for fitness-checks
+        id: dispatch-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
+          owner: may-journal
+          repositories: fitness-checks
+          permission-contents: write
+      - name: Tell fitness-checks the release is out
+        env:
+          GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: gh api -X POST repos/may-journal/fitness-checks/dispatches -f event_type=fitness-runner-released -f "client_payload[version]=$VERSION" --silent
       - name: Report job outcome
         if: ${{ always() }}
         run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
