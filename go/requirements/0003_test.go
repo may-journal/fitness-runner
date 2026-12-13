@@ -28,7 +28,7 @@ func Test0003_1(t *testing.T) {
 		}},
 		{"a check that fails: it ends red and the exit code says the bar fails", func(t *testing.T) {
 			t.Parallel()
-			repo := example(t, "happyRepo", map[string]string{"README.md": readme + "\nSome **bold** text.\n"})
+			repo := example(t, "happyRepo", map[string]string{"README.md": boldReadme})
 			out, code := fitness(t, repo, nil)
 			sees(t, out, code, 1, "README.md: disallowed **bold**", passedOf(1)+", 1 failed")
 		}},
@@ -82,7 +82,7 @@ func Test0003_1(t *testing.T) {
 			if !strings.Contains(row(out, "go-vet"), "info") {
 				t.Errorf("a killed check must show info while the passing checks set exit 0, got row %q", row(out, "go-vet"))
 			}
-			repo = example(t, "happyRepo", with(architectedRepo(), map[string]string{"README.md": readme + "\nSome **bold** text.\n"}))
+			repo = example(t, "happyRepo", with(architectedRepo(), map[string]string{"README.md": boldReadme}))
 			summary := filepath.Join(t.TempDir(), "summary.md")
 			out, code = fitness(t, repo, []string{killedVet(t), "GITHUB_ACTIONS=true", "GITHUB_WORKSPACE=" + repo, "GITHUB_STEP_SUMMARY=" + summary})
 			sees(t, out, code, 1, passedOf(2)+", 1 failed, 1 info", "::error file=README.md",

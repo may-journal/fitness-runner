@@ -15,7 +15,7 @@ checks
 ## Requirements
 
 1. Runs the repo's own checks
-   1. GIVEN Developer has a check of the repo's own
+   1. GIVEN Developer has a check of the repo's own beside its README
       1. WHEN the suite runs
          1. THEN it runs beside the bundled checks
          2. THEN it reports its verdict

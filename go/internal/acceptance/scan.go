@@ -9,7 +9,7 @@ import (
 const Passing = `{"ok": true, "errors": [], "filesChecked": 1}`
 
 // HouseReadme is the README a repo's own check needs to run.
-const HouseReadme = "# House rule\n\nKeeps the house in order. Each room stays tidy.\n\n## Fix\n\nTidy the room the error names.\n"
+const HouseReadme = "# House rule\n\nKeeps the house in order.\n\n## Example\n\n```sh\nfitness house-rule\n```\n"
 
 // SharedScan runs every check on a repo holding files, and returns what
 // fitness shows. The repo's own scan-reader check prints the test scan

@@ -15,7 +15,7 @@ runs
 ## Requirements
 
 1. Ends each check with a verdict
-   1. GIVEN Developer has a repo
+   1. GIVEN Developer has a failing repo
       1. WHEN fitness runs
          1. THEN each check ends green or red or info
          2. THEN the exit code says whether the bar holds

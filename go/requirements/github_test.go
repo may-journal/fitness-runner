@@ -747,7 +747,7 @@ func stayedOpenReopen(t *testing.T, rp replays) {
 }
 
 // boldReadme is a readme markdown-no-bold-italic fails.
-const boldReadme = readme + "\nSome **bold** text.\n"
+const boldReadme = "---\ntitle: App\n---\n\n# App\n\nShort and **bold**.\n"
 
 // prBase is happyRepo with every check passing and files written over it,
 // committed with origin/main at that commit, as a pull request's base.
