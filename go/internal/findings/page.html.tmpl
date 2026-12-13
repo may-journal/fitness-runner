@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Check}} findings</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --rule: #d6d5d0;
+  --deleted: rgba(208, 59, 59, 0.18);
+  --deleted-edge: #d03b3b;
+  --edited: rgba(214, 150, 30, 0.24);
+  --edited-edge: #b7791f;
+  --tint-1: #2a78d6;
+  --tint-2: #7a5bd6;
+  --tint-3: #1d9a8a;
+  --tint-4: #c2499b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #1a1a19;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --rule: #45443f;
+    --deleted: rgba(232, 92, 92, 0.24);
+    --deleted-edge: #e85c5c;
+    --edited: rgba(232, 172, 60, 0.24);
+    --edited-edge: #e8ac3c;
+    --tint-1: #3987e5;
+    --tint-2: #9b82ea;
+    --tint-3: #34b5a3;
+    --tint-4: #e070b8;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--surface); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 32px 0 4px; font-family: ui-monospace, monospace; }
+h3 { font-size: 14px; margin: 0 0 8px; color: var(--ink-2); }
+.intro, .sums { color: var(--ink-2); margin: 0 0 12px; }
+.key { display: flex; flex-wrap: wrap; gap: 16px; color: var(--ink-2); margin: 0 0 16px; padding: 0; list-style: none; }
+.key li::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--rule); }
+.key .deleted::before { background: var(--deleted); border-color: var(--deleted-edge); }
+.key .edited::before { background: var(--edited); border-color: var(--edited-edge); }
+.views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 24px; align-items: start; }
+.lines { margin: 0; padding: 0 0 0 4.5em; font: 12px/1.5 ui-monospace, monospace; }
+.lines li { padding-left: 8px; border-left: 3px solid transparent; }
+.lines li::marker { color: var(--ink-2); }
+.lines code { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.lines .deleted { background: var(--deleted); border-left-color: var(--deleted-edge); }
+.lines .edited { background: var(--edited); border-left-color: var(--edited-edge); }
+.block.finding { border-left: 4px solid var(--tint); margin: 4px 0; padding: 4px 0; background: color-mix(in srgb, var(--tint) 7%, transparent); }
+.tint-1 { --tint: var(--tint-1); }
+.tint-2 { --tint: var(--tint-2); }
+.tint-3 { --tint: var(--tint-3); }
+.tint-4 { --tint: var(--tint-4); }
+.note { margin: 0 8px 4px; }
+.note b { color: var(--tint); }
+.note .rule, .note .fix { display: block; color: var(--ink-2); }
+.note .rule { font-family: ui-monospace, monospace; font-size: 12px; }
+.loose { padding-left: 20px; }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<h1>{{.Check}} findings</h1>
+<p class="intro">{{.Findings}} {{if eq .Findings 1}}finding{{else}}findings{{end}} in {{len .Files}} {{if eq (len .Files) 1}}file{{else}}files{{end}}. Before shows each file as the run read it, each finding's lines tinted beside its rule and message. After shows the file as <code>fitness {{.Check}} --fix</code> leaves it.</p>
+<ul class="key"><li class="deleted">deleted by --fix</li><li class="edited">edited by --fix</li><li>kept</li></ul>
+{{if .Loose}}<section aria-label="Findings in no one file">
+<h2>Not in one file</h2>
+<ul class="loose">
+{{range .Loose}}<li>{{.Message}} <code>{{.Rule}}</code>{{if .Fix}}. Fix: {{.Fix}}{{end}}</li>
+{{end}}</ul>
+</section>
+{{end}}{{range .Files}}<section class="file" aria-label="{{.Path}}">
+<h2>{{.Path}}</h2>
+<p class="sums">{{if .Fixed}}--fix deletes {{.Deleted}} {{if eq .Deleted 1}}line{{else}}lines{{end}} and edits {{.Changed}}.{{else}}The check's --fix leaves this file as it is, so only before shows.{{end}}</p>
+{{range .Whole}}<div class="block finding tint-{{.Tint}}"><p class="note" id="finding-{{.ID}}"><b>{{if gt .Line 0}}Line {{.Line}}, past the end{{else}}Whole file{{end}}</b> <span class="msg">{{.Message}}</span><span class="rule">{{.Rule}}</span>{{if .Fix}}<span class="fix">Fix: {{.Fix}}</span>{{end}}</p></div>
+{{end}}<div class="views">
+<section class="view before" aria-label="{{.Path}} before --fix">
+<h3>Before</h3>
+{{range .Before}}{{if .Note}}<div class="block finding tint-{{.Note.Tint}}" data-finding="{{.Note.ID}}">
+<p class="note"{{if .First}} id="finding-{{.Note.ID}}"{{end}}><b>{{.Label}}</b> <span class="msg">{{.Note.Message}}</span>{{if .First}}<span class="rule">{{.Note.Rule}}</span>{{if .Note.Fix}}<span class="fix">Fix: {{.Note.Fix}}</span>{{end}}{{else}}<span class="rule">joins the finding on line {{.Note.Line}}</span>{{end}}</p>
+{{else}}<div class="block">
+{{end}}<ol class="lines">
+{{range .Lines}}<li value="{{.N}}"{{if .Mark}} class="{{.Mark}}"{{end}}><code>{{.Text}}</code>{{if .Mark}}<span class="hidden-text"> ({{.Mark}})</span>{{end}}</li>
+{{end}}</ol>
+</div>
+{{end}}</section>
+{{if .Fixed}}<section class="view after" aria-label="{{.Path}} after --fix">
+<h3>After</h3>
+<ol class="lines">
+{{range .After}}<li value="{{.N}}"{{if .Mark}} class="{{.Mark}}"{{end}}><code>{{.Text}}</code>{{if .Mark}}<span class="hidden-text"> ({{.Mark}})</span>{{end}}</li>
+{{end}}</ol>
+</section>
+{{end}}</div>
+</section>
+{{end}}</main>
+</body>
+</html>

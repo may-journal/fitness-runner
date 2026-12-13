@@ -27,6 +27,8 @@
   ],
   "markdownAllowlist": {
     "allow": [
+      "go/requirements/testdata/go-complexity-readme-fixed.txt",
+      "go/requirements/testdata/go-complexity-readme.txt",
       "skills/add-requirements/SKILL.md",
       "skills/fitness/SKILL.md",
       "skills/onboarding/SKILL.md",

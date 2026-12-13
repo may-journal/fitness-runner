@@ -29,6 +29,7 @@ var commandUsage = []usageEntry{
 	{synopses: []string{"init"}, summary: "Installs the shared git hooks into this repo."},
 	{synopses: []string{"hook <name>"}, summary: "Runs a git hook: commit-msg, pre-commit, or pre-push."},
 	{synopses: []string{"boxes <report.json> <page.html>"}, summary: "Draws a --json report as an HTML box diagram."},
+	{synopses: []string{"view <check> [--out <file>]"}, summary: "Draws a check's findings over each flagged file, before and after its --fix, as an HTML page, and prints its path."},
 	{synopses: []string{"perf <report.json>"}, summary: "Prints each check's duration from a --json report, slowest first."},
 	{synopses: []string{"strip-front-matter"}, summary: "Deletes the fitness keys from tracked Markdown files' front matter, and any block they leave empty."},
 	{synopses: []string{"adr-migrate [--dry-run] [--repo=owner/name] [--branch=main]"}, summary: "Moves each ADR file into an `ADR` issue and points its links there."},

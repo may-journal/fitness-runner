@@ -54,6 +54,7 @@ flowchart TB
         cases[(11 Read test cases<br/>Req 0009)]:::system
         targets[(13 Give targets to checks<br/>Req 0011)]:::system
         speed[(14 Hold the speed rules<br/>Req 0012)]:::system
+        view[15 Draw findings before and after fix<br/>Req 0013]:::screen
     end
 
     subgraph github["On GitHub"]
@@ -83,6 +84,8 @@ flowchart TB
     targets -->|N| red
     run -->|O| speed
     speed --> red
+    red -->|P| view
+    view --> run
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -113,6 +116,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 12  | The `packages` setting naming a monorepo's package folders.   | System    | Every check gets the package roots from one setting.               |
 | 13  | Bash commands and issue titles handed to the checks they name. | System  | A rule lives in a check, and the runner only routes its input.     |
 | 14  | The run budget, the reuse proof and the CI speed reports.     | System    | Every run judges afresh, fast, and no PR is slower than main.      |
+| 15  | A failed check's findings page, from `fitness view` or CI.    | Screen    | Each flagged line sits beside its rule and the fix that cuts it.   |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -128,3 +132,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | M   | Claude runs a command, or an issue is filed.                  | Connector | Commands and titles meet checks too, not only files.               |
 | N   | A declaring check fails it.                                   | Connector | The finding says why and what to do next.                          |
 | O   | A run is slow, reuses a result or a PR is slower than main.   | Connector | Nobody hand-types timing numbers; the runner judges speed itself.  |
+| P   | A red check set findings on a file.                           | Connector | The page draws them, so nobody draws them by hand.                 |

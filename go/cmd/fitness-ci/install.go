@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/may-journal/fitness-runner/go/internal/boxes"
 	"github.com/may-journal/fitness-runner/go/pkg/actions"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
@@ -24,6 +25,7 @@ func init() {
 	register("install-source", "Build fitness from the source ref given and put it on PATH, building a merged PR's merge commit when its head is gone.", nil, installSource)
 	register("report-action-outcome", "Annotate a failed installation nobody annotated, and write the Fitness action's outcome to the job summary.", nil, reportActionOutcome)
 	register("draw-box-diagram", "Draw the box diagram from the performance record with the fitness program in FITNESS, when fitness wrote one.", nil, drawBoxDiagram)
+	register("draw-findings-pages", "Draw a findings page into the reports for each check the performance record says failed, with the fitness program in FITNESS.", nil, drawFindingsPages)
 	register("report-outcome", "Annotate a failure fitness did not annotate, and link the complete reports at REPORTS_URL.", nil, reportOutcome)
 }
 
@@ -223,12 +225,71 @@ func drawBoxDiagram(actions.Step, []string) error {
 	return actions.Run(env("FITNESS"), "boxes", record, performanceRecord("fitness.html"))
 }
 
+// findingsPages names the env variable listing the checks whose findings
+// page draw-findings-pages kept, for report-outcome to name.
+const findingsPages = "FITNESS_FINDINGS_PAGES"
+
+// drawFindingsPages runs `fitness view` for each check that failed in the
+// performance record, and names the pages it drew for report-outcome.
+func drawFindingsPages(actions.Step, []string) error {
+	var drawn []string
+	for _, name := range failedChecks() {
+		if drawFindingsPage(name) {
+			drawn = append(drawn, name)
+		}
+	}
+	if len(drawn) == 0 {
+		return nil
+	}
+	return actions.Env(findingsPages, strings.Join(drawn, " "))
+}
+
+// failedChecks names each check the performance record says failed with a
+// verdict, or none when fitness wrote no record.
+func failedChecks() []string {
+	data, err := os.ReadFile(performanceRecord("fitness.json"))
+	if err != nil {
+		return nil
+	}
+	record, _ := boxes.Parse(data)
+	var failed []string
+	for _, c := range record.Checks {
+		if judgedRed(c) {
+			failed = append(failed, c.Name)
+		}
+	}
+	return failed
+}
+
+// judgedRed reports whether a check ran to a failing verdict.
+func judgedRed(c boxes.Check) bool {
+	return !c.Ok && !c.TimedOut && !c.NotStarted
+}
+
+// drawFindingsPage draws one check's page into the reports, reporting whether
+// fitness printed its path. A failed drawing only warns, since the run's
+// verdict is already in.
+func drawFindingsPage(name string) bool {
+	page := filepath.Join(env("RUNNER_TEMP"), "fitness-reports", "findings", name+".html")
+	path, err := actions.Call{}.Capture(env("FITNESS"), "view", name, "--out", page)
+	if err != nil {
+		actions.Warning("Could not draw the findings page of " + name + ": " + err.Error())
+		return false
+	}
+	return path != ""
+}
+
 func reportOutcome(actions.Step, []string) error {
 	if env("JOB_STATUS") == "failure" && env("ALREADY_ANNOTATED") != "true" {
 		actions.Error("Workflow job " + env("GITHUB_JOB") + " failed; open its logs for the failed step and cause.")
 	}
-	if url := env("REPORTS_URL"); url != "" {
-		return actions.Summary(fmt.Sprintf("[Download complete Fitness reports](%s)", url))
+	url := env("REPORTS_URL")
+	if url == "" {
+		return nil
 	}
-	return nil
+	line := fmt.Sprintf("[Download complete Fitness reports](%s)", url)
+	if pages := strings.Fields(env(findingsPages)); len(pages) > 0 {
+		line += ". They hold a findings page for each failed check: `findings/" + strings.Join(pages, ".html`, `findings/") + ".html`."
+	}
+	return actions.Summary(line)
 }

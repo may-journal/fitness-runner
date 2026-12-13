@@ -150,6 +150,7 @@ Fields:
 
 - `file` is the path the problem is in, relative to the repo root, or empty when it is not in one file.
 - `line` is the 1-based line in File, or 0 when the whole file is meant.
+- `endLine` is the last 1-based line the finding covers, such as a section's end, or 0 when it covers only Line.
 - `column` is the 1-based column on Line, or 0 when not known.
 - `rule` names what the check enforces here, in lowercase words joined by dashes, such as unknown-word.
 - `message` says what is wrong, in words a person reads.

@@ -36,6 +36,9 @@ type Finding struct {
 	File string `json:"file,omitempty"`
 	// Line is the 1-based line in File, or 0 when the whole file is meant.
 	Line int `json:"line,omitempty"`
+	// EndLine is the last 1-based line the finding covers, such as a
+	// section's end, or 0 when it covers only Line.
+	EndLine int `json:"endLine,omitempty"`
 	// Column is the 1-based column on Line, or 0 when not known.
 	Column int `json:"column,omitempty"`
 	// Rule names what the check enforces here, in lowercase words joined

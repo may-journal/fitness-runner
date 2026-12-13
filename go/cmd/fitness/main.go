@@ -360,6 +360,10 @@ func init() {
 		// Draws a --json report as an HTML box diagram.
 		//fitness:usage boxes <report.json> <page.html>
 		"boxes": runBoxes,
+		// Draws a check's findings over each flagged file, before and after
+		// its --fix, as an HTML page, and prints its path.
+		//fitness:usage view <check> [--out <file>]
+		"view": runView,
 		// Prints each check's duration from a --json report, slowest first.
 		//fitness:usage perf <report.json>
 		"perf": runPerf,
