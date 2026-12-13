@@ -103,7 +103,7 @@ func pushIdentity() []response {
 }
 
 // pushPlans are saved GitHub answers about issues a PR may close. #218 is
-// owner-approved, #196 a bug, #151 passer-by, #307 reviewer, #308 member.
+// owner-approved, #196 Research and #197 a Bug the owner approved, #151 passer-by, #307 reviewer, #308 member.
 // #309 to #320 say approve in other ways, #321 to #328 and #330 do not, and #329 is a passer-by.
 // #331 to #334 are approved by agents: the pusher, two bots and git's identity.
 func pushPlans(t *testing.T) []response {
@@ -112,7 +112,8 @@ func pushPlans(t *testing.T) []response {
 	return []response{
 		planViewBy(t, 218, plan, labels, passerby("Looks good."), owner("I approve this Plan.")),
 		planViewBy(t, 151, plan, []string{"Plan", "enhancement"}, owner("This is not approved; it needs work."), passerby("I approve.")),
-		planView(t, 196, "The parser drops the last line.", []string{"bug"}, "I approve."),
+		planView(t, 196, "Which parser drops lines?", []string{"Research"}, "I approve."),
+		planView(t, 197, "The parser drops the last line.", []string{"Bug"}, "I approve."),
 		planViewBy(t, 307, plan, labels, reviewer("I approve.")),
 		planViewBy(t, 308, plan, labels, member("i approve, go ahead")),
 		planViewBy(t, 309, plan, labels, owner("I approved.")),

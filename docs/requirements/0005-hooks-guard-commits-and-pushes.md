@@ -27,10 +27,11 @@ commits and pushes
       1. WHEN I commit another link to it
          1. THEN the commit is refused
          2. THEN each issue shows one link
-4. Gates a push on its Plan
+4. Gates pushes on a Plan or Bug
    1. GIVEN Developer has a feature branch with an open PR
       1. WHEN I push it
-         1. THEN it goes through only if another person approved its PR's Plan
+         1. THEN only another person's approval passes it
+         2. THEN refusals say why
 5. Shows PR findings early
    1. GIVEN Developer has a branch with an open PR
       1. WHEN I run the suite or `branch-check`

@@ -115,32 +115,83 @@ func (p *PushPlans) TimedOut() string {
 	return fmt.Sprintf("%s did not answer within %s", GitHubHost(), PushDeadline)
 }
 
-// Approved reports whether the Plan ref names has the `Plan` label and a
-// comment by an allowed approver that says approve. An agent never approves
-// its own Plan: a comment by a bot or by the account pushing never counts,
-// whatever planApprovers lists.
-func (p *PushPlans) Approved(ref gitx.PlanRef, approvers []string) bool {
+// ApprovalLabels are the labels of an issue whose approval lets a push
+// through; any other kind, such as Research, never does.
+var ApprovalLabels = []string{"Plan", "Bug"}
+
+// Refusal is why an issue a PR closes does not let its push through.
+type Refusal int
+
+const (
+	// Passes: an allowed person approved the issue.
+	Passes Refusal = iota
+	// Unread: GitHub did not answer a read the verdict needs.
+	Unread
+	// WrongLabel: the issue has none of ApprovalLabels.
+	WrongLabel
+	// NoApproval: no allowed approver's comment says approve.
+	NoApproval
+	// AgentsOnly: every comment saying approve is a bot's or the pusher's.
+	AgentsOnly
+)
+
+// Refused says why the issue ref names cannot pass a push. It is Passes once
+// an allowed person, never a bot or the pusher, approves a labelled issue.
+func (p *PushPlans) Refused(ref gitx.PlanRef, approvers []string) Refusal {
 	key := strings.ToLower(ref.String())
 	r, ok := p.reads[key]
 	if !ok {
 		r, ok = p.read(key, ref)
 	}
-	return ok && slices.Contains(r.view.Labels, "Plan") && p.byPerson(ref, r.view, approvers)
+	switch {
+	case !ok:
+		return Unread
+	case !slices.ContainsFunc(ApprovalLabels, func(l string) bool { return slices.Contains(r.view.Labels, l) }):
+		return WrongLabel
+	}
+	return p.byPerson(ref, r.view, approvers)
 }
 
-// byPerson reports whether an allowed approver, neither a bot nor the pusher,
+// Labels are the labels read for the issue ref names, none when unread.
+func (p *PushPlans) Labels(ref gitx.PlanRef) []string {
+	return p.reads[strings.ToLower(ref.String())].view.Labels
+}
+
+// byPerson says whether an allowed approver, neither a bot nor the pusher,
 // says approve on view. Only then does it ask GitHub for the Bots.
-func (p *PushPlans) byPerson(ref gitx.PlanRef, view aftereffect.IssueView, approvers []string) bool {
-	approving := slices.DeleteFunc(slices.Clone(view.Comments), func(c aftereffect.IssueComment) bool {
-		return !saysApproved(c.Body) || !allowed(c, approvers) || botLogin(c.Author) || p.pushedBy(c.Author)
-	})
-	if len(approving) == 0 {
-		return false
+func (p *PushPlans) byPerson(ref gitx.PlanRef, view aftereffect.IssueView, approvers []string) Refusal {
+	approving, why := p.approvals(view.Comments, approvers)
+	if why != Passes {
+		return why
 	}
 	bots, err := aftereffect.BotAuthors(p.ctx, cmp.Or(view.Repo(), ref.Slug()), ref.Number)
-	return err == nil && slices.ContainsFunc(approving, func(c aftereffect.IssueComment) bool {
-		return !bots[strings.ToLower(c.Author)]
-	})
+	if err != nil {
+		return Unread
+	}
+	if slices.ContainsFunc(approving, func(c aftereffect.IssueComment) bool { return !bots[strings.ToLower(c.Author)] }) {
+		return Passes
+	}
+	return AgentsOnly
+}
+
+// approvals are the comments saying approve by allowed people who are not
+// agents by login, with AgentsOnly or NoApproval when there are none.
+func (p *PushPlans) approvals(comments []aftereffect.IssueComment, approvers []string) ([]aftereffect.IssueComment, Refusal) {
+	saying := slices.DeleteFunc(slices.Clone(comments), func(c aftereffect.IssueComment) bool { return !saysApproved(c.Body) })
+	people := slices.DeleteFunc(slices.Clone(saying), p.byAgent)
+	approving := slices.DeleteFunc(slices.Clone(people), func(c aftereffect.IssueComment) bool { return !allowed(c, approvers) })
+	switch {
+	case len(people) < len(saying) && len(people) == 0:
+		return nil, AgentsOnly
+	case len(approving) == 0:
+		return nil, NoApproval
+	}
+	return approving, Passes
+}
+
+// byAgent reports whether c is a bot's by its login or the pusher's.
+func (p *PushPlans) byAgent(c aftereffect.IssueComment) bool {
+	return botLogin(c.Author) || p.pushedBy(c.Author)
 }
 
 // botLogin reports whether login is a bot's by its name, as the REST API
