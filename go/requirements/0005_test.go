@@ -237,6 +237,8 @@ func Test0005_4(t *testing.T) {
 			out, code, rp = pushClosing(t, "Fixes #197")
 			sees(t, out, code, 0, "topic -> topic")
 			pushAsked(t, rp, "197", "labels")
+			out, code, _ = pushClosing(t, "Fixes #198")
+			sees(t, out, code, 0, "topic -> topic")
 			for plan := 309; plan <= 320; plan++ {
 				out, code, _ = pushClosing(t, "Closes #"+strconv.Itoa(plan))
 				sees(t, out, code, 0, "topic -> topic")
@@ -351,7 +353,7 @@ func Test0005_4(t *testing.T) {
 		}},
 		{"a branch whose PR closes a Plan approved only by an agent: a bot, or the account pushing even when planApprovers lists it", func(t *testing.T) {
 			t.Parallel()
-			agentsRefused := "is refused: only agents approved it. Agents can't approve their own Plans: an approval by a bot or by the account pushing (" + pusher + ") never counts. The owner must approve it."
+			agentsRefused := "is refused: only agents approved it. Agents can't approve their own Plans or Bugs: an approval by a bot or by the account pushing (" + pusher + ") never counts. The owner must approve it."
 			for _, plan := range []string{"331", "332", "333"} {
 				out, code, _ := pushClosing(t, "Closes #"+plan)
 				sees(t, out, code, 1, "pre-push: no approved Plan or Bug among ("+plan+")", plan+" "+agentsRefused)

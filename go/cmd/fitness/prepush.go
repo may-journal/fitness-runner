@@ -294,7 +294,7 @@ func refusalReason(p gitx.PlanRef, why metadata.Refusal, owner string, approvers
 	case metadata.WrongLabel:
 		return "it is labelled " + labelNames(planReads.Labels(p)) + ", but only a " + strings.Join(metadata.ApprovalLabels, " or ") + " can be approved."
 	case metadata.AgentsOnly:
-		return "only agents approved it. Agents can't approve their own Plans: an approval by a bot or by " + pusherName(planReads.Pusher()) + " never counts. The owner must approve it."
+		return "only agents approved it. Agents can't approve their own Plans or Bugs: an approval by a bot or by " + pusherName(planReads.Pusher()) + " never counts. The owner must approve it."
 	}
 	return "no comment says approved, in any form or with a typo, from " + approverNames(approvers) + "."
 }

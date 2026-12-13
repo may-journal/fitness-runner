@@ -146,10 +146,15 @@ func (p *PushPlans) Refused(ref gitx.PlanRef, approvers []string) Refusal {
 	switch {
 	case !ok:
 		return Unread
-	case !slices.ContainsFunc(ApprovalLabels, func(l string) bool { return slices.Contains(r.view.Labels, l) }):
+	case !slices.ContainsFunc(r.view.Labels, approvalLabel):
 		return WrongLabel
 	}
 	return p.byPerson(ref, r.view, approvers)
+}
+
+// approvalLabel reports whether label is among ApprovalLabels, in any case.
+func approvalLabel(label string) bool {
+	return slices.ContainsFunc(ApprovalLabels, func(l string) bool { return strings.EqualFold(l, label) })
 }
 
 // Labels are the labels read for the issue ref names, none when unread.
@@ -174,17 +179,21 @@ func (p *PushPlans) byPerson(ref gitx.PlanRef, view aftereffect.IssueView, appro
 	return AgentsOnly
 }
 
-// approvals are the comments saying approve by allowed people who are not
-// agents by login, with AgentsOnly or NoApproval when there are none.
+// approvals are the comments by allowed people, not agents by login, that
+// say approve, with AgentsOnly, NoApproval or Unread when there are none.
 func (p *PushPlans) approvals(comments []aftereffect.IssueComment, approvers []string) ([]aftereffect.IssueComment, Refusal) {
-	saying := slices.DeleteFunc(slices.Clone(comments), func(c aftereffect.IssueComment) bool { return !saysApproved(c.Body) })
-	people := slices.DeleteFunc(slices.Clone(saying), p.byAgent)
-	approving := slices.DeleteFunc(slices.Clone(people), func(c aftereffect.IssueComment) bool { return !allowed(c, approvers) })
-	switch {
-	case len(people) < len(saying) && len(people) == 0:
-		return nil, AgentsOnly
-	case len(approving) == 0:
+	allowedSaying := slices.DeleteFunc(slices.Clone(comments), func(c aftereffect.IssueComment) bool {
+		return !saysApproved(c.Body) || !allowed(c, approvers)
+	})
+	if len(allowedSaying) == 0 {
 		return nil, NoApproval
+	}
+	approving := slices.DeleteFunc(slices.Clone(allowedSaying), p.byAgent)
+	switch {
+	case p.pusherErr != nil:
+		return nil, Unread
+	case len(approving) == 0:
+		return nil, AgentsOnly
 	}
 	return approving, Passes
 }

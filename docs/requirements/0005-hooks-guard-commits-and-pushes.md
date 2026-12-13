@@ -30,8 +30,8 @@ commits and pushes
 4. Gates pushes on a Plan or Bug
    1. GIVEN Developer has a feature branch with an open PR
       1. WHEN I push it
-         1. THEN only another person's approval passes it
-         2. THEN refusals say why
+         1. THEN only another's approval passes it
+         2. THEN refusals name each reason
 5. Shows PR findings early
    1. GIVEN Developer has a branch with an open PR
       1. WHEN I run the suite or `branch-check`
