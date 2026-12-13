@@ -547,6 +547,23 @@ func viewStack(n int, review, conclusion string) response {
 	}
 }
 
+// rerunStack shows approved PR n with two suite runs. The older ended in
+// early, and the newer in late, or still waits in the queue if late is
+// empty.
+func rerunStack(n int, early, late string) response {
+	run := func(started, conclusion string) string {
+		status, startedAt := "COMPLETED", "2026-12-13T"+started+":00Z"
+		if conclusion == "" {
+			status, startedAt = "QUEUED", ""
+		}
+		return `{"__typename":"CheckRun","workflowName":"Fitness suite","name":"org-fitness","startedAt":"` + startedAt + `","status":"` + status + `","conclusion":"` + conclusion + `"}`
+	}
+	return response{
+		Match:  []string{"pr view " + itoa(n) + " --repo"},
+		Stdout: `{"isDraft":false,"reviewDecision":"APPROVED","mergeable":"MERGEABLE","statusCheckRollup":[` + run("10:01", late) + `,` + run("10:00", early) + `]}` + "\n",
+	}
+}
+
 // stackPRsStack lists stack 7 as GitHub does: PR 1 merged, PR 2 open, PR 3 on
 // PR 2 at head bbb.
 const stackPRsStack = `[{"number":1,"state":"closed","head":{"ref":"s0","sha":"zzz"},"base":{"ref":"main"}},` +

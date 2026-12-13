@@ -183,6 +183,10 @@
 // asynchronously. That lands the PRs below it. A stack approved before its
 // checks pass waits for the next approval or push.
 //
+// Green means each check's newest run passed, so a run cancelled for a newer
+// one does not count. An approval starts checks of its own, so the step gives
+// running checks 90 seconds to end before it decides.
+//
 // The step never pushes, rebases or bypasses rules, so it never dismisses an
 // approval. It therefore cannot merge a branch chain, a PR based on another
 // PR's branch with no stack. Such a PR gets one comment saying why.

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -107,8 +108,8 @@ func mergeStack(number, def string) error {
 	if err != nil {
 		return err
 	}
-	if waits, err := stackWaits(s.members); err != nil || waits != "" {
-		return sayWaiting(s, def, waits, err)
+	if waits, err := settledWaits(s.members); err != nil || len(waits) > 0 {
+		return sayWaiting(s, def, strings.Join(waits, ";"), err)
 	}
 	answer, err := requestMerge(s)
 	if err != nil {
@@ -168,9 +169,9 @@ func cmpOrErr(err error, problem string) error {
 	return actions.Fail(problem)
 }
 
-// stackWaits names each member that cannot merge yet, as ` #2 is a draft;
-// #3 needs approval`, or "".
-func stackWaits(members []string) (string, error) {
+// stackWaits names each member that cannot merge yet, as ` #2 is a draft`
+// and ` #3 needs approval`.
+func stackWaits(members []string) ([]string, error) {
 	var waits []string
 	for _, pr := range members {
 		answer, err := actions.GhAnswer("GitHub refused to show #"+pr, "pr", "view", pr, "--repo", env("GITHUB_REPOSITORY"), "--json", "isDraft,reviewDecision,mergeable,statusCheckRollup")
@@ -179,13 +180,31 @@ func stackWaits(members []string) (string, error) {
 			err = json.Unmarshal([]byte(answer), &state)
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if why := state.why(); why != "" {
 			waits = append(waits, " #"+pr+" "+why)
 		}
 	}
-	return strings.Join(waits, ";"), nil
+	return waits, nil
+}
+
+// settledWaits is stackWaits once no member waits only for running checks,
+// or after 90 seconds. The approval that starts this run starts other
+// checks too.
+func settledWaits(members []string) ([]string, error) {
+	waits, err := stackWaits(members)
+	for tries := 0; err == nil && onlyRunning(waits) && tries < 18; tries++ {
+		time.Sleep(5 * time.Second)
+		waits, err = stackWaits(members)
+	}
+	return waits, err
+}
+
+// onlyRunning reports whether every member in waits waits only for checks
+// still running.
+func onlyRunning(waits []string) bool {
+	return len(waits) > 0 && !slices.ContainsFunc(waits, func(why string) bool { return !strings.HasSuffix(why, " "+checksRunning) })
 }
 
 // sayWaiting notes on every member what the stack waits for, or returns err.
@@ -255,8 +274,15 @@ type prState struct {
 	IsDraft           bool
 	ReviewDecision    string
 	Mergeable         string
-	StatusCheckRollup []struct{ WorkflowName, State, Status, Conclusion string }
+	StatusCheckRollup []check
 }
+
+// check is one entry of a PR's status rollup. A check run is named by its
+// workflow and job, and a commit status by its context.
+type check struct{ WorkflowName, Name, Context, StartedAt, State, Status, Conclusion string }
+
+// checksRunning is why a PR whose newest checks have not all ended waits.
+const checksRunning = "has checks running"
 
 // why says why the PR cannot merge yet, or "".
 func (pr prState) why() string {
@@ -267,15 +293,50 @@ func (pr prState) why() string {
 		return "needs approval"
 	case pr.Mergeable == "CONFLICTING":
 		return "has conflicts"
-	case slices.ContainsFunc(pr.StatusCheckRollup, failing):
+	}
+	return checksWhy(newest(pr.StatusCheckRollup))
+}
+
+// checksWhy says why checks hold a PR back, or "".
+func checksWhy(checks []check) string {
+	switch {
+	case slices.ContainsFunc(checks, failing):
 		return "is not green"
+	case slices.ContainsFunc(checks, running):
+		return checksRunning
 	}
 	return ""
 }
 
-// failing reports whether a check other than Auto-merge's own, still running
-// now, has not passed; GitHub's merge rechecks every rule itself.
-func failing(c struct{ WorkflowName, State, Status, Conclusion string }) bool {
+// newest keeps each check's newest run but Auto-merge's own, so a run a
+// burst of events superseded and GitHub cancelled does not count.
+func newest(checks []check) []check {
+	checks = slices.DeleteFunc(slices.Clone(checks), func(c check) bool { return strings.HasPrefix(c.WorkflowName, "Auto-merge") })
+	slices.SortStableFunc(checks, func(a, b check) int { return strings.Compare(started(a), started(b)) })
+	latest := map[[3]string]check{}
+	for _, c := range checks {
+		latest[[3]string{c.WorkflowName, c.Name, c.Context}] = c
+	}
+	return slices.Collect(maps.Values(latest))
+}
+
+// started is when a check started, or "~" for one still running, which
+// sorts after every time. A queued run has no start time yet.
+func started(c check) string {
+	if running(c) {
+		return "~"
+	}
+	return c.StartedAt
+}
+
+// running reports whether a check has not ended yet.
+func running(c check) bool {
+	return c.Status != "" && c.Status != "COMPLETED" || slices.Contains([]string{"PENDING", "EXPECTED"}, c.State)
+}
+
+// failing reports whether a check ended without passing; GitHub's merge
+// rechecks every rule itself.
+func failing(c check) bool {
 	passed := c.State == "SUCCESS" || c.Status == "COMPLETED" && slices.Contains([]string{"SUCCESS", "NEUTRAL", "SKIPPED"}, c.Conclusion)
-	return !passed && !strings.HasPrefix(c.WorkflowName, "Auto-merge")
+	return !passed && !running(c)
 }

@@ -571,6 +571,29 @@ func Test0007_6(t *testing.T) {
 			views := []response{viewStack(2, "APPROVED", "FAILURE"), viewStack(3, "APPROVED", "SUCCESS")}
 			rp, out, code := stackStack(t, views, response{}, response{})
 			waitsStack(t, rp, out, code, "#2 is not green")
+			views = []response{rerunStack(2, "SUCCESS", "FAILURE"), viewStack(3, "APPROVED", "SUCCESS")}
+			rp, out, code = stackStack(t, views, response{}, response{})
+			waitsStack(t, rp, out, code, "#2 is not green")
+		}},
+		{"a native stack whose pull request had a run cancelled by a newer one that passed", func(t *testing.T) {
+			t.Parallel()
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			views := []response{rerunStack(2, "CANCELLED", "SUCCESS"), viewStack(3, "APPROVED", "SUCCESS")}
+			rp, out, code := stackStack(t, views, pendingStack, merged)
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			notedAllStack(t, rp, "Auto-merge merged stack #7 (#2 #3) into `main` through #3.")
+		}},
+		{"a native stack whose pull request still runs a check when it is approved", func(t *testing.T) {
+			t.Parallel()
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			busy := rerunStack(2, "CANCELLED", "")
+			busy.Times = 1
+			views := []response{busy, rerunStack(2, "CANCELLED", "SUCCESS"), viewStack(3, "APPROVED", "SUCCESS")}
+			rp, out, code := stackStack(t, views, pendingStack, merged)
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			if rp.count("gh", "pr view 2 --repo") != 2 {
+				t.Fatalf("a stack with a running check did not read it again once: %q", rp.calls("gh"))
+			}
 		}},
 		{"an approved, green native stack", func(t *testing.T) {
 			t.Parallel()

@@ -22,12 +22,12 @@ jobs:
       (github.event.action == 'reopened' || github.event.pull_request.auto_merge == null)
     # vars is the calling repo's, so a repo that sees RUNNER leaves the hosted runner.
     runs-on: ${{ vars.RUNNER && fromJSON(vars.RUNNER) || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 5
-    # Pushes come in bursts; one run turns auto-merge on. The workflow name
-    # keeps the ruleset's run and the on-ready caller's apart.
-    concurrency:
-      group: auto-merge-${{ github.workflow }}-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+    # A stack merge waits up to 90 seconds for checks, then 3 for GitHub.
+    timeout-minutes: 7
+    # No concurrency group: the ruleset requires this workflow, and GitHub
+    # counts a run cancelled for a newer one as a failed required workflow.
+    # A second run is harmless, since GitHub answers a second stack merge
+    # with the one already running.
     steps:
       # `$/` names this repo at the running commit, so the shared action
       # matches this workflow's version.
