@@ -5,7 +5,7 @@ description: Delete the old fitness keys (fitnessFunctions, relatedConfiguration
 
 # Strip fitness front matter
 
-A Markdown file needs no front matter, as [the checks page](../../docs/architecture/checks.md) says. No check reads `fitnessFunctions` or `relatedConfigurations`, so never add either to a new file, and drop any that remain.
+A Markdown file needs no front matter, as [the checks page](../../docs/architecture/03-components.md) says. No check reads `fitnessFunctions` or `relatedConfigurations`, so never add either to a new file, and drop any that remain.
 
 ## Rule
 
