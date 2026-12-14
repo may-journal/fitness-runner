@@ -239,3 +239,28 @@ func timedByTurns(t *testing.T, config string, runs int) {
 		}
 	}
 }
+
+func Test0012_6(t *testing.T) {
+	cases{
+		{"a test runner that takes 3 s beside a fast check, with `runBudgetMs` at 1400", func(t *testing.T) {
+			t.Parallel()
+			// 1400 ms leaves a loaded machine room to start, so only the runner's time could pass it.
+			suite := map[string]string{
+				".fitnessrc.json":            `{"localChecks": "checks", "runBudgetMs": 1400}` + "\n",
+				"checks/fitness-check-suite": suiteCheck("3"),
+				"checks/fitness-check-pause": pauseCheck("0"),
+			}
+			repo := example(t, "happyRepo", suite)
+			out, code := fitness(t, repo, nil, "--policy=external", "--checks=suite,pause")
+			sees(t, out, code, 0, "fitness: the test runners took", "which runBudgetMs in .fitnessrc.json leaves out")
+			if strings.Contains(out, "fitness run budget") {
+				t.Errorf("a slow test runner failed the run budget:\n%s", out)
+			}
+		}},
+	}.run(t)
+}
+
+// suiteCheck is a test runner that passes after seconds.
+func suiteCheck(seconds string) string {
+	return "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\": \"suite\", \"stage\": \"tests\"}'; exit 0; }\nsleep " + seconds + "\necho '" + passing + "'\n"
+}

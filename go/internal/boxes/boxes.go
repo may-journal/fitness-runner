@@ -19,8 +19,8 @@ type Report struct {
 	// counts from.
 	Start     time.Time `json:"start"`
 	ElapsedMs int64     `json:"elapsedMs"`
-	// RunMs is the whole command's wall time less downloads, which the
-	// run budget judges outside CI.
+	// RunMs is the whole command's wall time less downloads and test runners
+	// past the fast checks, which the run budget judges outside CI.
 	RunMs       int64   `json:"runMs,omitempty"`
 	RunnerBytes int64   `json:"runnerBytes"`
 	Checks      []Check `json:"checks"`

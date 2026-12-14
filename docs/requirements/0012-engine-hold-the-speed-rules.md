@@ -43,3 +43,8 @@ runs and pull requests
          1. THEN the run prints its time
          2. THEN the `--json` report records it
          3. THEN the run stays green
+6. Leaves test runners out of the run budget
+   1. GIVEN Developer has a test runner that takes longer than `runBudgetMs`
+      1. WHEN a local fitness run passes every check
+         1. THEN the run stays green
+         2. THEN it prints the test runners' time
