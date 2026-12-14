@@ -1,5 +1,9 @@
 // Command adr-0008 keeps ADR 0008: each language module is one lang.Module
 // value in its own file.
+//
+// It reads each file in go/pkg/lang/langs beside the registry in langs.go,
+// and fails one that declares no lang.Module value or more than one. To fix
+// one, give each language its own file with its one module.
 package main
 
 import (

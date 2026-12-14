@@ -1,5 +1,9 @@
 // Command adr-0004 keeps ADR 0004: each requirement doc names one area, and
 // no two docs name the same one.
+//
+// It reads the name of each doc in docs/requirements. It fails a doc whose
+// area does not start with checks-, engine-, hooks- or github-, and two docs
+// that name the same area. To fix one, extend the area's existing doc.
 package main
 
 import (

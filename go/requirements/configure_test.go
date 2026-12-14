@@ -340,7 +340,7 @@ func goTestFitness(t *testing.T, repo string) (string, bool) {
 	return string(out), err != nil
 }
 
-// houseReadme is a folder check's README: a title, the rule, and the fix.
+// houseReadme is a folder check's README: a title, the rule, and an example.
 const houseReadme = acceptance.HouseReadme
 
 // shellCheck is a repo with one shell check, name, and a README.

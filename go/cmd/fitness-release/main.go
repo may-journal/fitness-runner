@@ -1,4 +1,113 @@
 // Command fitness-release builds, publishes, and verifies release assets.
+//
+// It holds small helpers for bundle hashes, native checks, release promotion
+// and release notes. Release Please owns versions, tags and release PRs.
+// GoReleaser owns builds, archives, checksums and publication.
+//
+// # Distribution
+//
+// Consumers install source with `go install` or download verified static
+// binaries from GitHub Releases. Each bundle holds the fitness runner and
+// fitness-ci. Every other check ships from fitness-checks, as the split ADR
+// (issue 1015) decides.
+//
+// # Versioning
+//
+// Release Please owns semantic versions in version.txt. Root tags such as
+// v1.0.0 identify binary releases. After verification, a go/v1.0.0 alias
+// points at the same commit for the module in go/.
+//
+// Go consumers pin the major with `@v1`, the newest v1.x.y. Version 2 would
+// need a module path migration to /v2. Workflow callers and the action pin
+// the major tag too, and get each verified 1.x release with no update PR.
+//
+// Existing go/v0.date.time tags and their asset URLs remain valid. The root
+// action picks the go/v tag for a version starting with 0, else the root tag.
+// Entry files under changelog/ record changes and never set release versions.
+//
+// # Build and release gates
+//
+// GoReleaser OSS runs from three configs. The bundle config,
+// .goreleaser-bundles.yml, builds the bundle for four platforms first (Linux
+// and macOS, amd64 and arm64). The tools config, .goreleaser-tools.yml, then
+// builds installers with those bundle hashes embedded.
+//
+// Pull requests use snapshots and test the Linux hosts, Intel and ARM,
+// without Go on the consumer PATH. The darwin binaries are cross-compiled and
+// not smoke-tested in CI.
+//
+// The publish config, .goreleaser-publish.yml, adds assets to the draft
+// release and publishes a prerelease. It runs only while the Release Please
+// release is a draft. Retries may replace draft assets, while public releases
+// skip publication and rerun checks.
+//
+// # Release automation
+//
+// After main CI passes, Release Please groups conventional commits in a
+// release PR and owns its version. Once merged, it creates a draft release and
+// an explicit root v tag. The release-pr command links each new entry file
+// and the compare view at the PR's head commit, and commits nothing.
+//
+// While the release is a draft, release-notes writes its description from the
+// entry files added since the previous tag. Passing installer and action
+// checks promote the prerelease to latest and add its go/v module tag. When
+// that release is the newest, the workflow moves its major tag to it.
+//
+// The workflows use the AUTOMATION_APP_ID and AUTOMATION_APP_KEY secrets. The
+// App needs write access to Contents, Pull requests, Issues and Workflows.
+// Its token lets tags and PR events start workflows without a manual trigger.
+// Release PRs keep normal review, checks and auto-merge rules.
+//
+// # Build a local snapshot
+//
+// From the repository root, with GoReleaser OSS installed:
+//
+//	export FITNESS_VERSION="$(go -C go run ./cmd/fitness-release version --root ..)"
+//	goreleaser release --clean --snapshot --skip=publish --config .goreleaser-bundles.yml
+//	export FITNESS_BUNDLE_HASHES="$(go -C go run ./cmd/fitness-release bundle-hashes --root ..)"
+//	goreleaser release --clean --snapshot --skip=publish --config .goreleaser-tools.yml
+//	go -C go run ./cmd/fitness-release assemble --root ..
+//
+// The bundle pass creates four archives. The tools pass embeds their hashes
+// in four installers and builds native verifier tools. The assemble command
+// copies the outputs into out and writes metadata for the checks. Verifiers
+// remain CI artifacts; consumers only need the installer.
+//
+// # Commands
+//
+// Invoke a helper with `go -C go run ./cmd/fitness-release COMMAND --root ..`.
+// Pass --host to bundle-hashes or assemble when only this platform was built,
+// as tests/requirements.sh does. A command warns about any flag it does not
+// read. Later workflow jobs use the compiled verifier from out instead.
+//
+//	version          print the version from version.txt
+//	tag              print its root v tag
+//	checks           write the command line into fitness, the marked regions
+//	                 that list commands, checks, topics and config keys, and
+//	                 llms.txt
+//	bundle-hashes    print archive hashes for installer build flags
+//	assemble         gather GoReleaser outputs for native checks
+//	smoke            test built assets without public downloads
+//	verify-download  test published assets on the current host
+//	record           print asset sizes and install time as JSON
+//	verify-tag       match GITHUB_REF_NAME to the version file
+//	promote          mark a verified release stable and latest without a
+//	                 downgrade
+//	release-pr       apply the PR template to the release PR
+//	release-notes    write the GITHUB_REF_NAME release description
+//	minutes          print each workflow's jobs, billed minutes and median
+//	                 job time over the last --days days
+//
+// # Verification and recovery
+//
+// The smoke and verify-download commands exercise the installer and a
+// compiled commit hook without Go on the consumer PATH. The workflow also
+// runs the full suite through the public action.
+//
+// For a failed Release Please job, fix the cause and rerun the CI job. For a
+// failed build or public check, rerun the failed jobs in the Release
+// workflow. Each version keeps its existing tag and release.
+//
 // cspell:ignore releasemeta
 package main
 

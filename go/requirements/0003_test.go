@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -28,7 +29,7 @@ func Test0003_1(t *testing.T) {
 		}},
 		{"a check that fails: it ends red and the exit code says the bar fails", func(t *testing.T) {
 			t.Parallel()
-			repo := example(t, "happyRepo", map[string]string{"README.md": readme + "\nSome **bold** text.\n"})
+			repo := example(t, "happyRepo", map[string]string{"README.md": boldReadme})
 			out, code := fitness(t, repo, nil)
 			sees(t, out, code, 1, "README.md: disallowed **bold**", passedOf(1)+", 1 failed")
 		}},
@@ -82,7 +83,7 @@ func Test0003_1(t *testing.T) {
 			if !strings.Contains(row(out, "go-vet"), "info") {
 				t.Errorf("a killed check must show info while the passing checks set exit 0, got row %q", row(out, "go-vet"))
 			}
-			repo = example(t, "happyRepo", with(architectedRepo(), map[string]string{"README.md": readme + "\nSome **bold** text.\n"}))
+			repo = example(t, "happyRepo", with(architectedRepo(), map[string]string{"README.md": boldReadme}))
 			summary := filepath.Join(t.TempDir(), "summary.md")
 			out, code = fitness(t, repo, []string{killedVet(t), "GITHUB_ACTIONS=true", "GITHUB_WORKSPACE=" + repo, "GITHUB_STEP_SUMMARY=" + summary})
 			sees(t, out, code, 1, passedOf(2)+", 1 failed, 1 info", "::error file=README.md",
@@ -891,19 +892,20 @@ func Test0003_7(t *testing.T) {
 				t.Error("docs/architecture/03-components.md does not link fitness-checks, where each check's README lives")
 			}
 		}},
-		{"reads the command list in the README", func(t *testing.T) {
+		{"reads the command list in the llms page", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
-			readme := repoFile(t, "README.md")
-			_, usage, _ := strings.Cut(readme, "## Usage\n")
-			_, list, _ := strings.Cut(usage, "```text\n")
-			list, _, _ = strings.Cut(list, "```")
-			if strings.Count(list, "  fitness ") < 10 {
-				t.Fatalf("the README's Usage section has no command list:\n%s", usage)
+			_, commands, _ := strings.Cut(repoFile(t, "go/docs/runner/fitness.md"), "<!-- begin fitness commands -->")
+			commands, _, _ = strings.Cut(commands, "<!-- end fitness commands -->")
+			forms := regexp.MustCompile("`(fitness [^`]+)`").FindAllStringSubmatch(commands, -1)
+			if len(forms) < 10 {
+				t.Fatalf("the llms page's Commands region has no command list:\n%s", commands)
 			}
 			out, code := fitness(t, repo, nil, "--help")
-			if code != 0 || !strings.Contains(out, "\n"+list+"\n") {
-				t.Errorf("fitness --help (exit %d) does not print the README's command list:\n%s\nREADME:\n%s", code, out, list)
+			for _, form := range forms {
+				if code != 0 || !strings.Contains(out, "\n  "+form[1]+"\n") {
+					t.Errorf("fitness --help (exit %d) does not print %q from the llms page:\n%s", code, form[1], out)
+				}
 			}
 		}},
 		{"a fitness checkout: rebuilding llms.txt and every generated region from the code and `go/docs` changes no committed file", func(t *testing.T) {
@@ -935,7 +937,7 @@ func Test0003_7(t *testing.T) {
 			root := docsSources(t)
 			old, edited := "Prints a page that teaches an AI the whole CLI.", "Prints a page, e.g. for an AI, that teaches the whole CLI."
 			files := map[string]string{}
-			for _, name := range []string{"README.md", "llms.txt", "go/docs/runner/fitness.md", "go/cmd/fitness/usage.go", "go/cmd/fitness/help.go", "go/cmd/fitness/main.go"} {
+			for _, name := range []string{"llms.txt", "go/docs/runner/fitness.md", "go/cmd/fitness/usage.go", "go/cmd/fitness/help.go", "go/cmd/fitness/main.go"} {
 				files[name] = strings.ReplaceAll(repoFile(t, name), old, edited)
 			}
 			write(t, root, files)

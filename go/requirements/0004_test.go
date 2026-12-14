@@ -73,7 +73,7 @@ func Test0004_1(t *testing.T) {
 				t.Errorf("fitness list shows house-rule with scope %q and summary %q, want local and the README's first sentence", got.Scope, got.Summary)
 			}
 			out, code := fitness(t, repo, nil, "explain", "house-rule")
-			sees(t, out, code, 0, "# house-rule", "Scope: local", "Keeps the house in order. Each room stays tidy.", "## Fix", "Tidy the room the error names.")
+			sees(t, out, code, 0, "# house-rule", "Scope: local", "Keeps the house in order.", "## Example", "fitness house-rule")
 		}},
 		{"a check in `fitness/` that declares the test stage", func(t *testing.T) {
 			t.Parallel()
@@ -91,7 +91,7 @@ func Test0004_2(t *testing.T) {
 	cases{
 		{"external policy and a local check named like a bundled check", func(t *testing.T) {
 			t.Parallel()
-			files := with(localCheck("markdown-no-bold-italic", passing), map[string]string{"README.md": readme + "\nSome **bold** text.\n"})
+			files := with(localCheck("markdown-no-bold-italic", passing), map[string]string{"README.md": boldReadme})
 			out, code := fitness(t, example(t, "happyRepo", files), nil)
 			sees(t, out, code, 0, "fitness: local checks replace built-in markdown-no-bold-italic", allPassed())
 			if strings.Contains(out, "disallowed **bold**") {
@@ -105,7 +105,7 @@ func Test0004_2(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", map[string]string{
 				".fitnessrc.json": disabling,
-				"README.md":       readme + "\nSome **bold** text.\n",
+				"README.md":       boldReadme,
 			})
 			out, code := fitness(t, repo, nil)
 			sees(t, out, code, 0, allPassedWith(-1))

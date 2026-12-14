@@ -1,5 +1,61 @@
 // Command fitness runs a repo's fitness checks, as go/docs/runner/fitness.md
 // describes.
+//
+// Whoever makes a mistake, a person or an AI, hears about it the moment they
+// make it. Each rule is a check: a small static Go binary,
+// fitness-check-<name>, that passes or fails the code deterministically. This
+// runner starts them all at once, from git hooks, CI and AI agent sessions.
+//
+// Consumers need only the binaries: no runtime, no dependencies and no build
+// step.
+//
+// # Install
+//
+// A consumer who builds from source installs fitness, the installer and the
+// release tools into $HOME/go/bin, and upgrades by running it again:
+//
+//	go install github.com/may-journal/fitness-runner/go/cmd/...@v1
+//
+// A consumer without Go downloads the compiled fitness-install from the
+// releases page. It fetches and verifies the full bundle, and no shell
+// installer ships. A contributor builds every command from a clone, with Go as
+// the only build requirement:
+//
+//	cd go && mkdir -p bin && go build -o bin ./cmd/...
+//
+// The runner judges local-branch itself. It fetches each other check a repo
+// pins from fitness-checks the first time a run needs it.
+//
+// # Usage
+//
+// `fitness llms` prints one page that explains the whole CLI, which llms.txt
+// copies, and `fitness --help` prints its command list. On a terminal, a long
+// run names each running check with its elapsed time and limit every five
+// seconds. Off a terminal, it names a check once at half its limit.
+//
+// The summary then names the slowest checks with their times. The last check
+// running streams its output live.
+//
+// # Per-repo pieces
+//
+// A repo runs every check, since each check skips itself when its language,
+// tool or config is absent. Go repos get go vet, go test and gofmt this way.
+// A .fitnessrc.json names only exceptions:
+//
+//	{
+//	  "planApprovers": ["your-login"]
+//	}
+//
+// Repo-specific build or tests go in an executable .githooks/pre-commit.local.
+// A push runs .githooks/pre-push.local the same way, on the checked-out tree,
+// unless it only deletes branches. Past the 450s test total its process group
+// is stopped and the commit or push is refused. The hooks give each git call
+// they make ten seconds.
+//
+// # Git hooks
+//
+// No hook runs the full scan a pull request adds, so a red main never
+// blocks a commit or a push. `fitness --all` runs that scan locally.
 package main
 
 import (

@@ -102,15 +102,14 @@ func (c Config) render(s sources) (map[string][]byte, error) {
 		{checksMarker, checksSourceNote, checks},
 		{topicsMarker, "the Markdown files in go/docs", topicList(s.topics)},
 	})
-	readme, readmeErr := c.withRegions(readmeFile, []region{
-		{usageMarker, usageSourceNote, usageBlock(s.usage)},
+	config, configErr := c.withRegions(configDocFile, []region{
 		{configMarker, "the json tags of Config in go/pkg/conf/conf.go", keyList(s.configKeys)},
 	})
 	checksDoc, checksErr := c.withRegions(checksDocFile, []region{{checksMarker, checksSourceNote, checks}})
-	if err := errors.Join(err, pageErr, readmeErr, checksErr); err != nil {
+	if err := errors.Join(err, pageErr, configErr, checksErr); err != nil {
 		return nil, err
 	}
-	return map[string][]byte{usageFile: usage, llmsPage: page, llmsFile: page, readmeFile: readme, checksDocFile: checksDoc}, nil
+	return map[string][]byte{usageFile: usage, llmsPage: page, llmsFile: page, configDocFile: config, checksDocFile: checksDoc}, nil
 }
 
 // docsFolder holds the runner's Markdown, relative to the repository root.
@@ -119,6 +118,10 @@ const docsFolder = "go/docs"
 // llmsPage is the page `fitness llms` prints, which llms.txt copies,
 // relative to the repository root.
 var llmsPage = path.Join(docsFolder, docs.RunnerFolder, "fitness.md")
+
+// configDocFile is the config topic, which lists the config file's top-level
+// keys, relative to the repository root.
+var configDocFile = path.Join(docsFolder, "config.md")
 
 // checksDocFile lists the checks the engine runs itself, among other notes
 // on checks, relative to the repository root.
@@ -183,7 +186,7 @@ func topicList(topics []docs.Topic) string {
 // Input reports whether a changed path can change the generator's output:
 // a Go source, Markdown in go/docs, or a file it writes.
 func Input(path string) bool {
-	written := []string{readmeFile, llmsFile, checksDocFile}
+	written := []string{llmsFile, checksDocFile}
 	return strings.HasSuffix(path, ".go") || strings.HasPrefix(path, docsFolder+"/") || slices.Contains(written, path)
 }
 

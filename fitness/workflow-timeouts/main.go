@@ -1,5 +1,21 @@
 // Command workflow-timeouts fails a workflow timeout of 10 minutes or more
 // whose comment cites no observed maximum and date.
+//
+// Long limits hide slow regressions, and the cited maximum shows why a limit
+// is that long. The check reads the .yml and .yaml files directly under
+// .github/workflows, or only the changed ones in a scoped run.
+//
+// A whole number under 10, bare or quoted, passes. A longer limit passes when
+// its line or the comment lines above cite its maximum and a real date. The
+// maximum names hours, minutes or seconds, and an expression is not judged.
+//
+// A failure names the file, the line and the comment to add. To fix one,
+// measure the job's maximum from recent runs, set twice it rounded up, and
+// cite it:
+//
+//	# Observed max 4m12s on 2026-11-08.
+//
+// Requirement 0004 states its behavior.
 package main
 
 import (

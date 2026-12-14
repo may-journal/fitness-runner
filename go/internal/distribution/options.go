@@ -1,4 +1,40 @@
 // Package distribution installs verified release bundles without a compiler.
+//
+// # Latest release
+//
+// The version latest asks the GitHub releases API for the newest release. The
+// lookup sends GH_TOKEN, else GITHUB_TOKEN, else what `gh auth token` prints.
+// It then counts against that account's rate limit, not the one an address
+// shares. GITHUB_API_URL moves the API root, as GitHub jobs set it.
+//
+// The answer is recorded in the cache as latest-release.json, and for 10
+// minutes later runs use it without a lookup. A failed lookup, such as HTTP
+// 403 on a rate limit, prints one warning. The install then uses the
+// recorded answer or the newest installed version, and fails only with
+// neither.
+//
+// An exact version, as the root action passes, never looks up.
+//
+// # Cache and versions
+//
+// Downloads and archive paths are checked in Go. Each cached copy is keyed by
+// version, platform and hash. A repair publishes a new copy and switches the
+// current pointer atomically, so running checks keep their older copy.
+//
+// The cache is FITNESS_CACHE_DIR, else fitness under XDG_CACHE_HOME, else
+// ~/.cache/fitness. Once a day a run deletes releases unused for 30 days or
+// superseded. It never deletes the running engine, its checks or an exact
+// pin.
+//
+// Offline, the installer runs its cached bundle. The engine then matches
+// against the last cached release index, however old.
+//
+// # Network waits
+//
+// Each network read first prints the host it asks and how long it waits. The
+// latest release lookup and the hash manifest give up after five seconds.
+// The bundle download waits up to two minutes and prints its size before it
+// starts, because it has no fallback.
 package distribution
 
 import (

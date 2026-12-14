@@ -1131,15 +1131,15 @@ func helpCommands(help string) []string {
 	return names
 }
 
-// readmeConfigKeys are the top-level config keys the README's generated
-// region lists, which the generator reads from the code.
+// readmeConfigKeys are the top-level config keys the config topic's
+// generated region lists, which the generator reads from the code.
 func readmeConfigKeys(t *testing.T) []string {
 	t.Helper()
-	_, region, _ := strings.Cut(repoFile(t, "README.md"), "<!-- begin fitness config -->")
+	_, region, _ := strings.Cut(repoFile(t, "go/docs/config.md"), "<!-- begin fitness config -->")
 	region, _, _ = strings.Cut(region, "<!-- end fitness config -->")
 	keys := regexp.MustCompile("`([A-Za-z]+)`").FindAllStringSubmatch(region, -1)
 	if len(keys) == 0 {
-		t.Fatalf("the README lists no config keys:\n%s", region)
+		t.Fatalf("the config topic lists no config keys:\n%s", region)
 	}
 	names := make([]string, len(keys))
 	for i, key := range keys {

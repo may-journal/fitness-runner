@@ -302,10 +302,10 @@ func Test0001_5(t *testing.T) {
 		{"the onboarding skill linked into an agent's skills folder", func(t *testing.T) {
 			t.Parallel()
 			skill := onboardingSkill(t)
-			sees(t, skill, 0, 0, "## Install and run", "go/cmd/fitness-install/README.md#download-the-go-installer", "go/cmd/fitness-install/README.md#run-checks",
-				"go/cmd/fitness-install/README.md#commit-hook", "## Read a failure", "skills/fitness/SKILL.md", "## Plans and pull requests", "fitness-check-plan-trailer/README.md")
+			sees(t, skill, 0, 0, "## Install and run", "go/cmd/fitness-install/main.go#download-the-go-installer", "go/cmd/fitness-install/main.go#run-checks",
+				"go/cmd/fitness-install/main.go#commit-hook", "## Read a failure", "skills/fitness/SKILL.md", "## Plans and pull requests", "fitness-check-plan-trailer/README.md")
 		}},
-		{"the onboarding skill linked into an agent's skills folder: every link names a file and a real heading, not a code comment, that exist in the repo", func(t *testing.T) {
+		{"the onboarding skill linked into an agent's skills folder: every link names a file and a real heading, in Markdown or a Go doc comment, that exist in the repo", func(t *testing.T) {
 			t.Parallel()
 			links := onboardingLink.FindAllStringSubmatch(onboardingSkill(t), -1)
 			if len(links) == 0 {
