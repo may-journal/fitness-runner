@@ -53,4 +53,4 @@ posted comments and bodies
          1. THEN it passes at most one new entry file of its own that the body links
          2. THEN in Actions it rereads files after GitHub was busy
          3. THEN a push counts only files past its base
-         4. THEN a rebased stack counts from its fetched base
+         4. THEN a rebased stack counts from the base it holds

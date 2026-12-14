@@ -90,7 +90,7 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, pu
 	b := blobChecker{root}
 	closed := b.closedIssues(pr.Body)
 	go readIssues(uniqueIssues(closed), gh)
-	pr.BaseSHA = currentBase(ctx, root, repo, pr, pushed)
+	pr.BaseSHA = currentBase(ctx, root, repo, branch.Tip, pr, pushed)
 	plans, err := readBranch(ctx, root, repo, branch.Tip, pr)
 	if err != nil {
 		return branchReadResult(err)
@@ -244,14 +244,14 @@ func judgeBranchPlans(issues []linkedIssue, repo string, b blobChecker) []string
 
 // currentBase is the base commit GitHub diffs from once pushed: the pushed tip
 // of the base branch, else the fetched base.
-func currentBase(ctx context.Context, root, repo string, pr *branchPR, pushed []gitx.BranchContext) string {
+func currentBase(ctx context.Context, root, repo, tip string, pr *branchPR, pushed []gitx.BranchContext) string {
 	if pr.BaseSHA == "" || !strings.EqualFold(pr.Source, repo) {
 		return pr.BaseSHA
 	}
-	if tip := pushedTip(pushed, pr.Base); tip != "" {
-		return tip
+	if base := pushedTip(pushed, pr.Base); base != "" {
+		return base
 	}
-	return fetchedBase(ctx, root, pr)
+	return fetchedBase(ctx, root, tip, pr)
 }
 
 // pushedTip is the tip this push gives branch, or empty when it leaves it be.
@@ -265,24 +265,28 @@ func pushedTip(pushed []gitx.BranchContext, branch string) string {
 	return pushed[i].Tip
 }
 
-// fetchedBase is the fetched base branch, which a stack rebase may rewrite,
-// unless the API's base commit holds it or was never fetched.
-func fetchedBase(ctx context.Context, root string, pr *branchPR) string {
+// fetchedBase is the newer of the fetched base branch and the API's base
+// commit. When a stack rebase left them apart, it is the one tip holds.
+func fetchedBase(ctx context.Context, root, tip string, pr *branchPR) string {
 	fetched := gitx.FetchedBase(ctx, root, pr.Base)
 	switch {
 	case fetched == "":
 		return pr.BaseSHA
 	case contains(ctx, root, fetched, pr.BaseSHA):
 		return fetched
-	case !known(ctx, root, pr.BaseSHA) || contains(ctx, root, pr.BaseSHA, fetched):
+	case contains(ctx, root, pr.BaseSHA, fetched):
 		return pr.BaseSHA
 	}
-	return fetched
+	return heldBase(ctx, root, tip, fetched, pr.BaseSHA)
 }
 
-// known reports whether commit is in the local object store.
-func known(ctx context.Context, root, commit string) bool {
-	return exec.CommandContext(ctx, "git", "-C", root, "cat-file", "-e", commit+"^{commit}").Run() == nil
+// heldBase is whichever of two rewritten bases tip holds, else the fetched
+// one. A base tip lacks would count others' work as tip's.
+func heldBase(ctx context.Context, root, tip, fetched, api string) string {
+	if !contains(ctx, root, tip, fetched) && contains(ctx, root, tip, api) {
+		return api
+	}
+	return fetched
 }
 
 // contains reports whether commit is in the history of tip.

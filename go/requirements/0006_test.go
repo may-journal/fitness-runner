@@ -984,6 +984,21 @@ func Test0006_7(t *testing.T) {
 				t.Errorf("a PR above a rewritten base must count only its own entry file:\n%s", out)
 			}
 		}},
+		{"a PR on a native stack's upper branch, whose base branch another clone rebased while this one fetched only the upper branch, counts one entry file of its own", func(t *testing.T) {
+			t.Parallel()
+			lower, own, merged := "changelog/2026-10-10-0900-a-file.md", "changelog/2026-10-10-1000-b-file.md", "changelog/2026-10-09-0900-merged-file.md"
+			repo := branchRepo(t, nil)
+			commit(t, repo, map[string]string{lower: entryFileText(entryFirst, "Feat: add one file."), "src.txt": "lower\n"}, "feat(app): add one file")
+			git(t, repo, "update-ref", "refs/remotes/origin/lower", "HEAD")
+			git(t, repo, "reset", "--hard", "origin/main")
+			commit(t, repo, map[string]string{merged: entryFileText("2026.10.09.0900", "Fix: merged from another PR.")}, "fix(app): merged from another PR")
+			git(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+			commit(t, repo, map[string]string{lower: entryFileText(entryFirst, "Feat: add one file."), "src.txt": "lower, rebased\n"}, "feat(app): add one file")
+			rebased := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
+			commit(t, repo, map[string]string{own: entryFileText(entryLater, "Test: cover the file."), "src.txt": "upper\n"}, "test(app): add one file")
+			out, code := entryLocal(t, repo, stackedAnswer(t, entryFileBody(own), rebased))
+			sees(t, out, code, 0, "pr-check #1")
+		}},
 		{"a PR on a native stack's upper branch, whose local fetch of its base branch is behind GitHub, counts one entry file of its own", func(t *testing.T) {
 			t.Parallel()
 			lower, own := "changelog/2026-10-10-0900-a-file.md", "changelog/2026-10-10-1000-b-file.md"
