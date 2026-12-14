@@ -38,17 +38,18 @@ posted comments and bodies
       1. WHEN issue-check judges it
          1. THEN one current verdict judges the issue's title with its kind's rules
          2. THEN a listed issue in another repository counts by its own parent
-         3. THEN a listed issue the token cannot read is named as info
-         4. THEN a listed issue whose read fails for a rate limit is a finding
+         3. THEN an unreadable listed issue is named as info
+         4. THEN a listed issue that hits a rate limit is a finding
 6. Passes a ready pull request
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges it
          1. THEN it passes only if the title is ready
          2. THEN it passes only if the body is ready
          3. THEN it passes only if the closed issues are ready
-         4. THEN it only reads or notes unreachable GitHub as info
+         4. THEN unreachable GitHub is only info
 7. Passes one new changelog entry
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges its changelog entry
          1. THEN it passes at most one new entry file of its own that the body links
-         2. THEN in Actions it rereads the files after GitHub was briefly busy
+         2. THEN in Actions it rereads files after GitHub was busy
+         3. THEN a push counts only files past its base

@@ -921,5 +921,30 @@ func Test0006_7(t *testing.T) {
 			local, localCode = entryLocal(t, repo, pr, stack(t)...)
 			sees(t, local, localCode, 1, want)
 		}},
+		{"a PR on a native stack's lower branch, rebased in the same push, passes with one entry file of its own", func(t *testing.T) {
+			t.Parallel()
+			lower, own := "changelog/2026-10-10-0900-a-file.md", "changelog/2026-10-10-1000-b-file.md"
+			repo := branchRepo(t, nil)
+			commit(t, repo, map[string]string{lower: entryFileText(entryFirst, "Feat: add one file."), "src.txt": "lower\n"}, "feat(app): add one file")
+			old := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
+			git(t, repo, "update-ref", "refs/remotes/origin/lower", old)
+			git(t, repo, "reset", "--hard", "origin/main")
+			commit(t, repo, map[string]string{lower: entryFileText(entryFirst, "Feat: add one file."), "src.txt": "lower, rebased\n"}, "feat(app): add one file")
+			lowerTip := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
+			commit(t, repo, map[string]string{own: entryFileText(entryLater, "Test: cover the file."), "src.txt": "upper\n"}, "test(app): add one file")
+			tip := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
+			data, err := json.Marshal(map[string]any{
+				"number": 1, "title": "test(app): add one file", "body": entryFileBody(own), "head": "work", "source": repoPR,
+				"base": "lower", "baseSHA": old, "url": "https://github.com/" + repoPR + "/pull/1", "draft": true,
+			})
+			mustDo(t, err)
+			pr := response{Match: []string{lookupPR, "head=work"}, Stdout: string(data) + "\n"}
+			pushed, err := json.Marshal([]map[string]string{{"name": "lower", "tip": lowerTip}, {"name": "work", "tip": tip}})
+			mustDo(t, err)
+			saved := append(branchGitHub(pr, entryNoRelease, issuePR(t, 11, planBody("- [x] Write the tests."), "Plan")), response{Match: []string{lookupPR, "head=lower"}})
+			rp := standIn(t, map[string][]response{"gh": append(saved, entryNoStack...)})
+			out, code := fitness(t, repo, append(rp.env, "FITNESS_INTERNAL_HOOK=pre-push", "FITNESS_PUSH_BRANCHES="+string(pushed)), "branch-check")
+			sees(t, out, code, 0, "pr-check #1")
+		}},
 	}.run(t)
 }
