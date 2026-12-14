@@ -43,6 +43,7 @@ type Graph struct {
 	language func(file string) string
 	spans    []Span
 	named    map[string][]*Node
+	byName   map[string][]*Decl
 	headers  map[Location]*Decl
 	// Seen lists every relation observed, in order.
 	Seen []Observed
@@ -61,7 +62,7 @@ func (g *Graph) Add(d *Decl) *Node {
 	if d.TypeLike() {
 		g.typeSpans(n)
 	}
-	key := g.key(d.File, memberKey(d))
+	key := g.key(d.File, d.Key())
 	g.named[key] = append(g.named[key], n)
 	return n
 }
@@ -93,15 +94,6 @@ func (g *Graph) extensions(n *Node) {
 
 func (g *Graph) add(n *Node, d *Decl, inherited int) {
 	g.spans = append(g.spans, Span{Node: n, File: d.File, From: d.Line, To: d.End, weight: 2*(d.End-d.Line) + inherited})
-}
-
-// memberKey is the name source reaches d by: Type.member using the last owner
-// name, or the name alone.
-func memberKey(d *Decl) string {
-	if d.Owner == "" {
-		return d.Name
-	}
-	return d.Owner[strings.LastIndex(d.Owner, ".")+1:] + "." + d.Name
 }
 
 // key scopes a name to its file's language, so a name in one language
@@ -144,8 +136,17 @@ func (g *Graph) Owner(at Location) *Node {
 func (g *Graph) Header(at Location) *Decl { return g.headers[at] }
 
 // Unique is the one node a name in file reaches among the nodes of its
-// language, or nil. A member is named as Type.member.
+// language, or nil. A dotted name goes through Reach with no scope, so a name
+// two declarations end with reaches neither.
 func (g *Graph) Unique(file, name string) *Node {
+	if strings.Contains(name, ".") {
+		return g.Reach(nil, file, name)
+	}
+	return g.exact(file, name)
+}
+
+// exact is the one node whose full name in file's language is name, or nil.
+func (g *Graph) exact(file, name string) *Node {
 	if nodes := g.named[g.key(file, name)]; len(nodes) == 1 {
 		return nodes[0]
 	}
@@ -177,7 +178,7 @@ func (g *Graph) Supers(from *Node, d *Decl, at Location) {
 // super relates a type to the node a header names, by kind, or by the
 // kinds of both types when kind is empty.
 func (g *Graph) super(from *Node, name string, at Location, kind string) {
-	to := g.Unique(at.Path, name)
+	to := g.Reach(from, at.Path, name)
 	if to == nil {
 		return
 	}
