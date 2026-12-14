@@ -42,6 +42,8 @@ events
    1. GIVEN Developer has a ready pull request or stack
       1. WHEN Auto-merge runs
          1. THEN it merges or a comment says why it waits
+         2. THEN a stack waits for running checks
+         3. THEN a cancelled duplicate run holds no stack back
 7. Approves only a lone dependency change
    1. GIVEN Developer has a green release or dependency pull request
       1. WHEN Release approve or Dependabot approve runs

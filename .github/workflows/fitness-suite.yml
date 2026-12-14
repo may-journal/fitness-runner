@@ -8,11 +8,8 @@ on:
     types: [opened, edited, reopened, synchronize]
   workflow_dispatch:
 
-# A newer push or edit judges the PR again, so it cancels the run it supersedes
-# instead of billing both to the end.
-concurrency:
-  group: fitness-suite-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+# No concurrency group: GitHub fails a PR whose required run a newer run
+# cancelled, which a stack push's burst of events does.
 
 permissions:
   contents: read
