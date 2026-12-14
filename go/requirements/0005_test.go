@@ -234,6 +234,11 @@ func Test0005_4(t *testing.T) {
 			pushAsked(t, rp, "218", "comments")
 			out, code, _ = pushClosing(t, "Fixes #308")
 			sees(t, out, code, 0, "topic -> topic")
+			out, code, rp = pushClosing(t, "Fixes #197")
+			sees(t, out, code, 0, "topic -> topic")
+			pushAsked(t, rp, "197", "labels")
+			out, code, _ = pushClosing(t, "Fixes #198")
+			sees(t, out, code, 0, "topic -> topic")
 			for plan := 309; plan <= 320; plan++ {
 				out, code, _ = pushClosing(t, "Closes #"+strconv.Itoa(plan))
 				sees(t, out, code, 0, "topic -> topic")
@@ -306,49 +311,59 @@ func Test0005_4(t *testing.T) {
 			sees(t, out, code, 0, "topic -> topic")
 			pushAsked(t, rp, "144", "-R may-journal/.github")
 		}},
-		{"a branch whose PR closes no Plan despite a `Plan #NN` trailer, or a non-Plan issue, foreign or unapproved Plan", func(t *testing.T) {
+		{"a branch whose PR closes no Plan despite a `Plan #NN` trailer, or a Research issue, foreign or unapproved Plan", func(t *testing.T) {
 			t.Parallel()
 			out, code, _ := pushFeature(t, gateOnly, "Refs #218, and `Closes #218` in code.", "feat(app): add a feature\n\nPlan #218")
 			sees(t, out, code, 1, "pre-push: https://github.com/"+repoPR+"/pull/1 closes no Plan.",
 				"The PR body must close the approved Plan: 'Closes #NN', or 'Closes <owner>/<repo>#NN' for a Plan in another repo")
 			out, code, rp := pushClosing(t, "Closes #196")
-			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (196)")
+			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (196)",
+				"196 is refused: it is labelled Research, but only a Plan or Bug can be approved.")
 			pushAsked(t, rp, "196", "labels")
 			out, code, rp = pushClosing(t, "Closes #151")
-			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (151)",
-				`A Plan needs a comment saying approved, in any form or with a typo, from the repo's owner or an org member (planApprovers is unset).`)
+			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (151)",
+				`151 is refused: no comment says approved, in any form or with a typo, from the repo's owner or an org member (planApprovers is unset).`)
 			pushAsked(t, rp, "151", "comments")
 			out, code, _ = pushClosing(t, "Closes #307")
-			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (307)")
+			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (307)", "307 is refused: no comment says approved")
 			for plan := 321; plan <= 330; plan++ {
 				out, code, _ = pushClosing(t, "Closes #"+strconv.Itoa(plan))
-				sees(t, out, code, 1, "pre-push: no approved Plan Issue among ("+strconv.Itoa(plan)+")")
+				sees(t, out, code, 1, "pre-push: no approved Plan or Bug among ("+strconv.Itoa(plan)+")", strconv.Itoa(plan)+" is refused: no comment says approved")
 			}
 			out, code, _ = pushFeature(t, listed, "Closes #218", "feat(app): add a feature")
-			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (218)",
-				`A Plan needs a comment saying approved, in any form or with a typo, from one of planApprovers: Reviewer-Bot, `+pusher+`.`)
+			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (218)",
+				`218 is refused: no comment says approved, in any form or with a typo, from one of planApprovers: Reviewer-Bot, `+pusher+`.`)
 			out, code, rp = pushClosing(t, "Closes may-journal/.github#141")
-			sees(t, out, code, 1, "no approved Plan Issue among (may-journal/.github#141)")
+			sees(t, out, code, 1, "no approved Plan or Bug among (may-journal/.github#141)")
 			pushAsked(t, rp, "141", "-R may-journal/.github")
 			out, code, rp = pushClosing(t, "Closes other-org/.github#7")
-			sees(t, out, code, 1, "no approved Plan Issue among (other-org/.github#7)", `Plan other-org/.github#7 is refused: only a Plan owned by "may-journal" counts here.`)
+			sees(t, out, code, 1, "no approved Plan or Bug among (other-org/.github#7)", `other-org/.github#7 is refused: only a Plan or Bug owned by "may-journal" counts here.`)
 			if rp.called("gh", "issue view 7 ") {
 				t.Errorf("pre-push read another owner's Plan; gh calls: %q", rp.calls("gh"))
 			}
 		}},
+		{"a branch whose PR closes several unapproved issues, each refused for its own reason", func(t *testing.T) {
+			t.Parallel()
+			out, code, _ := pushClosing(t, "Closes #196\n\nCloses #151\n\nCloses #331\n\nCloses other-org/.github#7")
+			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (196 151 331 other-org/.github#7)",
+				"  196 is refused: it is labelled Research, but only a Plan or Bug can be approved.",
+				"  151 is refused: no comment says approved",
+				"  331 is refused: only agents approved it.",
+				`  other-org/.github#7 is refused: only a Plan or Bug owned by "may-journal" counts here.`)
+		}},
 		{"a branch whose PR closes a Plan approved only by an agent: a bot, or the account pushing even when planApprovers lists it", func(t *testing.T) {
 			t.Parallel()
-			agentsRefused := "Agents can't approve their own Plans: an approval by a bot or by the account pushing (" + pusher + ") never counts. The owner must approve the Plan."
+			agentsRefused := "is refused: only agents approved it. Agents can't approve their own Plans or Bugs: an approval by a bot or by the account pushing (" + pusher + ") never counts. The owner must approve it."
 			for _, plan := range []string{"331", "332", "333"} {
 				out, code, _ := pushClosing(t, "Closes #"+plan)
-				sees(t, out, code, 1, "pre-push: no approved Plan Issue among ("+plan+")", agentsRefused)
+				sees(t, out, code, 1, "pre-push: no approved Plan or Bug among ("+plan+")", plan+" "+agentsRefused)
 			}
 			out, code, _ := pushFeature(t, listed, "Closes #331", "feat(app): add a feature")
-			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (331)", agentsRefused)
+			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (331)", "331 "+agentsRefused)
 			repo, env, _ := pushRepo(t, gateOnly, "Closes #334")
 			user(t, repo, env, "commit", "-q", "--allow-empty", "-m", "feat(app): add a feature")
 			out, code = user(t, repo, env, "-c", "user.email=9+git-agent@users.noreply.github.com", "push", "origin", "topic")
-			sees(t, out, code, 1, "pre-push: no approved Plan Issue among (334)", agentsRefused)
+			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (334)", "334 "+agentsRefused)
 			out, code = user(t, repo, env, "push", "origin", "topic")
 			sees(t, out, code, 0, "topic -> topic")
 		}},

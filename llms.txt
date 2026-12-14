@@ -14,7 +14,7 @@ A run resolves the checks, runs them side by side under two totals, and prints a
 
 ## Plan approval
 
-The pre-push hook passes a feature push only when its PR closes an approved Plan. Agents can't approve their own Plans: an approval by a bot or by the account pushing never counts, so the owner must approve. `fitness docs github` has the rule.
+The pre-push hook passes a feature push only when its PR closes an approved Plan or Bug. Agents can't approve their own Plans: an approval by a bot or by the account pushing never counts, so the owner must approve. `fitness docs github` has the rule.
 
 ## Learn the rest
 

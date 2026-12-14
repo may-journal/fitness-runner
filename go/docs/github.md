@@ -32,11 +32,11 @@ PushPlans are the PRs and Plans one push read successfully, each read once. A fa
 
 NewPushPlans starts a push with no Plans read, whose reads all end when ctx, the push's deadline from PushContext, does.
 
-## PushPlans.Approved
+## PushPlans.Refused
 
-Approved reports whether the Plan ref names has the `Plan` label and a comment by an allowed approver that says approve.
+Refused says why an issue a PR closes cannot pass a push. It passes once the issue is labelled `Plan` or `Bug` and an allowed approver's comment says approve; Research and other kinds never pass. Otherwise it names the reason: the wrong label, no approver's comment, approvals only by agents, or a read GitHub did not answer. The pre-push refusal prints one line per issue with that reason.
 
-An agent never approves its own Plan.
+An agent never approves its own Plan or Bug.
 
 A comment never counts when its author is a bot, by GitHub user type `Bot` or a login ending in `[bot]`. It never counts either when its author is the account pushing. That is the login gh is signed in as, or git's `user.name` or noreply `user.email` login. That holds whether or not `planApprovers` lists the author, so the owner must approve.
 

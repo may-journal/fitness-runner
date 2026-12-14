@@ -207,8 +207,8 @@ func logCommits(commits []string, format string) (string, error) {
 	return stalledOnly(gitx.Repo(".").Log(commits, format))
 }
 
-// checkPlanApproval passes when the PR at pr closes an approved Plan Issue of
-// the repo's owner. It refuses the push once the deadline passes.
+// checkPlanApproval passes when the PR at pr closes an approved Plan or Bug
+// of the repo's owner. It refuses the push once the deadline passes.
 func checkPlanApproval(plans []gitx.PlanRef, pr string) int {
 	if len(plans) == 0 {
 		fmt.Fprintln(os.Stderr, "pre-push: "+pr+" closes no Plan.")
@@ -218,32 +218,40 @@ func checkPlanApproval(plans []gitx.PlanRef, pr string) int {
 	}
 	owner, _, _ := strings.Cut(gitx.OriginSlug("."), "/")
 	approvers := planApprovers()
-	approved, late := approvedAmong(plans, owner, approvers)
+	refusals, late := refusalsAmong(plans, owner, approvers)
 	switch {
-	case approved:
-		return 0
 	case late != "":
 		fmt.Fprintln(os.Stderr, "pre-push: "+late+"; check the network or proxy, then push again.")
+	case len(refusals) < len(plans):
+		return 0
 	default:
-		refuseUnapproved(plans, owner, approvers)
+		refuseUnapproved(plans, refusals, owner, approvers)
 	}
 	return 1
 }
 
-// approvedAmong reads the candidates in turn and reports whether one of
-// owner's Plans is approved by approvers. It stops at the first read past
-// the push's deadline and returns the line naming the host and the deadline.
-func approvedAmong(plans []gitx.PlanRef, owner string, approvers []string) (bool, string) {
+// refusalsAmong says why each candidate, read in turn, is refused. It stops
+// at the first that passes, or past the push's deadline with its line.
+func refusalsAmong(plans []gitx.PlanRef, owner string, approvers []string) ([]metadata.Refusal, string) {
+	var refusals []metadata.Refusal
 	for _, p := range plans {
-		if ownPlan(p, owner) && planReads.Approved(p, approvers) {
-			return true, ""
+		why := foreign
+		if ownPlan(p, owner) {
+			why = planReads.Refused(p, approvers)
+		}
+		if why == metadata.Passes {
+			return refusals, ""
 		}
 		if late := planReads.TimedOut(); late != "" {
-			return false, late
+			return refusals, late
 		}
+		refusals = append(refusals, why)
 	}
-	return false, ""
+	return refusals, ""
 }
+
+// foreign is the refusal of an issue of another owner, which is never read.
+const foreign metadata.Refusal = -1
 
 // planApprovers is the repo's planApprovers setting, empty when unset or
 // unreadable.
@@ -263,21 +271,40 @@ func approverNames(approvers []string) string {
 	return "one of planApprovers: " + strings.Join(approvers, ", ")
 }
 
-// refuseUnapproved explains a refusal: it lists the candidates, names each
-// Plan of another owner, which never counts, and says who may approve.
-func refuseUnapproved(plans []gitx.PlanRef, owner string, approvers []string) {
+// refuseUnapproved explains a refusal: it lists the candidates and gives
+// each its own reason.
+func refuseUnapproved(plans []gitx.PlanRef, refusals []metadata.Refusal, owner string, approvers []string) {
 	names := make([]string, len(plans))
 	for i, p := range plans {
 		names[i] = planName(p)
 	}
-	fmt.Fprintln(os.Stderr, "pre-push: no approved Plan Issue among ("+strings.Join(names, " ")+").")
-	for _, p := range plans {
-		if !ownPlan(p, owner) {
-			fmt.Fprintf(os.Stderr, "  Plan %s is refused: only a Plan owned by %q counts here.\n", p, owner)
-		}
+	fmt.Fprintln(os.Stderr, "pre-push: no approved Plan or Bug among ("+strings.Join(names, " ")+").")
+	for i, p := range plans {
+		fmt.Fprintf(os.Stderr, "  %s is refused: %s\n", planName(p), refusalReason(p, refusals[i], owner, approvers))
 	}
-	fmt.Fprintln(os.Stderr, "  A Plan needs a comment saying approved, in any form or with a typo, from "+approverNames(approvers)+".")
-	fmt.Fprintln(os.Stderr, "  Agents can't approve their own Plans: an approval by a bot or by "+pusherName(planReads.Pusher())+" never counts. The owner must approve the Plan.")
+}
+
+// refusalReason says in a sentence why p does not let the push through.
+func refusalReason(p gitx.PlanRef, why metadata.Refusal, owner string, approvers []string) string {
+	switch why {
+	case foreign:
+		return fmt.Sprintf("only a Plan or Bug owned by %q counts here.", owner)
+	case metadata.Unread:
+		return "GitHub did not answer a read of it."
+	case metadata.WrongLabel:
+		return "it is labelled " + labelNames(planReads.Labels(p)) + ", but only a " + strings.Join(metadata.ApprovalLabels, " or ") + " can be approved."
+	case metadata.AgentsOnly:
+		return "only agents approved it. Agents can't approve their own Plans or Bugs: an approval by a bot or by " + pusherName(planReads.Pusher()) + " never counts. The owner must approve it."
+	}
+	return "no comment says approved, in any form or with a typo, from " + approverNames(approvers) + "."
+}
+
+// labelNames lists labels for a refusal, or says there are none.
+func labelNames(labels []string) string {
+	if len(labels) == 0 {
+		return "nothing"
+	}
+	return strings.Join(labels, ", ")
 }
 
 // pusherName names the account pushing in a refusal, or says gh could not.
