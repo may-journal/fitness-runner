@@ -36,6 +36,7 @@ runs
          1. THEN it downloads only the checks those files reach
          2. THEN it verifies only the checks those files reach
          3. THEN it reads the description each release published in place of asking
+         4. THEN a GitHub command runs its checks side by side on one index read
 5. Downloads every check when asked
    1. GIVEN Developer has a repo pinning checks
       1. WHEN I run `fitness --all` or `fitness prefetch` or a command that needs every check

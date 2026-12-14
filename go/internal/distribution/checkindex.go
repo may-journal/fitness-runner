@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -155,10 +156,16 @@ func (i *Installer) checkLookup() *http.Client {
 	return &http.Client{Timeout: checkLookupTimeout, Transport: i.Lookup.Transport}
 }
 
+// indexMu lets one index read run at a time. Fetches side by side that find
+// the record stale then wait for one read and find it fresh.
+var indexMu sync.Mutex
+
 // readIndex returns a fresh recorded index, else reads and records it, or,
 // when GitHub did not answer, the last one recorded. errNoIndex means
 // fitness-checks has none; any other answer that fails stays an error.
 func (i *Installer) readIndex(ctx context.Context) (checkIndex, error) {
+	indexMu.Lock()
+	defer indexMu.Unlock()
 	if index, ok := readFresh[checkIndex](i.Cache, checkIndexName, latestFresh); ok {
 		return index, publishedIndex(index)
 	}

@@ -3,6 +3,7 @@
 package requirements
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -458,8 +459,64 @@ func Test0002_4(t *testing.T) {
 			sees(t, out, code, 1, "semantic-commit ran")
 			fetchedOnly(t, r, out, "semantic-commit")
 		}},
+		{"a repo pinning every check pr-check runs on the PR body, none cached", func(t *testing.T) {
+			t.Parallel()
+			r, repo, env := prBodyOnDemand(t)
+			var ran []string
+			for _, name := range prBodyChecks {
+				ran = append(ran, name+" ran")
+			}
+			out, code := runDiscovery(t, bundleDiscovery(t), repo, env, "pr-check")
+			sees(t, out, code, 1, ran...)
+			if strings.Contains(out, "no result from the check") || strings.Contains(out, "concurrent map") {
+				t.Errorf("pr-check must run each check it fetches side by side:\n%s", out)
+			}
+			fetchedOnly(t, r, out, prBodyChecks...)
+		}},
+		{"the same repo with a stale cached index behind a silent proxy", func(t *testing.T) {
+			t.Parallel()
+			r, repo, env := prBodyOnDemand(t)
+			r.publish(t, prBodyVersions(), time.Now().Add(-time.Hour))
+			env = append(env, "HTTPS_PROXY="+silentListener(t), "NO_PROXY=", "no_proxy=")
+			out, _ := runDiscovery(t, bundleDiscovery(t), repo, env, "pr-check")
+			if asked := strings.Count(out, "for the check release index"); asked != 1 {
+				t.Errorf("pr-check must ask for the check release index once, asked %d times:\n%s", asked, out)
+			}
+		}},
 	}.run(t)
 }
+
+// prBodyOnDemand serves every check pr-check runs on a PR body, none
+// cached, and gives a repo pinning them and pr-check's environment.
+func prBodyOnDemand(t *testing.T) (*releasesOnDemand, string, []string) {
+	t.Helper()
+	r := serveOnDemand(t)
+	pins := map[string]string{}
+	for _, name := range prBodyChecks {
+		r.archives[name] = archiveOnDemand(t, name)
+		pins[name] = "v1"
+	}
+	r.publish(t, prBodyVersions(), time.Now())
+	data, err := json.Marshal(pins)
+	mustDo(t, err)
+	repo := pinnedInstall(t, string(data))
+	rp := standIn(t, map[string][]response{"gh": {noChangelogPR}})
+	pr := map[string]any{"number": 1, "title": "Say what the packages are for", "body": prPR(11)}
+	env := append(actionsEvent(t, "pull_request", map[string]any{"action": "edited", "pull_request": pr}), rp.env...)
+	return r, repo, append(env, "FITNESS_CACHE_DIR="+r.cache)
+}
+
+// prBodyVersions publishes version 1.0.0 of each of prBodyChecks.
+func prBodyVersions() map[string]string {
+	versions := map[string]string{}
+	for _, name := range prBodyChecks {
+		versions[name] = "1.0.0"
+	}
+	return versions
+}
+
+// prBodyChecks are the checks pr-check runs side by side on a PR body.
+var prBodyChecks = []string{"cspell", "markdown-no-bold-italic", "mermaid-callout-why", "mermaid-callouts", "mermaid-diagram-prose", "mermaid-diagram-table-gap", "mermaid-legend", "mermaid-syntax", "open-questions", "pr-closes-issue", "pr-structure", "prose-budget", "semantic-commit", "text-readability"}
 
 func Test0002_5(t *testing.T) {
 	cases{
