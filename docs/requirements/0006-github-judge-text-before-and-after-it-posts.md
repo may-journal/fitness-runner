@@ -17,7 +17,7 @@ posted comments and bodies
 1. Judges a draft text
    1. GIVEN Developer has a draft text
       1. WHEN I run fitness with `--blob` or `comment-check` on it
-         1. THEN the checks for that text judge it
+         1. THEN the text's checks judge it
          2. THEN the exit code says whether it passes
 2. Denies a red post from Claude
    1. GIVEN Developer has Claude Code drafting a post in a fitness repo
@@ -34,12 +34,12 @@ posted comments and bodies
          1. THEN the Plan shows one current verdict
          2. THEN the Plan shows one current label
 5. Shows one issue verdict
-   1. GIVEN Developer has a labeled issue of any kind
+   1. GIVEN Developer has a labeled issue
       1. WHEN issue-check judges it
          1. THEN one current verdict judges the whole issue by its kind's rules
          2. THEN a listed issue in another repository counts by its own parent
          3. THEN an unreadable listed issue is named as info
-         4. THEN a listed issue that hits a rate limit is a finding
+         4. THEN a rate-limited listed issue is a finding
 6. Passes a ready pull request
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges it
@@ -53,3 +53,4 @@ posted comments and bodies
          1. THEN it passes at most one new entry file of its own that the body links
          2. THEN in Actions it rereads files after GitHub was busy
          3. THEN a push counts only files past its base
+         4. THEN a rebased stack counts from its fetched base

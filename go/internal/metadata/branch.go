@@ -242,8 +242,8 @@ func judgeBranchPlans(issues []linkedIssue, repo string, b blobChecker) []string
 	return errs
 }
 
-// currentBase is the base commit GitHub diffs from once pushed. It is the
-// pushed tip of the base branch, else the fetched base.
+// currentBase is the base commit GitHub diffs from once pushed: the pushed tip
+// of the base branch, else the fetched base.
 func currentBase(ctx context.Context, root, repo string, pr *branchPR, pushed []gitx.BranchContext) string {
 	if pr.BaseSHA == "" || !strings.EqualFold(pr.Source, repo) {
 		return pr.BaseSHA
@@ -265,13 +265,24 @@ func pushedTip(pushed []gitx.BranchContext, branch string) string {
 	return pushed[i].Tip
 }
 
-// fetchedBase is the fetched base branch when it holds the API's base commit,
-// since the API's base moves on push.
+// fetchedBase is the fetched base branch, which a stack rebase may rewrite,
+// unless the API's base commit holds it or was never fetched.
 func fetchedBase(ctx context.Context, root string, pr *branchPR) string {
-	if fetched := gitx.FetchedBase(ctx, root, pr.Base); fetched != "" && contains(ctx, root, fetched, pr.BaseSHA) {
+	fetched := gitx.FetchedBase(ctx, root, pr.Base)
+	switch {
+	case fetched == "":
+		return pr.BaseSHA
+	case contains(ctx, root, fetched, pr.BaseSHA):
 		return fetched
+	case !known(ctx, root, pr.BaseSHA) || contains(ctx, root, pr.BaseSHA, fetched):
+		return pr.BaseSHA
 	}
-	return pr.BaseSHA
+	return fetched
+}
+
+// known reports whether commit is in the local object store.
+func known(ctx context.Context, root, commit string) bool {
+	return exec.CommandContext(ctx, "git", "-C", root, "cat-file", "-e", commit+"^{commit}").Run() == nil
 }
 
 // contains reports whether commit is in the history of tip.
