@@ -20,29 +20,48 @@ const zeroSha = "0000000000000000000000000000000000000000"
 var planReads *metadata.PushPlans
 
 // hookPrePush blocks each push update, chore and docs aside, whose branch has
-// an open PR closing no approved Plan. Reads share one deadline, and an
-// unanswered probe reports info and allows the push.
+// an open PR closing no approved Plan. Reads share one deadline, and a gate
+// that cannot finish refuses the push.
 func hookPrePush() int {
 	ctx, cancel := metadata.PushContext()
 	defer cancel()
 	planReads = metadata.NewPushPlans(ctx)
-	gated := gateOnline(!disabledCheck("plan-trailer"))
-	s := bufio.NewScanner(os.Stdin)
-	var updates []string
-	for s.Scan() {
-		updates = append(updates, s.Text())
-		if code := gateRef(gated, s.Text()); code != 0 {
-			return code
-		}
-	}
-	if err := s.Err(); err != nil {
+	// A deadline inherited from a Claude hook would cut the gate short.
+	_ = os.Unsetenv(deadlineEnv)
+	updates, err := readUpdates()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "pre-push: cannot read push updates:", err)
 		return 1
+	}
+	if code := gateUpdates(updates); code != 0 {
+		return code
 	}
 	if code := checkPushedBranches(updates); code != 0 {
 		return code
 	}
 	return runPushLocal(updates)
+}
+
+// readUpdates reads the push's ref update lines from stdin.
+func readUpdates() ([]string, error) {
+	s := bufio.NewScanner(os.Stdin)
+	var updates []string
+	for s.Scan() {
+		updates = append(updates, s.Text())
+	}
+	return updates, s.Err()
+}
+
+// gateUpdates applies the Plan gate to each update, unless plan-trailer is
+// off.
+func gateUpdates(updates []string) int {
+	gated := !disabledCheck("plan-trailer")
+	for _, line := range updates {
+		if code := gateRef(gated, line); code != 0 {
+			return code
+		}
+	}
+	return 0
 }
 
 // runPushLocal runs the repo's .githooks/pre-push.local unless the push only
@@ -82,7 +101,7 @@ func checkPushedBranches(updates []string) int {
 	}
 	_ = os.Setenv("FITNESS_INTERNAL_HOOK", "pre-push")
 	_ = os.Setenv("FITNESS_PUSH_BRANCHES", string(data))
-	return run([]string{"local-branch"})
+	return run([]string{"--require=" + localBranch, localBranch})
 }
 
 // gateRef applies the Plan gate to one ref update, unless external
@@ -126,6 +145,9 @@ func gatePlans(remoteRef string) int {
 	branch, ok := strings.CutPrefix(remoteRef, "refs/heads/")
 	if !ok {
 		return 0
+	}
+	if !gateOnline() {
+		return 1
 	}
 	plans, pr, err := planReads.PRPlans(".", branch)
 	if err != nil {

@@ -84,17 +84,14 @@ func atCommit(check string) bool {
 	return os.Getenv("FITNESS_INTERNAL_HOOK") == "pre-commit" && skipsAtCommit(check, false)
 }
 
-// gateOnline reports whether the pre-push gate reads its Plans: it is on,
-// and GitHub's API host answered the probe. When the host did not, the gate
-// prints one info line naming the host and the proxy and lets the push go.
-func gateOnline(gated bool) bool {
-	if !gated {
-		return false
-	}
+// gateOnline reports whether GitHub's API host answered the probe, so the
+// pre-push gate can read its Plans. When it did not, it prints one refusal
+// naming the host, since a gate that cannot judge must not pass a push.
+func gateOnline() bool {
 	host := metadata.UnreachableGitHub()
 	if host == "" {
 		return true
 	}
-	fmt.Fprintln(os.Stderr, "pre-push: info: "+checkkit.OfflineNote(host, "the Plan gate"))
+	fmt.Fprintln(os.Stderr, "pre-push: "+checkkit.Unanswered(host)+", so the Plan gate cannot judge this push; check the network or proxy, then push again.")
 	return false
 }
