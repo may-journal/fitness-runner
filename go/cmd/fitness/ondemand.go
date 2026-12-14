@@ -37,6 +37,14 @@ var fetchFailures = map[string]string{}
 // uses it in place of its stand-in.
 var fetchedResolved = map[string]resolved{}
 
+// fetchMu guards the fetch state above and installedPrograms, which the
+// checks a GitHub command runs side by side each change on first use.
+var fetchMu sync.Mutex
+
+// fetching holds a sync.Once per check findOrFetch asked for. The checks a
+// GitHub command runs side by side then download side by side, each once.
+var fetching sync.Map
+
 // bodyCommands judge the Actions event's bodies with the checks they name,
 // so each fetches a check only when it first runs it.
 var bodyCommands = []string{"pr-check", "dependabot-pr", "issue-check", "plan-check", "close-check", "dupe-check"}
@@ -69,19 +77,35 @@ func judgesEvent(args []string) bool {
 // findOrFetch finds the program of check name, fetching it first when
 // pending, so a GitHub command downloads only the checks it runs.
 func findOrFetch(name string) (checkkit.Program, error) {
-	if _, ok := pending[name]; ok && fetchFailures[name] == "" {
-		fetchPending(name)
-	}
+	once, _ := fetching.LoadOrStore(name, &sync.Once{})
+	once.(*sync.Once).Do(func() {
+		if stillPending(name) {
+			fetchPending(name)
+		}
+	})
+	fetchMu.Lock()
+	defer fetchMu.Unlock()
 	if note := fetchFailures[name]; note != "" {
 		return checkkit.Program{}, errors.New(note)
 	}
 	return findCheckBinary(name)
 }
 
+// stillPending reports whether check name waits to be fetched and has not
+// failed to be.
+func stillPending(name string) bool {
+	fetchMu.Lock()
+	defer fetchMu.Unlock()
+	_, ok := pending[name]
+	return ok && fetchFailures[name] == ""
+}
+
 // fetchPending fetches and describes one pending check, as a suite run does,
 // and hands it to the run. A failure stands for the rest of the run.
 func fetchPending(name string) {
 	fresh, err := fetchNamed([]string{name})
+	fetchMu.Lock()
+	defer fetchMu.Unlock()
 	if err != nil {
 		// No installer means no pending check can be fetched.
 		failPending(pendingNames(), err)
@@ -287,7 +311,10 @@ type describedOnce struct {
 // reachesDocument reports whether check name's effective patterns let a body
 // at virtual path doc reach it. One whose handshake fails is reached.
 func reachesDocument(name, doc string) bool {
-	if p, ok := pending[name]; ok {
+	fetchMu.Lock()
+	p, ok := pending[name]
+	fetchMu.Unlock()
+	if ok {
 		// The index copies no blob flag, so only a stand-in's own patterns
 		// can leave a body out.
 		return reaches(checkkit.Describe{Files: p.desc.Files, Exclude: p.desc.Exclude, Blob: true}, doc)
@@ -308,10 +335,13 @@ func describedAs(name string) handshake {
 // handshakeOf runs check name's handshake, unless the run fetched it and
 // holds its metadata already.
 func handshakeOf(name string) handshake {
-	if r, ok := fetchedResolved[name]; ok {
-		return handshake{desc: r.desc, ok: true}
-	}
+	fetchMu.Lock()
+	fetched, ok := fetchedResolved[name]
 	prog, err := findCheckBinary(name)
+	fetchMu.Unlock()
+	if ok {
+		return handshake{desc: fetched.desc, ok: true}
+	}
 	if err != nil {
 		return handshake{}
 	}
@@ -363,14 +393,19 @@ func fetchNamed(names []string) ([]resolved, error) {
 	if err != nil {
 		return nil, err
 	}
-	programs, failed := installer.FetchChecks(context.Background(), pendingPins(names))
-	noteFailures(failed)
+	fetchMu.Lock()
+	pins := pendingPins(names)
+	fetchMu.Unlock()
+	programs, failed := installer.FetchChecks(context.Background(), pins)
 	got := slices.Sorted(maps.Keys(programs))
+	fetchMu.Lock()
+	noteFailures(failed)
 	if len(got) > 0 {
 		takeFetched(got, programs)
 		linkFetched(installer)
 		fmt.Fprintf(os.Stderr, "fitness: fetched %d checks this run reaches\n", len(got))
 	}
+	fetchMu.Unlock()
 	return describeFetched(got, programs), nil
 }
 
@@ -407,6 +442,8 @@ func describeFetched(names []string, programs map[string]string) []resolved {
 	}
 	fresh := describeAll(names, progs)
 	retryOverran(fresh)
+	fetchMu.Lock()
+	defer fetchMu.Unlock()
 	for _, r := range fresh {
 		fetchedResolved[r.name] = r
 	}

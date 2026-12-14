@@ -3,6 +3,7 @@
 package requirements
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -458,8 +459,34 @@ func Test0002_4(t *testing.T) {
 			sees(t, out, code, 1, "semantic-commit ran")
 			fetchedOnly(t, r, out, "semantic-commit")
 		}},
+		{"a repo pinning every check pr-check runs on the PR body, none cached", func(t *testing.T) {
+			t.Parallel()
+			r := serveOnDemand(t)
+			versions, pins, ran := map[string]string{}, map[string]string{}, []string{}
+			for _, name := range prBodyChecks {
+				r.archives[name] = archiveOnDemand(t, name)
+				versions[name], pins[name] = "1.0.0", "v1"
+				ran = append(ran, name+" ran")
+			}
+			r.publish(t, versions, time.Now())
+			data, err := json.Marshal(pins)
+			mustDo(t, err)
+			repo := pinnedInstall(t, string(data))
+			rp := standIn(t, map[string][]response{"gh": {noChangelogPR}})
+			pr := map[string]any{"number": 1, "title": "Say what the packages are for", "body": prPR(11)}
+			env := append(actionsEvent(t, "pull_request", map[string]any{"action": "edited", "pull_request": pr}), rp.env...)
+			out, code := runDiscovery(t, bundleDiscovery(t), repo, append(env, "FITNESS_CACHE_DIR="+r.cache), "pr-check")
+			sees(t, out, code, 1, ran...)
+			if strings.Contains(out, "no result from the check") || strings.Contains(out, "concurrent map") {
+				t.Errorf("pr-check must run each check it fetches side by side:\n%s", out)
+			}
+			fetchedOnly(t, r, out, prBodyChecks...)
+		}},
 	}.run(t)
 }
+
+// prBodyChecks are the checks pr-check runs side by side on a PR body.
+var prBodyChecks = []string{"cspell", "markdown-no-bold-italic", "mermaid-callout-why", "mermaid-callouts", "mermaid-diagram-prose", "mermaid-diagram-table-gap", "mermaid-legend", "mermaid-syntax", "open-questions", "pr-closes-issue", "pr-structure", "prose-budget", "semantic-commit", "text-readability"}
 
 func Test0002_5(t *testing.T) {
 	cases{
