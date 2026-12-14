@@ -37,8 +37,8 @@ var fetchFailures = map[string]string{}
 // uses it in place of its stand-in.
 var fetchedResolved = map[string]resolved{}
 
-// fetchMu guards the fetch state above and installedPrograms, which the
-// checks a GitHub command runs side by side each change on first use.
+// fetchMu guards the fetch state above and installedPrograms on the path a
+// GitHub command's checks take side by side: findOrFetch and reachesDocument.
 var fetchMu sync.Mutex
 
 // fetching holds a sync.Once per check findOrFetch asked for. The checks a
@@ -84,10 +84,22 @@ func findOrFetch(name string) (checkkit.Program, error) {
 		}
 	})
 	fetchMu.Lock()
-	defer fetchMu.Unlock()
-	if note := fetchFailures[name]; note != "" {
+	note := fetchFailures[name]
+	fetchMu.Unlock()
+	if note != "" {
 		return checkkit.Program{}, errors.New(note)
 	}
+	return programOf(name)
+}
+
+// programOf finds check name's program. A local check builds outside
+// fetchMu, so the checks beside it never wait on that build.
+func programOf(name string) (checkkit.Program, error) {
+	if c, ok := localBins[name]; ok {
+		return localProgram(c)
+	}
+	fetchMu.Lock()
+	defer fetchMu.Unlock()
 	return findCheckBinary(name)
 }
 
@@ -134,8 +146,14 @@ func keepProgram(name string) {
 	installedPrograms[name] = r.prog.Path
 }
 
-// failPending notes why each named check was not fetched, and warns once.
+// failPending notes why each named check was not fetched, and warns once
+// for the ones no earlier failure named.
 func failPending(names []string, why error) {
+	names = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return fetchFailures[name] != "" })
+	if len(names) == 0 {
+		return
+	}
+	slices.Sort(names)
 	for _, name := range names {
 		fetchFailures[name] = fmt.Sprintf("check %s could not be fetched, so it judged nothing: %v", name, why)
 	}
@@ -224,7 +242,9 @@ func linkFetched(installer *distribution.Installer) {
 // standIn is the resolved entry of a pending check, with no program. Its
 // index fields take the place of a handshake until the run fetches it.
 func standIn(name string) (resolved, bool) {
+	fetchMu.Lock()
 	p, ok := pending[name]
+	fetchMu.Unlock()
 	if _, local := localBins[name]; !ok || local {
 		return resolved{}, false
 	}
@@ -319,8 +339,18 @@ func reachesDocument(name, doc string) bool {
 		// can leave a body out.
 		return reaches(checkkit.Describe{Files: p.desc.Files, Exclude: p.desc.Exclude, Blob: true}, doc)
 	}
+	awaitFetch(name)
 	h := describedAs(name)
 	return !h.ok || reaches(h.desc, doc)
+}
+
+// awaitFetch waits for a fetch of check name that findOrFetch started beside
+// this caller. A check leaves pending before its metadata is kept; a handshake
+// in that gap would run twice.
+func awaitFetch(name string) {
+	if once, ok := fetching.Load(name); ok {
+		once.(*sync.Once).Do(func() {})
+	}
 }
 
 // describedAs is check name's handshake, run once per run. Handshakes of
@@ -337,11 +367,11 @@ func describedAs(name string) handshake {
 func handshakeOf(name string) handshake {
 	fetchMu.Lock()
 	fetched, ok := fetchedResolved[name]
-	prog, err := findCheckBinary(name)
 	fetchMu.Unlock()
 	if ok {
 		return handshake{desc: fetched.desc, ok: true}
 	}
+	prog, err := programOf(name)
 	if err != nil {
 		return handshake{}
 	}
@@ -409,6 +439,14 @@ func fetchNamed(names []string) ([]resolved, error) {
 	return describeFetched(got, programs), nil
 }
 
+// takeFetched moves the named checks from pending to the run's programs.
+func takeFetched(names []string, programs map[string]string) {
+	for _, name := range names {
+		fetchedPrograms = append(fetchedPrograms, programs[name])
+		delete(pending, name)
+	}
+}
+
 // pendingPins lists the pins of the named pending checks.
 func pendingPins(names []string) []distribution.CheckPin {
 	pins := map[string]string{}
@@ -422,14 +460,6 @@ func pendingPins(names []string) []distribution.CheckPin {
 func noteFailures(failed map[string]error) {
 	for name, why := range failed {
 		fetchFailures[name] = fmt.Sprintf("check %s applies to this run's files but could not be fetched, so it judged nothing: %v", name, why)
-	}
-}
-
-// takeFetched moves the named checks from pending to the run's programs.
-func takeFetched(names []string, programs map[string]string) {
-	for _, name := range names {
-		fetchedPrograms = append(fetchedPrograms, programs[name])
-		delete(pending, name)
 	}
 }
 
