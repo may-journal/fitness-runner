@@ -58,19 +58,63 @@ func autoMerge(actions.Step, []string) error {
 	return judgePR(event)
 }
 
-// pullView is the part of a PR auto-merge reads. Only a native stack's PRs
-// carry a stack object.
+// pullView is the part of a PR auto-merge reads. A native stack's PR once
+// carried a stack object; GitHub now lists stacks only under stacks.
 type pullView struct {
 	State string
 	Stack struct{ Number json.Number }
 }
 
-// readPull shows PR pr.
+// readPull shows PR pr and the native stack holding it, if any.
 func readPull(pr pullRequest) (pullView, error) {
 	answer, err := actions.GhAnswer("GitHub refused to show #"+pr.number, "api", pr.path())
 	var pull pullView
 	_ = json.Unmarshal([]byte(answer), &pull)
-	return pull, err
+	if err != nil || pull.Stack.Number != "" || pull.State != "open" {
+		return pull, err
+	}
+	// A repo whose stacks GitHub will not list has none Auto-merge can merge.
+	number, listErr := stackHolding(pr.number)
+	if listErr != nil {
+		actions.Warning(listErr.Error() + ", so #" + pr.number + " counts as in no stack.")
+	}
+	pull.Stack.Number = json.Number(number)
+	return pull, nil
+}
+
+// listedStack is one native stack as the stacks list shows it.
+type listedStack struct {
+	Number       json.Number
+	Open         bool
+	PullRequests []stackMember `json:"pull_requests"`
+}
+
+// holds reports whether s is open and holds PR number as an open member.
+func (s listedStack) holds(number string) bool {
+	return s.Open && slices.Contains(s.PullRequests, stackMember{Number: json.Number(number), State: "open"})
+}
+
+// stackMember is one PR a listed stack holds.
+type stackMember struct {
+	Number json.Number
+	State  string
+}
+
+// stackHolding is the number of the open native stack holding PR number as
+// an open member, or "" when none does. GitHub filters the list by nothing,
+// so it reads every page.
+func stackHolding(number string) (string, error) {
+	answer, err := actions.Call{}.Combined("gh", "api", "--paginate", "--slurp", actions.RepoPath()+"/stacks")
+	var pages [][]listedStack
+	if err != nil || json.Unmarshal([]byte(answer), &pages) != nil {
+		return "", errors.New("GitHub would not list this repo's stacks: " + answer)
+	}
+	for _, s := range slices.Concat(pages...) {
+		if s.holds(number) {
+			return string(s.Number), nil
+		}
+	}
+	return "", nil
 }
 
 // rejudge judges each open native stack holding a PR of this repo whose run
@@ -161,8 +205,23 @@ func enable(url, number, def string) error {
 		actions.Notice("GitHub still counts this PR as stacked, so it gets no auto-merge. Its auto-merge comment says how to merge it.")
 		say(number, fmt.Sprintf("Auto-merge is off: this PR targets `%s`, but GitHub still counts it as part of a stack and refuses auto-merge. Merge it by hand once it is approved and green, or push to it once GitHub moves it out of the stack.", def))
 		return nil
+	case strings.Contains(strings.ToLower(answer), "part of a stack and must be merged using the asynchronous merge"):
+		return mergeHeldStack(number, def, answer)
 	}
 	return actions.Fail("GitHub refused auto-merge for this PR: " + answer)
+}
+
+// mergeHeldStack merges the native stack GitHub says holds PR number, as
+// its refusal answer asks, through its top PR.
+func mergeHeldStack(number, def, answer string) error {
+	stack, err := stackHolding(number)
+	switch {
+	case err != nil:
+		return actions.Fail(err.Error())
+	case stack == "":
+		return actions.Fail("GitHub counts this PR as stacked but lists it in no stack: " + answer)
+	}
+	return mergeStack(stack, def, settledWaits)
 }
 
 // stack is a native stack's open PRs and the top one it merges through.
