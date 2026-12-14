@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -128,6 +129,29 @@ func workflowTextAutoMerge(t *testing.T) string {
 	return string(raw)
 }
 
+// prTriggerAutoMerge finds a pull request trigger among a workflow's events.
+var prTriggerAutoMerge = regexp.MustCompile(`(?m)^  pull_request\w*:`)
+
+// prWorkflowsAutoMerge names, sorted, each of the repo's workflows that a pull
+// request event starts, but Auto-merge's own.
+func prWorkflowsAutoMerge(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(workflowAutoMerge), "*.yml"))
+	mustDo(t, err)
+	var names []string
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		mustDo(t, err)
+		_, name, _ := strings.Cut(string(raw), "name: ")
+		name, _, _ = strings.Cut(name, "\n")
+		if prTriggerAutoMerge.Match(raw) && !strings.HasPrefix(name, "Auto-merge") {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // stepAutoMerge returns the run script of the workflow step named name, its
 // indentation dropped, as Actions hands it to bash.
 func stepAutoMerge(t *testing.T, name string) string {
@@ -181,14 +205,42 @@ func autoMergeAutoMerge(t *testing.T, base string, answer response, note string,
 // answering from saved and accepting any other call.
 func runAutoMerge(t *testing.T, base string, saved []response) (replays, string, int) {
 	t.Helper()
-	saved = append(saved, response{Match: []string{"api "}})
-	rp := standIn(t, map[string][]response{"gh": saved})
-	env := actionsEvent(t, "pull_request", map[string]any{
+	return onEventAutoMerge(t, actionsEvent(t, "pull_request", map[string]any{
 		"action":       "synchronize",
 		"repository":   map[string]any{"default_branch": "main"},
 		"pull_request": map[string]any{"number": 2, "html_url": "https://github.com/" + repoPR + "/pull/2", "base": map[string]any{"ref": base}},
-	})
-	env = append(env, "GH_TOKEN=app-token", "BOT="+botAutoMerge, "GITHUB_ENV="+filepath.Join(t.TempDir(), "env"))
+	}), saved)
+}
+
+// ownRunAutoMerge is the ID of the Actions run the step runs in.
+const ownRunAutoMerge = "4242"
+
+// passedRunAutoMerge is the ID of the workflow run whose end starts the step.
+const passedRunAutoMerge = "777"
+
+// pullAutoMerge is PR n of repo as a workflow_run event lists it.
+func pullAutoMerge(n int, repo string) map[string]any {
+	return map[string]any{"number": n, "base": map[string]any{"repo": map[string]any{"url": "https://api.github.com/repos/" + repo}}}
+}
+
+// rejudgeAutoMerge runs the auto-merge step for workflow run
+// passedRunAutoMerge, which passed on pulls, with GitHub answering from saved.
+func rejudgeAutoMerge(t *testing.T, pulls []map[string]any, saved []response) (replays, string, int) {
+	t.Helper()
+	return onEventAutoMerge(t, actionsEvent(t, "workflow_run", map[string]any{
+		"action":       "completed",
+		"repository":   map[string]any{"default_branch": "main"},
+		"workflow_run": map[string]any{"id": json.Number(passedRunAutoMerge), "name": "CI", "event": "pull_request", "conclusion": "success", "pull_requests": pulls},
+	}), saved)
+}
+
+// onEventAutoMerge runs the auto-merge step for the event in env as Actions
+// does in run ownRunAutoMerge. GitHub answers from saved and accepts any other call.
+func onEventAutoMerge(t *testing.T, env []string, saved []response) (replays, string, int) {
+	t.Helper()
+	saved = append(saved, response{Match: []string{"api "}})
+	rp := standIn(t, map[string][]response{"gh": saved})
+	env = append(env, "GH_TOKEN=app-token", "BOT="+botAutoMerge, "GITHUB_ENV="+filepath.Join(t.TempDir(), "env"), "GITHUB_RUN_ID="+ownRunAutoMerge)
 	out, code := execute(t, func() *exec.Cmd {
 		cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", stepAutoMerge(t, "Enable squash auto-merge"))
 		cmd.Dir, cmd.Env = t.TempDir(), append(append(userEnv(), rp.env...), env...)
@@ -228,10 +280,17 @@ var (
 	nullAutoMerge     = regexp.MustCompile(`\bnull\b`)
 )
 
-// runsAutoMerge evaluates the job's `if:` for a pull_request event holding every
-// field it reads, with "" for null and "on" for auto_merge.
+// runsAutoMerge evaluates the job's `if:` for an event holding every field it
+// reads, with "" for null and "on" for auto_merge. An event that names none
+// is a pull_request event, with no workflow run.
 func runsAutoMerge(t *testing.T, event map[string]string) bool {
 	t.Helper()
+	event = maps.Clone(event)
+	for field, value := range map[string]string{"event_name": "pull_request", "workflow_run.conclusion": "", "workflow_run.event": ""} {
+		if _, given := event[field]; !given {
+			event[field] = value
+		}
+	}
 	_, cond, ok := strings.Cut(workflowTextAutoMerge(t), "    if: >-\n")
 	if !ok {
 		t.Fatalf("%s has no job-level if", workflowAutoMerge)
@@ -539,7 +598,7 @@ const pullsStack = "repos/" + repoPR + "/pulls"
 // a Fitness suite check that ended in conclusion. Auto-merge's own check
 // is always still running, as it is while the job runs.
 func viewStack(n int, review, conclusion string) response {
-	checks := `[{"__typename":"CheckRun","workflowName":"Fitness suite","status":"COMPLETED","conclusion":"` + conclusion + `"},` +
+	checks := `[{"__typename":"CheckRun","workflowName":"Fitness suite","name":"org-fitness","status":"COMPLETED","conclusion":"` + conclusion + `"},` +
 		`{"__typename":"CheckRun","workflowName":"Auto-merge on ready","status":"IN_PROGRESS","conclusion":""},` +
 		`{"__typename":"StatusContext","context":"ci/legacy","state":"SUCCESS"}]`
 	return response{
@@ -547,6 +606,23 @@ func viewStack(n int, review, conclusion string) response {
 		Stdout: `{"isDraft":false,"reviewDecision":"` + review + `","mergeable":"MERGEABLE","statusCheckRollup":` + checks + `}` + "\n",
 	}
 }
+
+// rollupStack shows approved, mergeable PR n with the check runs checks,
+// each a JSON object.
+func rollupStack(n int, checks ...string) response {
+	return response{
+		Match:  []string{"pr view " + itoa(n) + " --repo"},
+		Stdout: `{"isDraft":false,"reviewDecision":"APPROVED","mergeable":"MERGEABLE","statusCheckRollup":[` + strings.Join(checks, ",") + `]}` + "\n",
+	}
+}
+
+// passedStack is a suite check run that passed.
+const passedStack = `{"__typename":"CheckRun","workflowName":"Fitness suite","name":"org-fitness","status":"COMPLETED","conclusion":"SUCCESS"}`
+
+// ownJobStack is this run's own job, still running under a workflow name a
+// caller chose.
+const ownJobStack = `{"__typename":"CheckRun","workflowName":"Required merge","name":"auto-merge","status":"IN_PROGRESS","conclusion":"",` +
+	`"detailsUrl":"https://github.com/` + repoPR + `/actions/runs/` + ownRunAutoMerge + `/job/9"}`
 
 // rerunStack shows approved PR n with two suite runs. The older ended in
 // early, and the newer in late, or still waits in the queue if late is
@@ -575,14 +651,27 @@ const stackPRsStack = `[{"number":1,"state":"closed","head":{"ref":"s0","sha":"z
 // 3, answering with views, merge and poll.
 func stackStack(t *testing.T, views []response, merge, poll response) (replays, string, int) {
 	t.Helper()
+	return runAutoMerge(t, "main", savedStack(views, merge, poll))
+}
+
+// rejudgeStack runs the auto-merge step for a workflow run that passed on
+// PR 2 of stack 7, answering with views, merge and poll.
+func rejudgeStack(t *testing.T, views []response, merge, poll response) (replays, string, int) {
+	t.Helper()
+	return rejudgeAutoMerge(t, []map[string]any{pullAutoMerge(2, repoPR)}, savedStack(views, merge, poll))
+}
+
+// savedStack is GitHub showing open PR 2 in stack 7 and each PR from views.
+// It answers a merge of top PR 3 with merge and poll.
+func savedStack(views []response, merge, poll response) []response {
 	merge.Match = []string{"-X PUT " + pullsStack + "/3/merge-async"}
 	poll.Match = []string{"api " + pullsStack + "/3/merge-async/u1"}
 	saved := append([]response{
-		{Match: []string{"api " + pullsStack + "/2"}, Stdout: `{"number":2,"stack":{"number":7,"position":1,"size":2}}` + "\n"},
+		{Match: []string{"api " + pullsStack + "/2"}, Stdout: `{"number":2,"state":"open","stack":{"number":7,"position":1,"size":2}}` + "\n"},
 		{Match: []string{"api repos/" + repoPR + "/stacks/7"}, Stdout: `{"number":7,"pull_requests":` + stackPRsStack + `}` + "\n"},
 		poll, merge,
 	}, views...)
-	return runAutoMerge(t, "main", saved)
+	return saved
 }
 
 // approvedStack shows both PRs of the stack approved, green and mergeable.

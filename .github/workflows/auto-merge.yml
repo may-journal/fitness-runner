@@ -7,19 +7,25 @@ on:
   pull_request:
     types: [opened, reopened, synchronize]
   workflow_call:
+  # Each of this repo's PR workflows that passes judges its stack again, so a
+  # stack approved mid-run merges.
+  workflow_run:
+    workflows: [Binary distribution, CI, Comment check, Fitness suite, PR check, PR check (reusable)]
+    types: [completed]
 
 permissions:
   contents: read
 
 jobs:
   auto-merge:
-    # Only an open, ready PR without auto-merge needs it, so other pushes skip
-    # before a runner starts. Closing a PR turns its auto-merge off, so a
-    # reopen always runs.
+    # An open, ready PR needs it only without auto-merge or when reopened, since
+    # closing turns auto-merge off. Only a passing PR workflow run can ready a stack.
     if: >-
-      github.event.pull_request.state == 'open' &&
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'push') ||
+      (github.event.pull_request.state == 'open' &&
       github.event.pull_request.draft == false &&
-      (github.event.action == 'reopened' || github.event.pull_request.auto_merge == null)
+      (github.event.action == 'reopened' || github.event.pull_request.auto_merge == null))
     # vars is the calling repo's, so a repo that sees RUNNER leaves the hosted runner.
     runs-on: ${{ vars.RUNNER && fromJSON(vars.RUNNER) || 'ubuntu-24.04-arm' }}
     # A stack merge waits up to 90 seconds for checks, then 3 for GitHub.
