@@ -1,5 +1,9 @@
 // Command adr-0003 keeps ADR 0003: each workflow job that runs steps
 // writes a job summary.
+//
+// It reads each workflow in .github/workflows and fails one whose jobs with
+// steps outnumber its lines that write GITHUB_STEP_SUMMARY. To fix one, give
+// the job a step that writes its outcome to the summary, as ci-reusable does.
 package main
 
 import (

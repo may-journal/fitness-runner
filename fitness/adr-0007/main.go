@@ -1,5 +1,9 @@
 // Command adr-0007 keeps ADR 0007: CHANGELOG.md stays frozen at 1.14.0, and
 // Release Please writes no changelog.
+//
+// It fails CHANGELOG.md when its newest release heading is not 1.14.0, and
+// release-please-config.json without "skip-changelog": true. To fix one, add
+// an entry file under changelog/ and leave CHANGELOG.md as it is.
 package main
 
 import (

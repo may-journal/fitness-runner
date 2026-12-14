@@ -2,8 +2,8 @@
 
 > Each README holds a title, one summary sentence and its links, and its other facts live in code docs.
 
-- Docs: the READMEs readme-dedupe judged keep only their title, summary and the sections another check or requirement reads.
-- Docs: the cut facts moved into the package docs of fitness, fitness-ci, fitness-install, fitness-release, the check SDK, distribution, metadata and minutes.
-- Docs: links to the local checks guide point at the check SDK's package doc.
-- Test: the requirement fixtures keep their READMEs within readme-dedupe.
-- Test: the GIVEN steps of requirements 0003 and 0004 name the failing repo and the README a developer has.
+- Docs: the READMEs readme-dedupe judged keep only their title, summary, links and Example code, and their facts moved into package docs.
+- Docs: the onboarding skill and the local checks links point at the doc comment headings that now hold those steps.
+- Fix: the generator writes the config keys into the config topic, and `--help` matches the llms page's command list.
+- Fix: an ADR check README may link its issue as one Markdown link on its own line.
+- Test: the requirement fixtures keep their READMEs within readme-dedupe, and requirements 0003 and 0004 name them.

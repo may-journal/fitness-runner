@@ -18,7 +18,7 @@ The pre-push hook passes a feature push only when its PR closes an approved Plan
 
 ## Learn the rest
 
-`fitness list` names every check, `fitness explain <check>` says why one exists and how to pass it, and `fitness docs` serves the guides. This page and the guides are Markdown in go/docs.
+`fitness llms` prints this page, which llms.txt copies. `fitness list` names every check, `fitness explain <check>` says why one exists and how to pass it, and `fitness docs` serves the guides. This page and the guides are Markdown in go/docs.
 
 ## Run checks
 

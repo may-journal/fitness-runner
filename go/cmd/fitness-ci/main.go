@@ -44,6 +44,133 @@
 // names. Release logic stays in fitness-release, which the release steps
 // here run.
 //
+// # Shared actions
+//
+// The workflows share their repeated steps as composite actions under
+// .github/actions. A reusable workflow names one by its full path, so GitHub
+// reads it from this repo at the running commit. A caller pinned to @v1
+// therefore gets matching actions.
+//
+// fitness-install installs the pinned bundle, or builds go/cmd/... from a
+// requested source ref. fitness-command installs Fitness and runs its
+// commands, each after a failed one too, then keeps their reports.
+// save-checks saves the checks cache once its programs changed.
+//
+// fitness-reports draws the box diagram and keeps the reports and
+// performance record. It annotates a failure Fitness left without one.
+// app-token checks the automation App's secrets, then mints its token.
+// setup-go-cache sets up Go with a build cache for builds from this checkout.
+//
+// # Checks on demand
+//
+// An issue, comment or PR event installs no check up front. fitness-command
+// passes with-checks on-demand, so the engine fetches each check the first
+// time its command runs it. A manual sweep installs every pinned check, as
+// the suite does on a push to main.
+//
+// On hosted runners fitness-install restores the newest checks set of its
+// release index and job, else of that index, else any older set.
+// save-checks saves a set again only when it gains a check. A set restored
+// from an older index first drops each program the run did not use.
+//
+// # Triggers and concurrency
+//
+// Each issue, comment and PR job skips events that cannot change its result,
+// such as an edit that left the body alone. A title-only edit runs only
+// dupe-check. A per-issue or per-PR concurrency group cancels a superseded
+// run, so a burst of edits ends in one verdict.
+//
+// issue-check queues instead, since only its opened run can close a
+// duplicate. Private repos run the suite on the self-hosted macOS fitness
+// runners, which bill nothing and admit no public repo.
+//
+// # fitness-suite
+//
+// A may-journal/.github ruleset injects fitness-suite.yml on every org pull
+// request. It calls ci-reusable, which installs SwiftLint when the checkout
+// has Swift files. A job condition skips fitness-runner, which builds checks
+// from source, without starting a runner.
+//
+// With pr-check on, the same job runs `fitness pr-check` on the title and
+// body, so a push starts one Fitness job, not two. The input defaults to off,
+// since it needs pull-requests and issues read. A repo needing a Mac sets
+// FITNESS_RUNS_ON to a hosted macos-* or xcode-* label.
+//
+// # plan-check and dependabot-pr
+//
+// plan-check-reusable.yml stays for repos whose caller still names it. It
+// runs issue-check for Plan-labeled issues only. dependabot-pr-reusable.yml
+// runs `fitness dependabot-pr` on pull_request_target for Dependabot's PRs,
+// completing each so pr-check judges it unchanged.
+//
+// The dupeCheck key sets warnScore, 0.4 by default, closeScore, 0 or off by
+// default, and windowDays, 90 by default. A score is the share of words two
+// issues have in common, from 0 to 1.
+//
+// # Reusable workflows
+//
+// Every may-journal repo runs the same checks by calling the reusable
+// workflows this repo publishes, which keeps repos current as checks grow.
+// They are ci-reusable, pr-check-reusable, issue-check-reusable,
+// close-check-reusable, dupe-check-reusable and comment-check-reusable. Each
+// runs one fitness step from a pinned binary release, so consumers need no Go
+// toolchain. An explicit ref keeps the source-build path with GOPROXY=direct.
+//
+// A repo's .github/workflows/pr-check.yml:
+//
+//	name: PR check
+//	on:
+//	  pull_request:
+//	    types: [opened, edited, reopened, synchronize]
+//	  workflow_dispatch:
+//	jobs:
+//	  pr-check:
+//	    uses: may-journal/fitness-runner/.github/workflows/pr-check-reusable.yml@v1
+//	    permissions:
+//	      contents: read
+//	      pull-requests: read
+//	      issues: read
+//
+// A repo's .github/workflows/issue-check.yml:
+//
+//	name: Issue check
+//	on:
+//	  issues:
+//	    types: [opened, edited, reopened, labeled]
+//	  workflow_dispatch:
+//	jobs:
+//	  issue-check:
+//	    uses: may-journal/fitness-runner/.github/workflows/issue-check-reusable.yml@v1
+//	    permissions:
+//	      contents: read
+//	      issues: write
+//
+// # Org-wide
+//
+// An org ruleset runs fitness-suite.yml from the v1 tag in each repo without
+// a caller, so the org needs no separate pr-check ruleset.
+// pr-check-reusable.yml stays for a repo that wants pr-check alone. The org
+// .github repo supplies the Plan issue template and conventions by default.
+//
+// The org's auto-merge.yml runs as a ruleset workflow too, reading the org
+// secrets AUTOMATION_APP_ID and AUTOMATION_APP_KEY. It never starts on a
+// draft marked ready or an approval, so may-journal/.github syncs this caller
+// into each repo as .github/workflows/auto-merge-on-ready.yml:
+//
+//	name: Auto-merge on ready
+//	on:
+//	  pull_request_target:
+//	    types: [ready_for_review]
+//	  pull_request_review:
+//	    types: [submitted]
+//	permissions:
+//	  contents: read
+//	jobs:
+//	  auto-merge:
+//	    if: github.event_name != 'pull_request_review' || (github.event.review.state == 'approved' && github.event.pull_request.head.repo.full_name == github.repository)
+//	    uses: may-journal/fitness-runner/.github/workflows/auto-merge.yml@v1
+//	    secrets: inherit
+//
 // # auto-merge
 //
 // auto-merge.yml lives in this public repo because public repos cannot run a

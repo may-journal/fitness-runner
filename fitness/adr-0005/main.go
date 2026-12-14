@@ -1,5 +1,9 @@
 // Command adr-0005 keeps ADR 0005: the Swift reference parser is plain Go,
 // with no dependency, cgo or Swift toolchain.
+//
+// It fails a require line in go/go.mod, and a file in go/pkg/lang/swift/views
+// that imports cgo or starts a Swift toolchain. To fix one, parse what the
+// view needs in Go.
 package main
 
 import (

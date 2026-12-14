@@ -1,5 +1,10 @@
 // Command adr-0001 keeps ADR 0001: a check joins the test stage only for a
 // test run. No setting raises a total.
+//
+// It fails a check under go/cmd/fitness-check-*, now only local-branch, in
+// the test stage with no config.json entry naming the run it waits on. It
+// fails an entry whose check left the test stage, and a timeoutMs key in
+// .fitnessrc.json. To fix one, cut the work or add the entry with its run.
 package main
 
 import (

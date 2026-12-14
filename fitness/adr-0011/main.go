@@ -1,5 +1,10 @@
 // Command adr-0011 keeps ADR 0011: each skill is a kebab-case folder with
 // a SKILL.md named for it, and every bundle carries the skills.
+//
+// It fails a folder in skills/ whose name is not kebab case, or whose
+// SKILL.md is missing or named otherwise. It fails .goreleaser-bundles.yml
+// when its bundle stops carrying skills/. To fix one, name the folder and its
+// skill alike, and keep skills/**/* in the bundle's files.
 package main
 
 import (

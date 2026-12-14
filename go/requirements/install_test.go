@@ -250,6 +250,18 @@ func hasHeading(text, anchor string) bool {
 	return false
 }
 
+// docComment is a Go file's comment lines without their slashes and one
+// space, so a doc comment heading reads as `# Heading`.
+func docComment(source string) string {
+	var lines []string
+	for _, line := range strings.Split(source, "\n") {
+		if text, ok := strings.CutPrefix(line, "//"); ok {
+			lines = append(lines, strings.TrimPrefix(text, " "))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // isFence reports whether the line opens or closes a fenced code block.
 func isFence(line string) bool {
 	trimmed := strings.TrimLeft(line, " ")
@@ -268,7 +280,11 @@ func checkSkillLink(t *testing.T, path, anchor string) {
 	if err != nil {
 		t.Fatalf("%s does not exist in the repo: %v", path, err)
 	}
-	if anchor != "" && !hasHeading(string(data), anchor) {
+	text := string(data)
+	if strings.HasSuffix(path, ".go") {
+		text = docComment(text)
+	}
+	if anchor != "" && !hasHeading(text, anchor) {
 		t.Fatalf("%s has no heading for #%s", path, anchor)
 	}
 }

@@ -1,5 +1,9 @@
 // Command adr-0012 keeps ADR 0012: each fitness check lives in a fitness/<name>/
 // folder, with no flat check program anywhere else.
+//
+// It fails .fitnessrc.json when it names a localChecks folder, and a tracked
+// fitness-check-<name> program outside go/cmd. To fix one, move the check into
+// fitness/<name>/ with a README.md.
 package main
 
 import (

@@ -63,15 +63,15 @@ func IsPointer(content string) bool {
 	return pointer.MatchString(strings.TrimSpace(content))
 }
 
-// issueLine matches a line that holds one full issue URL and nothing else.
-var issueLine = regexp.MustCompile(`(?m)^[ \t]*(` + issueURL.String() + `)[ \t]*$`)
+// issueLine matches a line that holds one full issue URL and nothing else,
+// bare or as the target of one Markdown link.
+var issueLine = regexp.MustCompile(`(?m)^[ \t]*(?:(` + issueURL.String() + `)|\[[^\]\n]*\]\((` + issueURL.String() + `)\))[ \t]*$`)
 
-// LinkedIssue is the issue URL a check README keeps on a line of its own,
-// the link to its ADR issue, or "". An issue URL inside a sentence is no
-// such link.
+// LinkedIssue is the ADR issue URL a check README keeps alone on a line,
+// bare or as one Markdown link, or "". A URL inside a sentence is none.
 func LinkedIssue(content string) string {
 	if m := issueLine.FindStringSubmatch(content); m != nil {
-		return m[1]
+		return m[1] + m[2]
 	}
 	return ""
 }
