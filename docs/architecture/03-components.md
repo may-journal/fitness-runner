@@ -433,3 +433,11 @@ Each box is one check, and its area is that check's share of the chosen measure:
 
 Checks with nothing to measure, such as no error lines, sit in a row of equal small boxes below. Hover or focus a box for its numbers, or open the table under the diagram for every value.
 
+
+## Findings page
+
+`fitness view <check> [--out <file>]` runs one check with `--format=json` and draws its findings as one HTML page. `go/internal/findings` writes it like the box diagram. A finding's `line` through `endLine` is tinted beside its rule and message. A check that set no finding on a file draws nothing.
+
+The check then runs with `--fix` on a copy of the repo's files, so the after view is the real fix. A line diff marks each line the fix deletes red and each it edits amber. A changed line no finding covers joins the finding above it. A file the fix leaves as it was shows before only.
+
+The shared CI's reports action runs it for each check the performance record says failed. It keeps each page as `findings/<check>.html` in the `fitness-reports-*` artifact, and the job summary names each one beside the reports link.

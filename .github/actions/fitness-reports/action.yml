@@ -12,7 +12,7 @@ inputs:
     required: false
     default: 'false'
   fitness:
-    description: The fitness command that draws the box diagram, such as go/bin/fitness for a checkout build.
+    description: The fitness command that draws the box diagram and the findings pages, such as go/bin/fitness for a checkout build.
     required: false
     default: fitness
 runs:
@@ -27,6 +27,15 @@ runs:
         FITNESS: ${{ inputs.fitness }}
       with:
         command: draw-box-diagram
+    # Each failed check's findings page rides in the reports artifact: see
+    # docs/architecture/03-components.md#findings-page.
+    - name: Draw the findings pages
+      if: ${{ !cancelled() }}
+      uses: $/.github/actions/fitness-ci
+      env:
+        FITNESS: ${{ inputs.fitness }}
+      with:
+        command: draw-findings-pages
     # Matrix legs and caller jobs may share one job name, so a random id keeps
     # each artifact name unique.
     - name: Name the artifacts

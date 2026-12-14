@@ -58,6 +58,7 @@ The pre-push hook passes a feature push only when its PR closes an approved Plan
 | `fitness init` | Installs the shared git hooks into this repo. |
 | `fitness hook <name>` | Runs a git hook: commit-msg, pre-commit, or pre-push. |
 | `fitness boxes <report.json> <page.html>` | Draws a --json report as an HTML box diagram. |
+| `fitness view <check> [--out <file>]` | Draws a check's findings over each flagged file, before and after its --fix, as an HTML page, and prints its path. |
 | `fitness perf <report.json>` | Prints each check's duration from a --json report, slowest first. |
 | `fitness strip-front-matter` | Deletes the fitness keys from tracked Markdown files' front matter, and any block they leave empty. |
 | `fitness adr-migrate [--dry-run] [--repo=owner/name] [--branch=main]` | Moves each ADR file into an `ADR` issue and points its links there. |
