@@ -104,6 +104,14 @@ jobs:
         with:
           distribution: ${{ inputs.java-distribution }}
           java-version-file: ${{ steps.jdk.outputs.file }}
+      # git's index answers whether Swift files exist, since hashFiles timed out
+      # on a large checkout. It runs before the pinned bundle, which may lack it.
+      - name: Find Swift files
+        id: swift-files
+        if: ${{ !inputs.swift }}
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: find-swift-files
       # `$/` names this repo at the running commit, so the shared actions
       # match this workflow's version.
       - name: Install the pinned fitness bundle or the requested source ref
@@ -117,7 +125,7 @@ jobs:
       # a Mac keeps it on disk, saving a 2-5 s download.
       - name: Restore the SwiftLint download
         id: swiftlint-zip
-        if: ${{ (inputs.swift || hashFiles('**/*.swift') != '') && runner.environment == 'github-hosted' }}
+        if: ${{ runner.environment == 'github-hosted' && (inputs.swift || steps.swift-files.outputs.found == 'true') }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/fitness-swiftlint
@@ -125,7 +133,7 @@ jobs:
       # macOS gets portable_swiftlint, which loads SourceKit from Xcode. Each
       # zip must match its published SHA-256 and lands under a versioned name.
       - name: Install swiftlint
-        if: ${{ (inputs.swift || hashFiles('**/*.swift') != '') }}
+        if: ${{ inputs.swift || steps.swift-files.outputs.found == 'true' }}
         uses: $/.github/actions/fitness-ci
         with:
           command: install-swiftlint

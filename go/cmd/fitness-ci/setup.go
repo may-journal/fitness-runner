@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 
 func init() {
 	register("find-go-module", "Write the shallowest go.mod, or nothing, as file, so setup-go can use the runner's Go.", []string{"file"}, findGoModule)
+	register("find-swift-files", "Write found=true when git tracks a Swift file, else found=false, reading the index rather than file contents.", []string{"found"}, findSwiftFiles)
 	register("find-jdk-version-file", "Write the JDK version file as file, where a .sdkmanrc or .tool-versions counts only with a java line.", []string{"file"}, findJDKVersionFile)
 	register("install-swiftlint", "Install SwiftLint VERSION's ASSET, checking the zip against its published SHA-256 and caching it under a versioned name.", nil, installSwiftLint)
 	register("check-command-input", "Fail unless FITNESS_COMMAND is issue-check or plan-check, the two commands the issue-check workflow runs.", nil, checkCommandInput)
@@ -34,6 +36,16 @@ func findGoModule(step actions.Step, _ []string) error {
 	files := strings.FieldsFunc(listed, func(r rune) bool { return r == '\n' })
 	slices.SortFunc(files, byDepth)
 	return step.Output("file", strings.Join(files[:min(len(files), 1)], ""))
+}
+
+// findSwiftFiles asks git's index, since hashing a large checkout can time out
+// before the job's first step.
+func findSwiftFiles(step actions.Step, _ []string) error {
+	listed, err := actions.Git("ls-files", "--", "*.swift")
+	if err != nil {
+		return err
+	}
+	return step.Output("found", strconv.FormatBool(strings.TrimSpace(listed) != ""))
 }
 
 // byDepth orders paths shallowest first, then by name.

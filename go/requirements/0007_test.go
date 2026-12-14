@@ -17,6 +17,33 @@ import (
 
 func Test0007_1(t *testing.T) {
 	cases{
+		{"a checkout with Swift files, one without, and a caller asking for Swift", func(t *testing.T) {
+			t.Parallel()
+			withSwift, plain := t.TempDir(), t.TempDir()
+			commit(t, withSwift, map[string]string{"App/Sources/View.swift": "struct View {}\n"}, "feat(app): add a view")
+			commit(t, plain, map[string]string{"main.go": "package main\n"}, "feat(cli): add main")
+			cases := []struct {
+				name  string
+				swift bool
+				dir   string
+				want  bool
+			}{
+				{"Swift files", false, withSwift, true},
+				{"no Swift files", false, plain, false},
+				{"swift input, Swift files", true, withSwift, true},
+				{"swift input, no Swift files", true, plain, true},
+			}
+			for _, c := range cases {
+				if restore, install := swiftSuite(t, c.swift, c.dir); restore != c.want || install != c.want {
+					t.Errorf("%s: SwiftLint restore runs %v and install %v, want %v", c.name, restore, install, c.want)
+				}
+			}
+			raw, err := os.ReadFile(reusableSuite)
+			mustDo(t, err)
+			if strings.Contains(string(raw), "hashFiles('**/*.swift')") {
+				t.Errorf("%s still hashes every Swift file, which times out on a large checkout", reusableSuite)
+			}
+		}},
 		{"a pull request whose changed files pass while a file it does not change fails", func(t *testing.T) {
 			t.Parallel()
 			out, code, summary := prChanges(t, prBase(t, map[string]string{"README.md": boldReadme}), noteGuide(t))
