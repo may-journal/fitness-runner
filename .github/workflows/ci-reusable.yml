@@ -155,6 +155,7 @@ jobs:
         if: ${{ always() }}
         uses: $/.github/actions/fitness-reports
         with:
+          github-token: ${{ github.token }}
           job-status: ${{ job.status }}
           fitness-failed: ${{ steps.install.outcome == 'failure' || steps.suite.outcome == 'failure' || steps.pr-check.outcome == 'failure' }}
       - name: Report job outcome

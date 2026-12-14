@@ -226,11 +226,11 @@ func drawBoxDiagram(actions.Step, []string) error {
 }
 
 // findingsPages names the env variable listing the checks whose findings
-// page draw-findings-pages kept, for report-outcome to name.
+// page draw-findings-pages kept, for report-outcome and the PR comment.
 const findingsPages = "FITNESS_FINDINGS_PAGES"
 
 // drawFindingsPages runs `fitness view` for each check that failed in the
-// performance record, and names the pages it drew for report-outcome.
+// performance record, and names the pages it drew for the later steps.
 func drawFindingsPages(actions.Step, []string) error {
 	var drawn []string
 	for _, name := range failedChecks() {
@@ -240,6 +240,9 @@ func drawFindingsPages(actions.Step, []string) error {
 	}
 	if len(drawn) == 0 {
 		return nil
+	}
+	if err := nameFindingsPages(drawn); err != nil {
+		return err
 	}
 	return actions.Env(findingsPages, strings.Join(drawn, " "))
 }

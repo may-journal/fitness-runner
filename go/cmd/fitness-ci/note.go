@@ -17,19 +17,20 @@ const noteRefused = "GitHub refused a change to a PR's auto-merge comment; its a
 // issuesPath is the REST path of the run's repository's issues.
 func issuesPath() string { return actions.RepoPath() + "/issues" }
 
-// noteID finds the bot's note on PR pr: its comment id, or "" for none.
-func noteID(pr string) (string, error) {
-	query := fmt.Sprintf(`.[] | select(.user.login == "%s" and (.body | contains("%s"))) | .id`, env("BOT"), noteMarker)
+// noteID finds the bot's note on PR pr that marker ends: its comment id, or
+// "" for none.
+func noteID(pr, marker string) (string, error) {
+	query := fmt.Sprintf(`.[] | select(.user.login == "%s" and (.body | contains("%s"))) | .id`, env("BOT"), marker)
 	ids, err := actions.Gh("api", issuesPath()+"/"+pr+"/comments", "--paginate", "--jq", query)
 	id, _, _ := strings.Cut(ids, "\n")
 	return id, err
 }
 
-// writeNote posts text as the note on PR pr when it has none at id, or
-// edits the note when its text changed. GitHub may store CRLF line ends,
-// so those never count.
-func writeNote(pr, id, text string) error {
-	body := text + "\n\n" + noteMarker
+// writeNote posts text, ended by marker, as PR pr's note, or edits the note
+// at id when its text changed. GitHub may store CRLF line ends, so those
+// never count.
+func writeNote(pr, id, text, marker string) error {
+	body := text + "\n\n" + marker
 	if id == "" {
 		_, err := actions.Gh("api", issuesPath()+"/"+pr+"/comments", "-f", "body="+body)
 		return err
@@ -44,9 +45,9 @@ func writeNote(pr, id, text string) error {
 // say writes text as the note on PR pr, and warns without failing when
 // GitHub refuses.
 func say(pr, text string) {
-	id, err := noteID(pr)
+	id, err := noteID(pr, noteMarker)
 	if err == nil {
-		err = writeNote(pr, id, text)
+		err = writeNote(pr, id, text, noteMarker)
 	}
 	if err != nil {
 		actions.Warning(noteRefused)
@@ -63,9 +64,9 @@ func sayAll(prs []string, text string) {
 // sayIfNoted rewrites the note on PR pr as text only when one exists, since
 // a PR auto-merge never had to explain gets none.
 func sayIfNoted(pr, text string) {
-	id, err := noteID(pr)
+	id, err := noteID(pr, noteMarker)
 	if err == nil && id != "" {
-		err = writeNote(pr, id, text)
+		err = writeNote(pr, id, text, noteMarker)
 	}
 	if err != nil {
 		actions.Warning(noteRefused)
