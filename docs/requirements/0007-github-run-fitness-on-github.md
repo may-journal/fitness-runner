@@ -19,13 +19,14 @@ events
       1. WHEN fitness runs it in GitHub Actions
          1. THEN its changes are judged first
          2. THEN a full scan judges the rest
+         3. THEN SwiftLint is chosen without hashing the checkout
 2. Installs checks on the right runner
    1. GIVEN Developer has the shared workflows
       1. WHEN a repo's Actions run fitness
          1. THEN they install its pinned checks on the right runner
          2. THEN they show a bill I can read
-         3. THEN pr-check installs a just-pushed head straight from GitHub
-         4. THEN each install step tries again after a brief GitHub outage
+         3. THEN pr-check installs a just-pushed head from GitHub
+         4. THEN each install step retries a brief GitHub outage
 3. Keeps unfinished issues open
    1. GIVEN Developer has an issue with unfinished work
       1. WHEN it or a child closes
@@ -46,7 +47,7 @@ events
          3. THEN a cancelled duplicate run holds no stack back
 7. Approves only a lone dependency change
    1. GIVEN Developer has a green release or dependency pull request
-      1. WHEN Release approve or Dependabot approve runs
+      1. WHEN an approve workflow runs
          1. THEN it approves only one that changes nothing else
          2. THEN a file its base lacks reads as empty
          3. THEN only Dependabot's own pull request merges by itself

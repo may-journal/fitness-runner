@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -852,6 +853,46 @@ func labelSuite(t *testing.T, value string) string {
 		return value
 	}
 	return ""
+}
+
+// ifSuite returns the `if:` expression of ci-reusable's step named name.
+func ifSuite(t *testing.T, name string) string {
+	t.Helper()
+	raw, err := os.ReadFile(reusableSuite)
+	mustDo(t, err)
+	_, step, ok := strings.Cut(string(raw), "- name: "+name+"\n")
+	step, _, _ = strings.Cut(step, "\n      - ")
+	_, cond, found := strings.Cut(step, "        if: ${{ ")
+	cond, _, closed := strings.Cut(cond, " }}\n")
+	if !ok || !found || !closed {
+		t.Fatalf("%s has no step %q with an if expression", reusableSuite, name)
+	}
+	return cond
+}
+
+// swiftSuite reports which SwiftLint steps of ci-reusable run on a hosted
+// runner, given the swift input and the checkout at dir. Bash evaluates each
+// condition as Actions does, with a skipped step's output empty.
+func swiftSuite(t *testing.T, swift bool, dir string) (restore, install bool) {
+	t.Helper()
+	input := strconv.FormatBool(swift)
+	holds := func(cond, found string) bool {
+		cond = strings.ReplaceAll(cond, "!inputs.swift", `"`+input+`" != 'true'`)
+		cond = strings.ReplaceAll(cond, "inputs.swift", `"`+input+`" == 'true'`)
+		cond = strings.ReplaceAll(cond, "runner.environment", `"github-hosted"`)
+		cond = strings.ReplaceAll(cond, "steps.swift-files.outputs.found", `"`+found+`"`)
+		if strings.Contains(cond, "hashFiles") || strings.Contains(cond, "inputs.") || strings.Contains(cond, "steps.") {
+			t.Fatalf("a SwiftLint step reads something the test does not model: %q", cond)
+		}
+		return exec.Command("bash", "-c", "[[ "+cond+" ]]").Run() == nil
+	}
+	found := ""
+	if holds(ifSuite(t, "Find Swift files"), "") {
+		run := runFitnessCI(t, ciStep{file: "ci-reusable.yml", command: "find-swift-files", dir: dir})
+		sees(t, run.out, run.code, 0)
+		found = strings.TrimPrefix(strings.TrimSpace(run.outputs), "found=")
+	}
+	return holds(ifSuite(t, "Restore the SwiftLint download"), found), holds(ifSuite(t, "Install swiftlint"), found)
 }
 
 // completedDependabot is what `fitness dependabot-pr` wrote to GitHub for a PR:

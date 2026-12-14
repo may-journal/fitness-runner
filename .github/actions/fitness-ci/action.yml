@@ -26,6 +26,9 @@ outputs:
   file:
     description: The file a subcommand found, such as a Go module or JDK version file.
     value: ${{ steps.run.outputs.file }}
+  found:
+    description: Set to true by a subcommand that found what it looked for, such as a Swift file.
+    value: ${{ steps.run.outputs.found }}
   green:
     description: Set to true by a subcommand that found every check green.
     value: ${{ steps.run.outputs.green }}
