@@ -36,7 +36,7 @@ posted comments and bodies
 5. Shows one issue verdict
    1. GIVEN Developer has a labeled issue of any kind
       1. WHEN issue-check judges it
-         1. THEN one current verdict judges the issue's title with its kind's rules
+         1. THEN one current verdict judges the whole issue by its kind's rules
          2. THEN a listed issue in another repository counts by its own parent
          3. THEN an unreadable listed issue is named as info
          4. THEN a listed issue that hits a rate limit is a finding

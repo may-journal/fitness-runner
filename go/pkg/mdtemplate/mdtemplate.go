@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/may-journal/fitness-runner/go/pkg/mdx"
 	"github.com/may-journal/fitness-runner/go/pkg/questions"
@@ -231,7 +233,51 @@ func extraSectionError(h mdx.Heading, allowed map[string]bool, spec Spec) string
 	if spec.BanOpenQuestions && questions.Named(h.Text) {
 		return "Remove the `## " + h.Text + "` section and " + errOpenQ
 	}
-	return "Unexpected `## " + h.Text + "` section, since a " + spec.Noun + " has only " + joinHeadings(spec)
+	return "Unexpected `## " + h.Text + "` section, since " + article(spec.Noun) + " " + spec.Noun + " has only " + joinHeadings(spec)
+}
+
+// article is "an" before a noun read with a vowel sound first, as in "an
+// epic" or "an ADR". It is "a" otherwise, as in "a user story" or "a PR".
+func article(noun string) string {
+	if vowelSound(noun) {
+		return "an"
+	}
+	return "a"
+}
+
+// vowelSound reports whether noun is read with a vowel sound first. An
+// all-caps noun is read letter by letter.
+func vowelSound(noun string) bool {
+	first, _ := utf8.DecodeRuneInString(noun)
+	if len(noun) > 1 && noun == strings.ToUpper(noun) {
+		return letterNameVowel(first)
+	}
+	return vowel(unicode.ToLower(first)) && !readsYou([]rune(strings.ToLower(noun)))
+}
+
+// readsYou reports a "u" before one consonant and a vowel, read "you" as in
+// "user" or "unit", unlike "update".
+func readsYou(word []rune) bool {
+	return len(word) > 2 && word[0] == 'u' && !vowel(word[1]) && vowel(word[2])
+}
+
+// vowel reports a lowercase vowel letter.
+func vowel(r rune) bool {
+	switch r {
+	case 'a', 'e', 'i', 'o', 'u':
+		return true
+	}
+	return false
+}
+
+// letterNameVowel reports a capital letter whose name starts with a vowel
+// sound, as F ("ef") and R ("ar") do.
+func letterNameVowel(r rune) bool {
+	switch r {
+	case 'A', 'E', 'F', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'S', 'X':
+		return true
+	}
+	return false
 }
 
 // allowedSet is the lookup of the spec's required section headings.

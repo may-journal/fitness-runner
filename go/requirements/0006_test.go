@@ -583,6 +583,26 @@ func Test0006_5(t *testing.T) {
 			out, code, _ = judgeKind(t, planTitle, accepted, files, kindGitHub("plan", "Plan"))
 			sees(t, out, code, 0, "Passed.")
 		}},
+		{"an Idea issue with a section its template lacks: the error reads an Idea", func(t *testing.T) {
+			t.Parallel()
+			extraSection(t, "Idea", "since an Idea has only")
+		}},
+		{"a User story issue with a section its template lacks: the error reads a User story", func(t *testing.T) {
+			t.Parallel()
+			extraSection(t, "User story", "since a User story has only")
+		}},
+		{"a Research issue with a section its template lacks: the error reads a Research", func(t *testing.T) {
+			t.Parallel()
+			extraSection(t, "Research", "since a Research has only")
+		}},
+		{"an ADR issue with a section its template lacks: the error reads an ADR", func(t *testing.T) {
+			t.Parallel()
+			adr, err := os.ReadFile(filepath.Join("..", "..", ".github", "ISSUE_TEMPLATE", "adr.md"))
+			mustDo(t, err)
+			files := map[string]string{".github/ISSUE_TEMPLATE/adr.md": string(adr)}
+			out, code, _ := judgeKind(t, "[ADR] Store notes in SQLite", adrIssueBody+"\n## Notes\n\nSee the thread.\n", files, kindGitHub("adr", "ADR"))
+			sees(t, out, code, 1, "Unexpected", "Notes", "since an ADR has only")
+		}},
 		{"an issue with two kind labels", func(t *testing.T) {
 			t.Parallel()
 			out, code, rp := judgeKind(t, planTitle, planBody("- [ ] Write the tests."), nil, kindGitHub("plan", "Plan", "Epic"))

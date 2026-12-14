@@ -589,6 +589,17 @@ func judgeKind(t *testing.T, title, body string, files map[string]string, saved 
 	return ghRun(t, "issue-check", "issues", bodyEdit(issue), files, saved)
 }
 
+// extraSection judges an issue of kind label, with a Notes section its
+// template of only Background lacks, and wants its error.
+func extraSection(t *testing.T, label, want string) {
+	t.Helper()
+	template := "---\nname: " + label + "\nlabels: " + label + "\n---\n\n<!-- Pitch. -->\n> REPLACE-ME\n\n## Background\n<!-- Context. -->\n"
+	files := map[string]string{".github/ISSUE_TEMPLATE/kind.md": template}
+	body := "> We know which sync wins before we plan the fix.\n\n## Background\n\nTwo devices edit one note offline.\n\n## Notes\n\nSee the thread.\n"
+	out, code, _ := judgeKind(t, plainTitle, body, files, kindGitHub(strings.ToLower(label), label))
+	sees(t, out, code, 1, "Unexpected", "Notes", want)
+}
+
 // kindGitHub is the saved GitHub for issue 21 of kind, with no verdict yet,
 // carrying labels.
 func kindGitHub(kind string, labels ...string) []response {

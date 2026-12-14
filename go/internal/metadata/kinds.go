@@ -75,7 +75,7 @@ func discoverKinds(root string) map[string]issueKind {
 	for label, template := range mdtemplate.IssueTemplates(root) {
 		k := issueKind{label: label, rule: kindRules[label]}
 		if len(k.rule.checks) == 0 {
-			spec := mdtemplate.KindSpec(template, strings.ToLower(label))
+			spec := mdtemplate.KindSpec(template, label)
 			k.spec = &spec
 		}
 		kinds[label] = k

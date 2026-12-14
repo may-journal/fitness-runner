@@ -11,7 +11,7 @@ import (
 // template; a repo's own template replaces it. The issue's state is its
 // status, so no section holds one.
 var adrShape = mdtemplate.Spec{
-	Noun:             "adr",
+	Noun:             "ADR",
 	Placeholder:      "REPLACE-ME",
 	BanOpenQuestions: true,
 	Sections:         adrSections(),
