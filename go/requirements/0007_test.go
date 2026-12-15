@@ -597,10 +597,86 @@ func Test0007_6(t *testing.T) {
 			t.Parallel()
 			views := []response{viewStack(2, "APPROVED", "FAILURE"), viewStack(3, "APPROVED", "SUCCESS")}
 			rp, out, code := stackStack(t, views, response{}, response{})
-			waitsStack(t, rp, out, code, "#2 is not green")
+			waitsStack(t, rp, out, code, "#2 is not green: Fitness suite / org-fitness FAILURE")
 			views = []response{rerunStack(2, "SUCCESS", "FAILURE"), viewStack(3, "APPROVED", "SUCCESS")}
 			rp, out, code = stackStack(t, views, response{}, response{})
-			waitsStack(t, rp, out, code, "#2 is not green")
+			waitsStack(t, rp, out, code, "#2 is not green: Fitness suite / org-fitness FAILURE")
+			views = []response{viewStack(2, "APPROVED", "SUCCESS"), rollupStack(3, passedStack, `{"__typename":"StatusContext","context":"ci/legacy","state":"ERROR"}`)}
+			rp, out, code = stackStack(t, views, response{}, response{})
+			waitsStack(t, rp, out, code, "#3 is not green: ci/legacy ERROR")
+		}},
+		{"a native stack whose rollup holds this run's own job under a caller's workflow name", func(t *testing.T) {
+			t.Parallel()
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			views := []response{rollupStack(2, passedStack, ownJobStack), rollupStack(3, passedStack, ownJobStack)}
+			rp, out, code := stackStack(t, views, pendingStack, merged)
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			if rp.count("gh", "pr view 2 --repo") != 1 {
+				t.Fatalf("a stack waited for this run's own job: %q", rp.calls("gh"))
+			}
+		}},
+		{"a native stack approved while a check still runs, whose last check then passes", func(t *testing.T) {
+			t.Parallel()
+			queued := `{"__typename":"CheckRun","workflowName":"CI","name":"fitness","status":"QUEUED","conclusion":""}`
+			bare := `{"__typename":"CheckRun","workflowName":"Comment check","name":"comment-check"}`
+			for _, busy := range []string{queued, bare} {
+				views := []response{rollupStack(2, passedStack, busy), viewStack(3, "APPROVED", "SUCCESS")}
+				rp, out, code := rejudgeStack(t, views, response{}, response{})
+				waitsStack(t, rp, out, code, "#2 has checks running")
+				if rp.count("gh", "pr view 2 --repo") != 1 {
+					t.Fatalf("a run judging a stack after a check ended waited for the others: %q", rp.calls("gh"))
+				}
+			}
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			passed := strings.Replace(queued, `"QUEUED","conclusion":""`, `"COMPLETED","conclusion":"SUCCESS"`, 1)
+			// GitHub may still list the run that just passed as running.
+			lagging := strings.Replace(queued, `"QUEUED","conclusion":""`, `"IN_PROGRESS","conclusion":"","detailsUrl":"https://github.com/`+repoPR+`/actions/runs/`+passedRunAutoMerge+`/job/5"`, 1)
+			for _, last := range []string{passed, lagging} {
+				views := []response{rollupStack(2, passedStack, last), viewStack(3, "APPROVED", "SUCCESS")}
+				rp, out, code := rejudgeStack(t, views, pendingStack, merged)
+				sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+				notedAllStack(t, rp, "Auto-merge merged stack #7 (#2 #3) into `main` through #3.")
+			}
+		}},
+		{"a passed workflow run on a pull request in no open native stack", func(t *testing.T) {
+			t.Parallel()
+			alone := []response{{Match: []string{"api " + pullsStack + "/2"}, Stdout: `{"number":2,"state":"open"}` + "\n"}}
+			closed := []response{{Match: []string{"api " + pullsStack + "/2"}, Stdout: `{"number":2,"state":"closed","stack":{"number":7}}` + "\n"}}
+			for _, saved := range [][]response{alone, closed} {
+				rp, out, code := rejudgeAutoMerge(t, []map[string]any{pullAutoMerge(2, repoPR)}, saved)
+				sees(t, out, code, 0, "::notice::#2 is in no open native stack, so Auto-merge leaves it to its own run.")
+				if len(rp.calls("gh")) != 1 {
+					t.Fatalf("a run on a PR in no open stack did more than read the PR: %q", rp.calls("gh"))
+				}
+			}
+			for _, pulls := range [][]map[string]any{nil, {pullAutoMerge(2, "someone/example")}} {
+				rp, out, code := rejudgeAutoMerge(t, pulls, nil)
+				sees(t, out, code, 0, "::notice::The run that ended belongs to no pull request of this repo, so Auto-merge judges nothing.")
+				if len(rp.calls("gh")) != 0 {
+					t.Fatalf("a run on no PR of this repo called GitHub: %q", rp.calls("gh"))
+				}
+			}
+		}},
+		{"a workflow run that ended", func(t *testing.T) {
+			t.Parallel()
+			run := func(event, conclusion string) map[string]string {
+				return map[string]string{"event_name": "workflow_run", "workflow_run.event": event, "workflow_run.conclusion": conclusion, "action": "completed",
+					"pull_request.state": "", "pull_request.draft": "", "pull_request.auto_merge": ""}
+			}
+			if !runsAutoMerge(t, run("pull_request", "success")) {
+				t.Error("a passed PR workflow run skips the Auto-merge job, want it run")
+			}
+			if runsAutoMerge(t, run("pull_request", "failure")) {
+				t.Error("a failed workflow run runs the Auto-merge job, want it skipped")
+			}
+			if runsAutoMerge(t, run("push", "success")) {
+				t.Error("a passed push run runs the Auto-merge job, want it skipped")
+			}
+			_, list, _ := strings.Cut(workflowTextAutoMerge(t), "  workflow_run:\n    workflows: [")
+			list, _, _ = strings.Cut(list, "]\n    types: [completed]\n")
+			if got, want := strings.Split(list, ", "), prWorkflowsAutoMerge(t); !slices.Equal(got, want) {
+				t.Errorf("Auto-merge runs when workflows %q complete, want each PR workflow %q", got, want)
+			}
 		}},
 		{"a native stack whose pull request had a run cancelled by a newer one that passed", func(t *testing.T) {
 			t.Parallel()

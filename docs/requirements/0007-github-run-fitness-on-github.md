@@ -43,16 +43,16 @@ events
    1. GIVEN Developer has a ready pull request or stack
       1. WHEN Auto-merge runs
          1. THEN it merges or a comment says why it waits
-         2. THEN a stack waits for running checks
+         2. THEN a stack merges once its last running check passes
          3. THEN a cancelled duplicate run holds no stack back
 7. Approves only a lone dependency change
-   1. GIVEN Developer has a green release or dependency pull request
+   1. GIVEN Developer has a green release or dependency PR
       1. WHEN an approve workflow runs
          1. THEN it approves only one that changes nothing else
          2. THEN a file its base lacks reads as empty
-         3. THEN only Dependabot's own pull request merges by itself
+         3. THEN only Dependabot's own PR merges by itself
 8. Completes a Dependabot pull request
-   1. GIVEN Developer has a Dependabot pull request
+   1. GIVEN Developer has a Dependabot PR
       1. WHEN dependabot-pr runs
          1. THEN it completes the title for pr-check
          2. THEN it completes the body for pr-check

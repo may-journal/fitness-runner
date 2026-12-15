@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -26,6 +27,11 @@ type pullEvent struct {
 			Ref string `json:"ref"`
 		} `json:"base"`
 	} `json:"pull_request"`
+	// WorkflowRun is the run a workflow_run event says just ended.
+	WorkflowRun struct {
+		ID           int64
+		PullRequests []runPull `json:"pull_requests"`
+	} `json:"workflow_run"`
 	Repository struct {
 		DefaultBranch string `json:"default_branch"`
 	} `json:"repository"`
@@ -43,21 +49,95 @@ func readPullEvent() (pullEvent, error) {
 
 func autoMerge(actions.Step, []string) error {
 	event, err := readPullEvent()
-	if err != nil {
+	switch {
+	case err != nil:
 		return err
+	case env("GITHUB_EVENT_NAME") == "workflow_run":
+		return rejudge(event)
 	}
-	pr, def := pullRequest{strconv.Itoa(event.PullRequest.Number)}, event.Repository.DefaultBranch
-	// Only a native stack's PRs carry a stack object.
-	answer, err := actions.GhAnswer("GitHub refused to show this PR", "api", pr.path())
-	var pull struct {
-		Stack struct{ Number json.Number } `json:"stack"`
-	}
+	return judgePR(event)
+}
+
+// pullView is the part of a PR auto-merge reads. Only a native stack's PRs
+// carry a stack object.
+type pullView struct {
+	State string
+	Stack struct{ Number json.Number }
+}
+
+// readPull shows PR pr.
+func readPull(pr pullRequest) (pullView, error) {
+	answer, err := actions.GhAnswer("GitHub refused to show #"+pr.number, "api", pr.path())
+	var pull pullView
 	_ = json.Unmarshal([]byte(answer), &pull)
+	return pull, err
+}
+
+// rejudge judges each open native stack holding a PR of this repo whose run
+// passed, as that run may be its last. Checks still running end in runs of
+// their own, so it does not wait.
+func rejudge(event pullEvent) error {
+	prs := ownPulls(event.WorkflowRun.PullRequests)
+	if len(prs) == 0 {
+		actions.Notice("The run that ended belongs to no pull request of this repo, so Auto-merge judges nothing.")
+		return nil
+	}
+	stacks, err := openStacks(prs)
+	// The run that passed may still read as running for a moment.
+	done := []string{env("GITHUB_RUN_ID"), strconv.FormatInt(event.WorkflowRun.ID, 10)}
+	for _, number := range stacks {
+		err = errors.Join(err, mergeStack(number, event.Repository.DefaultBranch, func(members []string) ([]string, error) {
+			return stackWaits(members, done...)
+		}))
+	}
+	return err
+}
+
+// runPull is one PR a workflow_run event lists, which may be another repo's.
+type runPull struct {
+	Number int
+	Base   struct{ Repo struct{ URL string } }
+}
+
+// ownPulls numbers the PRs of this repo among prs.
+func ownPulls(prs []runPull) []string {
+	var own []string
+	for _, pr := range prs {
+		if strings.HasSuffix(pr.Base.Repo.URL, "/repos/"+env("GITHUB_REPOSITORY")) {
+			own = append(own, strconv.Itoa(pr.Number))
+		}
+	}
+	return own
+}
+
+// openStacks lists the open native stacks holding prs, once each, and notes
+// each PR in none.
+func openStacks(prs []string) ([]string, error) {
+	var stacks []string
+	for _, number := range prs {
+		pull, err := readPull(pullRequest{number})
+		if err != nil {
+			return nil, err
+		}
+		if pull.State != "open" || pull.Stack.Number == "" {
+			actions.Notice(fmt.Sprintf("#%s is in no open native stack, so Auto-merge leaves it to its own run.", number))
+			continue
+		}
+		stacks = append(stacks, string(pull.Stack.Number))
+	}
+	slices.Sort(stacks)
+	return slices.Compact(stacks), nil
+}
+
+// judgePR merges the event's PR, or the native stack holding it.
+func judgePR(event pullEvent) error {
+	pr, def := pullRequest{strconv.Itoa(event.PullRequest.Number)}, event.Repository.DefaultBranch
+	pull, err := readPull(pr)
 	switch base := event.PullRequest.Base.Ref; {
 	case err != nil:
 		return err
 	case pull.Stack.Number != "":
-		return mergeStack(string(pull.Stack.Number), def)
+		return mergeStack(string(pull.Stack.Number), def, settledWaits)
 	case base != def:
 		actions.Notice(fmt.Sprintf("This PR targets %s, not %s, so it gets no auto-merge; GitHub has none for branch chains. Its auto-merge comment says how to merge it.", base, def))
 		say(pr.number, fmt.Sprintf("Auto-merge is off: this PR targets `%s`, not `%s`, in a branch chain. The bot cannot merge a chain: merging this PR into `%s` pushes to that PR and dismisses its approval. Merge it by hand, or rebuild the chain with `gh stack`, which the bot merges whole. Once GitHub moves this PR onto `%s`, auto-merge turns on and this comment says so.", base, def, base, def))
@@ -102,13 +182,13 @@ type stackPR struct {
 }
 
 // mergeStack merges stack number through its top PR once every open PR in
-// it is approved, green and mergeable.
-func mergeStack(number, def string) error {
+// it is approved, green and mergeable, as judge reads them.
+func mergeStack(number, def string, judge func([]string) ([]string, error)) error {
 	s, err := readStack(number)
 	if err != nil {
 		return err
 	}
-	if waits, err := settledWaits(s.members); err != nil || len(waits) > 0 {
+	if waits, err := judge(s.members); err != nil || len(waits) > 0 {
 		return sayWaiting(s, def, strings.Join(waits, ";"), err)
 	}
 	answer, err := requestMerge(s)
@@ -170,8 +250,8 @@ func cmpOrErr(err error, problem string) error {
 }
 
 // stackWaits names each member that cannot merge yet, as ` #2 is a draft`
-// and ` #3 needs approval`.
-func stackWaits(members []string) ([]string, error) {
+// and ` #3 needs approval`, skipping the checks of the runs done names.
+func stackWaits(members []string, done ...string) ([]string, error) {
 	var waits []string
 	for _, pr := range members {
 		answer, err := actions.GhAnswer("GitHub refused to show #"+pr, "pr", "view", pr, "--repo", env("GITHUB_REPOSITORY"), "--json", "isDraft,reviewDecision,mergeable,statusCheckRollup")
@@ -182,7 +262,7 @@ func stackWaits(members []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if why := state.why(); why != "" {
+		if why := state.why(done); why != "" {
 			waits = append(waits, " #"+pr+" "+why)
 		}
 	}
@@ -193,10 +273,10 @@ func stackWaits(members []string) ([]string, error) {
 // or after 90 seconds. The approval that starts this run starts other
 // checks too.
 func settledWaits(members []string) ([]string, error) {
-	waits, err := stackWaits(members)
+	waits, err := stackWaits(members, env("GITHUB_RUN_ID"))
 	for tries := 0; err == nil && onlyRunning(waits) && tries < 18; tries++ {
 		time.Sleep(5 * time.Second)
-		waits, err = stackWaits(members)
+		waits, err = stackWaits(members, env("GITHUB_RUN_ID"))
 	}
 	return waits, err
 }
@@ -277,15 +357,32 @@ type prState struct {
 	StatusCheckRollup []check
 }
 
-// check is one entry of a PR's status rollup. A check run is named by its
-// workflow and job, and a commit status by its context.
-type check struct{ WorkflowName, Name, Context, StartedAt, State, Status, Conclusion string }
+// check is one rollup entry: a check run named by its workflow and job, or a
+// commit status named by its context.
+type check struct{ WorkflowName, Name, Context, StartedAt, State, Status, Conclusion, DetailsURL string }
+
+// run is the ID of the Actions run a check run belongs to, from its details
+// URL, or "".
+func (c check) run() string {
+	_, rest, _ := strings.Cut(c.DetailsURL, "/actions/runs/")
+	id, _, _ := strings.Cut(rest, "/")
+	return id
+}
+
+// label names a check run as `CI / fitness FAILURE`, or a commit status as
+// `ci/legacy ERROR`.
+func (c check) label() string {
+	if c.Context != "" {
+		return c.Context + " " + c.State
+	}
+	return c.WorkflowName + " / " + c.Name + " " + c.Conclusion
+}
 
 // checksRunning is why a PR whose newest checks have not all ended waits.
 const checksRunning = "has checks running"
 
 // why says why the PR cannot merge yet, or "".
-func (pr prState) why() string {
+func (pr prState) why(done []string) string {
 	switch {
 	case pr.IsDraft:
 		return "is a draft"
@@ -294,24 +391,38 @@ func (pr prState) why() string {
 	case pr.Mergeable == "CONFLICTING":
 		return "has conflicts"
 	}
-	return checksWhy(newest(pr.StatusCheckRollup))
+	return checksWhy(newest(pr.StatusCheckRollup, done))
 }
 
-// checksWhy says why checks hold a PR back, or "".
+// checksWhy says why checks hold a PR back, naming each that failed, or "".
 func checksWhy(checks []check) string {
+	failed := slices.DeleteFunc(slices.Clone(checks), func(c check) bool { return !failing(c) })
 	switch {
-	case slices.ContainsFunc(checks, failing):
-		return "is not green"
+	case len(failed) > 0:
+		return "is not green: " + labels(failed)
 	case slices.ContainsFunc(checks, running):
 		return checksRunning
 	}
 	return ""
 }
 
-// newest keeps each check's newest run but Auto-merge's own, so a run a
-// burst of events superseded and GitHub cancelled does not count.
-func newest(checks []check) []check {
-	checks = slices.DeleteFunc(slices.Clone(checks), func(c check) bool { return strings.HasPrefix(c.WorkflowName, "Auto-merge") })
+// labels lists checks by label, sorted.
+func labels(checks []check) string {
+	names := make([]string, 0, len(checks))
+	for _, c := range checks {
+		names = append(names, c.label())
+	}
+	slices.Sort(names)
+	return strings.Join(names, ", ")
+}
+
+// newest keeps each check's newest run but Auto-merge's, so a run a burst of
+// events superseded and GitHub cancelled does not count. The checks of the
+// runs done names drop out by run ID, whatever a caller named the workflow.
+func newest(checks []check, done []string) []check {
+	checks = slices.DeleteFunc(slices.Clone(checks), func(c check) bool {
+		return strings.HasPrefix(c.WorkflowName, "Auto-merge") || slices.Contains(done, c.run())
+	})
 	slices.SortStableFunc(checks, func(a, b check) int { return strings.Compare(started(a), started(b)) })
 	latest := map[[3]string]check{}
 	for _, c := range checks {
@@ -329,14 +440,15 @@ func started(c check) string {
 	return c.StartedAt
 }
 
-// running reports whether a check has not ended yet.
+// running reports whether a check has not ended yet. Only a completed check
+// run or a final commit status has ended, so one without a status still runs.
 func running(c check) bool {
-	return c.Status != "" && c.Status != "COMPLETED" || slices.Contains([]string{"PENDING", "EXPECTED"}, c.State)
+	return c.Status != "COMPLETED" && !slices.Contains([]string{"SUCCESS", "FAILURE", "ERROR"}, c.State)
 }
 
 // failing reports whether a check ended without passing; GitHub's merge
 // rechecks every rule itself.
 func failing(c check) bool {
-	passed := c.State == "SUCCESS" || c.Status == "COMPLETED" && slices.Contains([]string{"SUCCESS", "NEUTRAL", "SKIPPED"}, c.Conclusion)
+	passed := c.State == "SUCCESS" || slices.Contains([]string{"SUCCESS", "NEUTRAL", "SKIPPED"}, c.Conclusion)
 	return !passed && !running(c)
 }
