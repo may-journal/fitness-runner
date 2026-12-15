@@ -238,6 +238,7 @@ func rejudgeAutoMerge(t *testing.T, pulls []map[string]any, saved []response) (r
 // does in run ownRunAutoMerge. GitHub answers from saved and accepts any other call.
 func onEventAutoMerge(t *testing.T, env []string, saved []response) (replays, string, int) {
 	t.Helper()
+	saved = append(saved, response{Match: []string{"--slurp repos/" + repoPR + "/stacks"}, Stdout: "[[]]\n"})
 	saved = append(saved, response{Match: []string{"api "}})
 	rp := standIn(t, map[string][]response{"gh": saved})
 	env = append(env, "GH_TOKEN=app-token", "BOT="+botAutoMerge, "GITHUB_ENV="+filepath.Join(t.TempDir(), "env"), "GITHUB_RUN_ID="+ownRunAutoMerge)
@@ -672,6 +673,26 @@ func savedStack(views []response, merge, poll response) []response {
 		poll, merge,
 	}, views...)
 	return saved
+}
+
+// unmarkedStack is GitHub showing PR 2 as it now does, with a null stack,
+// as recorded from a stacked photo-portal PR.
+const unmarkedStack = `{"number":2,"stack":null,"state":"open"}`
+
+// listedStack is GitHub listing stack 7 holding PRs 2 and 3, in the shape
+// recorded from photo-portal's stacks list.
+const listedStack = `[[{"number":7,"open":true,"pull_requests":[{"number":2,"state":"open"},{"number":3,"state":"open"}]}]]`
+
+// unmarkedStackStack is savedStack with PR 2 showing no stack object and
+// the stacks list answering with lists, one call each, in order.
+func unmarkedStackStack(views []response, merge, poll response, lists ...string) []response {
+	saved := savedStack(views, merge, poll)
+	saved[0].Stdout = unmarkedStack + "\n"
+	var listed []response
+	for i, list := range lists {
+		listed = append(listed, response{Match: []string{"--slurp repos/" + repoPR + "/stacks"}, Stdout: list + "\n", Times: i + 1})
+	}
+	return append(listed, saved...)
 }
 
 // approvedStack shows both PRs of the stack approved, green and mergeable.

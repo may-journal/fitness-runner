@@ -28,23 +28,24 @@ events
          3. THEN pr-check installs a just-pushed head from GitHub
          4. THEN each install step retries a brief GitHub outage
 3. Keeps unfinished issues open
-   1. GIVEN Developer has an issue with unfinished work
+   1. GIVEN Developer has an unfinished issue
       1. WHEN it or a child closes
-         1. THEN it stays open or comes back open
+         1. THEN it stays or comes back open
 4. Closes a finished parent
    1. GIVEN Developer has a parent issue
       1. WHEN its last child closes as completed
          1. THEN the parent closes too
 5. Points a repeat to the first issue
-   1. GIVEN Developer has a new issue that repeats an older one
+   1. GIVEN Developer has a new issue repeating an older one
       1. WHEN dupe-check judges it
          1. THEN it points to the first issue once
 6. Merges a ready pull request
-   1. GIVEN Developer has a ready pull request or stack
+   1. GIVEN Developer has a ready PR or stack
       1. WHEN Auto-merge runs
-         1. THEN it merges or a comment says why it waits
+         1. THEN it merges or comments why it waits
          2. THEN a stack merges once its last running check passes
          3. THEN a cancelled duplicate run holds no stack back
+         4. THEN a stack listed only under stacks merges
 7. Approves only a lone dependency change
    1. GIVEN Developer has a green release or dependency PR
       1. WHEN an approve workflow runs

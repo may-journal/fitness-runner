@@ -587,6 +587,47 @@ func Test0007_6(t *testing.T) {
 			}
 			notedAllStack(t, rp, "Auto-merge merged stack #7 (#2 #3) into `main` through #3.")
 		}},
+		{"a native stack GitHub lists only under its stacks, not on its pull requests", func(t *testing.T) {
+			t.Parallel()
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			saved := unmarkedStackStack(approvedStack, pendingStack, merged, listedStack)
+			rp, out, code := runAutoMerge(t, "main", saved)
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			if rp.called("gh", "pr merge --auto") {
+				t.Fatalf("a stacked PR asked GraphQL for auto-merge: %q", rp.calls("gh"))
+			}
+			saved = unmarkedStackStack(approvedStack, pendingStack, merged, listedStack)
+			_, out, code = rejudgeAutoMerge(t, []map[string]any{pullAutoMerge(2, repoPR)}, saved)
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			unmarked := response{Match: []string{"api " + pullsStack + "/2"}, Stdout: unmarkedStack + "\n"}
+			lists := map[string]response{
+				"a closed stack":               {Stdout: strings.Replace(listedStack, `"open":true`, `"open":false`, 1) + "\n"},
+				"a PR that left its stack":     {Stdout: strings.Replace(listedStack, `{"number":2,"state":"open"}`, `{"number":2,"state":"closed"}`, 1) + "\n"},
+				"a stacks list GitHub refuses": {Stderr: "gh: Not Found (HTTP 404)\n", Exit: 1},
+			}
+			for name, list := range lists {
+				list.Match = []string{"--slurp repos/" + repoPR + "/stacks"}
+				rp, out, code := autoMergeAutoMerge(t, "main", response{}, "", unmarked, list)
+				sees(t, out, code, 0)
+				if !rp.called("gh", "pr merge --auto --squash") || rp.called("gh", "merge-async") {
+					t.Errorf("%s: a PR in no open stack did not get GraphQL auto-merge alone: %q", name, rp.calls("gh"))
+				}
+			}
+		}},
+		{"a pull request GraphQL refuses as part of a stack", func(t *testing.T) {
+			t.Parallel()
+			refusal := "GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API. " +
+				"For more information, see https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously (mergePullRequest)\n"
+			refused := response{Match: []string{"pr merge --auto --squash"}, Stderr: refusal, Exit: 1}
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			rp, out, code := runAutoMerge(t, "main", append([]response{refused}, unmarkedStackStack(approvedStack, pendingStack, merged, "[[]]", listedStack)...))
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			if !rp.called("gh", "-X PUT "+pullsStack+"/3/merge-async") {
+				t.Fatalf("a PR GraphQL refused as stacked did not merge its stack asynchronously: %q", rp.calls("gh"))
+			}
+			_, out, code = runAutoMerge(t, "main", append([]response{refused}, unmarkedStackStack(approvedStack, response{}, response{}, "[[]]", "[[]]")...))
+			sees(t, out, code, 1, "::error::GitHub counts this PR as stacked but lists it in no stack: "+strings.TrimSpace(refusal))
+		}},
 		{"a native stack with a pull request that is not approved", func(t *testing.T) {
 			t.Parallel()
 			views := []response{viewStack(2, "APPROVED", "SUCCESS"), viewStack(3, "REVIEW_REQUIRED", "SUCCESS")}
@@ -645,8 +686,8 @@ func Test0007_6(t *testing.T) {
 			for _, saved := range [][]response{alone, closed} {
 				rp, out, code := rejudgeAutoMerge(t, []map[string]any{pullAutoMerge(2, repoPR)}, saved)
 				sees(t, out, code, 0, "::notice::#2 is in no open native stack, so Auto-merge leaves it to its own run.")
-				if len(rp.calls("gh")) != 1 {
-					t.Fatalf("a run on a PR in no open stack did more than read the PR: %q", rp.calls("gh"))
+				if rp.count("gh", "pr view")+rp.count("gh", "merge")+rp.count("gh", "comments") > 0 {
+					t.Fatalf("a run on a PR in no open stack judged or merged something: %q", rp.calls("gh"))
 				}
 			}
 			for _, pulls := range [][]map[string]any{nil, {pullAutoMerge(2, "someone/example")}} {
