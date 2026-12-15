@@ -146,11 +146,24 @@ func (g *Graph) Unique(file, name string) *Node {
 }
 
 // exact is the one node whose full name in file's language is name, or nil.
+// Overloads of one method count as one node, the first.
 func (g *Graph) exact(file, name string) *Node {
-	if nodes := g.named[g.key(file, name)]; len(nodes) == 1 {
+	nodes := g.named[g.key(file, name)]
+	if len(nodes) == 1 || len(nodes) > 1 && overloads(nodes) {
 		return nodes[0]
 	}
 	return nil
+}
+
+// overloads reports whether nodes are all methods in the first one's file,
+// which under one key makes them overloads of one method.
+func overloads(nodes []*Node) bool {
+	for _, n := range nodes {
+		if !n.Decl.Callable() || n.Decl.File != nodes[0].Decl.File {
+			return false
+		}
+	}
+	return true
 }
 
 // Observe records a relation between two different nodes.

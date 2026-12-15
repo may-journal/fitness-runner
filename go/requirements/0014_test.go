@@ -50,6 +50,27 @@ func Test0014_1(t *testing.T) {
 			related(t, out, "Store -> Item")
 			notRelated(t, out, "Store -> Store.Item", "Shop.make -> Item", "Shop.make -> Shop.Item")
 		}},
+		{"a call to a top-level Item's price, which `price()` and `price(int)` overload", func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"src/Item.java": "package app;\n\nclass Item {\n    static void price() {}\n\n    static void price(int off) {}\n}\n",
+				"src/Main.java": "package app;\n\nclass Main {\n    void run() { Item.price(2); }\n}\n",
+			}
+			out, code := fitness(t, example(t, "happyRepo", relationsCheck(t, files)), nil, "check", "code-relations")
+			sees(t, out, code, 1)
+			related(t, out, "Main.run -> Item.price")
+		}},
+		{"a call to price on an Item that two packages each declare", func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"src/Item.java":  "package app;\n\nclass Item {\n    static void price() {}\n}\n",
+				"src/Other.java": "package other;\n\nclass Item {\n    static void price() {}\n}\n",
+				"src/Main.java":  "package app;\n\nclass Main {\n    void run() { Item.price(); }\n}\n",
+			}
+			out, code := fitness(t, example(t, "happyRepo", relationsCheck(t, files)), nil, "check", "code-relations")
+			sees(t, out, code, 1)
+			notRelated(t, out, "Main.run -> Item.price")
+		}},
 	}.run(t)
 }
 
