@@ -440,4 +440,4 @@ Checks with nothing to measure, such as no error lines, sit in a row of equal sm
 
 The check then runs with `--fix` on a copy of the repo's files, so the after view is the real fix. A line diff marks each line the fix deletes red and each it edits amber. A changed line no finding covers joins the finding above it. A file the fix leaves as it was shows before only.
 
-The shared CI's reports action runs it for each check the performance record says failed. It keeps each page as `findings/<check>.html` in the `fitness-reports-*` artifact, and the job summary names each one beside the reports link.
+The shared CI's reports action runs it for each check the performance record says failed, and the job summary names each page. Each page lands as `findings/<check>.html` in the reports artifact, and the first five also as their own `fitness-findings-*` artifacts. Given a `github-token`, one PR comment per job, marked `<!-- fitness:findings-pages:<job> -->`, links each page or else the reports. A later run edits it in place, and a run with no page posts none.

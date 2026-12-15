@@ -71,7 +71,7 @@ func Test0013_3(t *testing.T) {
 			if got := run.rp.calls("fitness"); len(got) != 2 || got[0] != "view readme-dedupe --out "+page || !strings.HasPrefix(got[1], "view no-files ") {
 				t.Errorf("want a page drawn for each failed check only, got %q", got)
 			}
-			if run.env != "FITNESS_FINDINGS_PAGES=readme-dedupe\n" {
+			if run.env != "FITNESS_FINDINGS_PAGE_1=readme-dedupe\nFITNESS_FINDINGS_PAGES=readme-dedupe\n" {
 				t.Errorf("want only the drawn page named, got env %q", run.env)
 			}
 		}},
@@ -86,6 +86,89 @@ func Test0013_3(t *testing.T) {
 			}
 		}},
 	}.run(t)
+}
+
+func Test0013_4(t *testing.T) {
+	cases{
+		{"0013.4.1 one comment links each failed check's page once, and a sixth page its reports", func(t *testing.T) {
+			t.Parallel()
+			pages := "readme-dedupe go-complexity cspell gofmt go-vet prose-budget"
+			urls := []string{"https://example.com/a/1", "https://example.com/a/2", "https://example.com/a/3", "https://example.com/a/4", "https://example.com/a/5"}
+			run := commentPages(t, pages, urls, "")
+			sees(t, run.out, run.code, 0)
+			posted := postedOnAutoMerge(run.rp, 2)
+			for i, check := range strings.Fields(pages)[:5] {
+				linkedOnce(t, posted, check, "[findings page](https://example.com/a/"+strconv.Itoa(i+1)+")")
+			}
+			linkedOnce(t, posted, "prose-budget", "`findings/prose-budget.html` in the [reports](https://example.com/reports)")
+			if !strings.Contains(posted, "6 failed checks set findings") || !strings.HasSuffix(posted, `\n\n<!-- fitness:findings-pages:fitness -->`) {
+				t.Errorf("want six checks counted and the job's marker last, got %q", posted)
+			}
+		}},
+		{"0013.4.1 a page whose own upload failed links its place in the reports, and the next page keeps its own link", func(t *testing.T) {
+			t.Parallel()
+			run := commentPages(t, "readme-dedupe go-complexity", []string{"", "https://example.com/a/2"}, "")
+			sees(t, run.out, run.code, 0)
+			posted := postedOnAutoMerge(run.rp, 2)
+			linkedOnce(t, posted, "readme-dedupe", "`findings/readme-dedupe.html` in the [reports](https://example.com/reports)")
+			linkedOnce(t, posted, "go-complexity", "[findings page](https://example.com/a/2)")
+		}},
+		{"0013.4.2 a later run edits that comment in place", func(t *testing.T) {
+			t.Parallel()
+			run := commentPages(t, "readme-dedupe", []string{"https://example.com/a/9"}, "**Fitness findings pages**\n\nAn older run.\n\n<!-- fitness:findings-pages:fitness -->")
+			sees(t, run.out, run.code, 0)
+			if !run.rp.called("gh", "-X PATCH "+issuesAutoMerge+"/comments/7 -f body=**Fitness findings pages**") ||
+				!run.rp.called("gh", "[findings page](https://example.com/a/9)") || postedOnAutoMerge(run.rp, 2) != "" {
+				t.Errorf("want comment 7 edited with the new link and nothing posted, got gh calls %q", run.rp.calls("gh"))
+			}
+		}},
+		{"0013.4.2 a later run that drew no page edits the comment to say so, dropping the old links", func(t *testing.T) {
+			t.Parallel()
+			run := commentPages(t, "", nil, "**Fitness findings pages**\n\n[findings page](https://example.com/a/9)\n\n<!-- fitness:findings-pages:fitness -->")
+			sees(t, run.out, run.code, 0)
+			if !run.rp.called("gh", "-X PATCH "+issuesAutoMerge+"/comments/7 -f body=**Fitness findings pages**\\n\\nThe latest run drew no findings page.") ||
+				run.rp.called("gh", "-f body=**Fitness findings pages**\\n\\n[findings page]") || postedOnAutoMerge(run.rp, 2) != "" {
+				t.Errorf("want comment 7 edited to drop its links and nothing posted, got gh calls %q", run.rp.calls("gh"))
+			}
+		}},
+		{"0013.4.3 a run with no page posts no comment", func(t *testing.T) {
+			t.Parallel()
+			run := commentPages(t, "", nil, "")
+			sees(t, run.out, run.code, 0)
+			if run.rp.called("gh", "-f body=") {
+				t.Errorf("want no comment without a page, got gh calls %q", run.rp.calls("gh"))
+			}
+		}},
+	}.run(t)
+}
+
+// linkedOnce fails unless the comment lists check in exactly one row, the
+// one linking its page as link.
+func linkedOnce(t *testing.T, posted, check, link string) {
+	t.Helper()
+	if row := "| " + check + " | " + link + " |"; strings.Count(posted, row) != 1 || strings.Count(posted, "| "+check+" |") != 1 {
+		t.Errorf("want %q once, got comment %q", row, posted)
+	}
+}
+
+// commentPages runs comment-findings-pages in job fitness on PR 2 for the
+// named pages and each one's artifact link. GitHub lists note as the PR's
+// comment 7, or none when it is empty.
+func commentPages(t *testing.T, pages string, urls []string, note string) ciRun {
+	t.Helper()
+	listed := []response{{Match: []string{issuesAutoMerge + "/2/comments --paginate"}}}
+	if note != "" {
+		listed = []response{
+			{Match: []string{issuesAutoMerge + "/2/comments --paginate", "fitness:findings-pages:fitness -->"}, Stdout: "7\n"},
+			{Match: []string{issuesAutoMerge + "/comments/7 --jq .body"}, Stdout: note + "\n"},
+		}
+	}
+	env := []string{"PR=2", "GITHUB_JOB=fitness", "BOT=github-actions[bot]", "GH_TOKEN=token", "REPORTS_URL=https://example.com/reports", "FITNESS_FINDINGS_PAGES=" + pages}
+	for i, url := range urls {
+		env = append(env, "FINDINGS_PAGE_URL_"+strconv.Itoa(i+1)+"="+url)
+	}
+	return runFitnessCI(t, ciStep{file: "fitness-reports", command: "comment-findings-pages", env: env,
+		saved: map[string][]response{"gh": append(listed, response{Match: []string{"api "}})}})
 }
 
 // findingsCIRun runs draw-findings-pages over a record where readme-dedupe

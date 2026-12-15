@@ -15,6 +15,10 @@ inputs:
     description: The fitness command that draws the box diagram and the findings pages, such as go/bin/fitness for a checkout build.
     required: false
     default: fitness
+  github-token:
+    description: A token that may comment on the pull request, to link each failed check's findings page from one PR comment. Empty posts no comment.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -61,6 +65,66 @@ runs:
         path: ${{ runner.temp }}/fitness-reports/
         if-no-files-found: ignore
         retention-days: 7
+    # Each of the first five findings pages is also its own artifact, so the
+    # PR comment links it straight. A composite action cannot loop, so the
+    # steps are capped; later pages stay in the reports artifact.
+    - name: Keep findings page 1
+      id: page-1
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_1 != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_1 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
+        path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_1 }}.html
+        retention-days: 7
+    - name: Keep findings page 2
+      id: page-2
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_2 != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_2 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
+        path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_2 }}.html
+        retention-days: 7
+    - name: Keep findings page 3
+      id: page-3
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_3 != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_3 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
+        path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_3 }}.html
+        retention-days: 7
+    - name: Keep findings page 4
+      id: page-4
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_4 != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_4 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
+        path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_4 }}.html
+        retention-days: 7
+    - name: Keep findings page 5
+      id: page-5
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_5 != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_5 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
+        path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_5 }}.html
+        retention-days: 7
+    # One PR comment links each page, edited in place on later runs.
+    # A fork's PR gets a read-only token, so it gets no comment.
+    - name: Link the findings pages from the pull request
+      if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository && inputs.github-token != '' }}
+      uses: $/.github/actions/fitness-ci
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        BOT: github-actions[bot]
+        PR: ${{ github.event.pull_request.number }}
+        REPORTS_URL: ${{ steps.reports.outputs.artifact-url }}
+        FINDINGS_PAGE_URL_1: ${{ steps.page-1.outputs.artifact-url }}
+        FINDINGS_PAGE_URL_2: ${{ steps.page-2.outputs.artifact-url }}
+        FINDINGS_PAGE_URL_3: ${{ steps.page-3.outputs.artifact-url }}
+        FINDINGS_PAGE_URL_4: ${{ steps.page-4.outputs.artifact-url }}
+        FINDINGS_PAGE_URL_5: ${{ steps.page-5.outputs.artifact-url }}
+      with:
+        command: comment-findings-pages
     # Bootstrap fallback: a failure Fitness did not annotate, or one whose
     # reports were lost, still gets an annotation.
     - name: Report the Fitness outcome
