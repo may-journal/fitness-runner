@@ -6,11 +6,12 @@ import (
 )
 
 // Reach is the one node a name in from's code reaches, or nil. Inner.member
-// reaches the full name ending with it that sits nearest from.
+// reaches the full name ending with it that sits nearest from; reachBare
+// reads a bare name.
 func (g *Graph) Reach(from *Node, file, name string) *Node {
 	parts := strings.Split(name, ".")
 	if len(parts) == 1 {
-		return g.Unique(file, name)
+		return g.reachBare(scopeOf(from), file, name)
 	}
 	for i := range len(parts) - 1 {
 		tail := strings.Join(parts[i:], ".")
@@ -20,6 +21,30 @@ func (g *Graph) Reach(from *Node, file, name string) *Node {
 	}
 	return nil
 }
+
+// scopeOf lists the parts of from's full name, outermost first, or none.
+func scopeOf(from *Node) []string {
+	if from == nil {
+		return nil
+	}
+	return strings.Split(from.Decl.Key(), ".")
+}
+
+// reachBare is the type a bare name names in scope's types, innermost first,
+// or else the exact top-level name. It walks only to a type, since a bare
+// member may be a local or, in JS, need `this.`.
+func (g *Graph) reachBare(scope []string, file, name string) *Node {
+	for n := len(scope); n > 0; n-- {
+		key := strings.Join(append(scope[:n:n], name), ".")
+		if slices.ContainsFunc(g.named[g.key(file, key)], typeNode) {
+			return g.exact(file, key)
+		}
+	}
+	return g.Unique(file, name)
+}
+
+// typeNode reports whether n declares a type or an interface.
+func typeNode(n *Node) bool { return n.Decl.TypeLike() }
 
 // keysEnding lists the distinct full names of declarations called last, in
 // file's language, that are tail or end with it.

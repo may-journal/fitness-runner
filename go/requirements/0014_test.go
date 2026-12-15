@@ -24,7 +24,43 @@ func Test0014_1(t *testing.T) {
 			sees(t, out, code, 1, "Main.run -> Item.price", "Shop.sell -> Shop.Item.price", "Garden.grow -> Garden.Item.price")
 			notRelated(t, out, "Main.run -> Shop.Item.price", "Main.run -> Garden.Item.price", "Shop.sell -> Item.price")
 		}},
+		{"a bare `new Item()` inside Shop beside a top-level Item, and a bare `Item` and local `price` in a type that holds none", func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"src/Item.java": "package app;\n\nclass Item {\n    static void price() {}\n}\n",
+				"src/Main.java": "package app;\n\nclass Main {\n    Object run() { int price = 0; return new Item(); }\n}\n",
+				"src/Shop.java": "package app;\n\nclass Shop {\n    static class Item {\n        void price() {}\n    }\n\n" +
+					"    void sell() { Item.price(); }\n\n    Object make() { return new Item(); }\n\n    void swap() { Garden.Item.price(); }\n}\n",
+			}
+			out, code := fitness(t, example(t, "happyRepo", relationsCheck(t, files)), nil, "check", "code-relations")
+			sees(t, out, code, 1)
+			related(t, out, "Shop.make -> Shop.Item", "Main.run -> Item")
+			notRelated(t, out, "Shop.make -> Item", "Main.run -> Shop.Item", "Main.run -> Garden.Item", "Main.run -> Shop.Item.price", "Main.run -> Item.price")
+		}},
+		{"a bare supertype in a header beside a nested one of its name, and a bare `new Item()` in a Shop two packages declare", func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"src/Item.java":  "package app;\n\nclass Item {\n    static void price() {}\n}\n",
+				"src/Store.java": "package app;\n\nclass Store extends Item {\n    static class Item {}\n}\n",
+				"src/Mall.java":  "package other;\n\nclass Shop {\n    static class Item {}\n}\n",
+				"src/Shop.java":  "package app;\n\nclass Shop {\n    static class Item {}\n\n    Object make() { return new Item(); }\n}\n",
+			}
+			out, code := fitness(t, example(t, "happyRepo", relationsCheck(t, files)), nil, "check", "code-relations")
+			sees(t, out, code, 1)
+			related(t, out, "Store -> Item")
+			notRelated(t, out, "Store -> Store.Item", "Shop.make -> Item", "Shop.make -> Shop.Item")
+		}},
 	}.run(t)
+}
+
+// related fails for each relation the check's output does not name whole.
+func related(t *testing.T, out string, relations ...string) {
+	t.Helper()
+	for _, r := range relations {
+		if !strings.Contains(out, r+"\n") && !strings.Contains(out, r+" ") {
+			t.Errorf("a use must reach its declaration, want %q:\n%s", r, out)
+		}
+	}
 }
 
 // notRelated fails for each relation the check's output names.

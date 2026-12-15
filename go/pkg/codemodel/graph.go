@@ -178,7 +178,7 @@ func (g *Graph) Supers(from *Node, d *Decl, at Location) {
 // super relates a type to the node a header names, by kind, or by the
 // kinds of both types when kind is empty.
 func (g *Graph) super(from *Node, name string, at Location, kind string) {
-	to := g.Reach(from, at.Path, name)
+	to := g.reachHeader(from, at.Path, name)
 	if to == nil {
 		return
 	}
@@ -186,6 +186,16 @@ func (g *Graph) super(from *Node, name string, at Location, kind string) {
 		kind = superKind(from.Decl, to.Decl)
 	}
 	g.Observe(from, to, kind, at)
+}
+
+// reachHeader reads a name in from's header, which sees the types around
+// from but not the ones nested in it.
+func (g *Graph) reachHeader(from *Node, file, name string) *Node {
+	if strings.Contains(name, ".") {
+		return g.Reach(from, file, name)
+	}
+	scope := scopeOf(from)
+	return g.reachBare(scope[:len(scope)-1], file, name)
 }
 
 // headerDecl is the type or extension whose header starts on the line.

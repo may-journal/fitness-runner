@@ -18,3 +18,4 @@ names in code a check relates
    1. GIVEN Developer has a check of the repo's own that reads the code's relations
       1. WHEN two outer types each hold a nested type of one name
          1. THEN each use of a member reaches its own nested type's member
+         2. THEN a bare name inside an outer type reaches its own nested type
