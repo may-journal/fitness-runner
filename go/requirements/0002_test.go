@@ -516,7 +516,7 @@ func prBodyVersions() map[string]string {
 }
 
 // prBodyChecks are the checks pr-check runs side by side on a PR body.
-var prBodyChecks = []string{"cspell", "markdown-no-bold-italic", "mermaid-callout-why", "mermaid-callouts", "mermaid-diagram-prose", "mermaid-diagram-table-gap", "mermaid-legend", "mermaid-syntax", "open-questions", "pr-closes-issue", "pr-structure", "prose-budget", "semantic-commit", "text-readability"}
+var prBodyChecks = []string{"cspell", "markdown-no-bold-italic", "mermaid-callout-why", "mermaid-callouts", "mermaid-diagram-prose", "mermaid-diagram-table-gap", "mermaid-legend", "mermaid-syntax", "open-questions", "pr-closes-issue", "pr-native-stack", "pr-structure", "prose-budget", "semantic-commit", "text-readability"}
 
 func Test0002_5(t *testing.T) {
 	cases{
