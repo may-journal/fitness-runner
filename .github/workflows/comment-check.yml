@@ -1,4 +1,6 @@
 name: Comment check
+# The newest run finds its issue or PR's earlier runs by this name.
+run-name: "Comment check #${{ github.event.issue.number || github.event.pull_request.number }}"
 
 # This repo runs the reusable workflow it publishes, built from this commit, so
 # the code under review judges each comment.
@@ -17,9 +19,11 @@ permissions:
   contents: read
   issues: write
   pull-requests: write
+  # The newest run reads its workflow's run history to find a burst's cancelled runs.
+  actions: read
 
 jobs:
-  # The called job's known-bot guard and per-comment concurrency apply here
+  # The called job's known-bot guard and per-thread concurrency apply here
   # too, so a bot's comment still starts no runner.
   comment-check:
     uses: ./.github/workflows/comment-check-reusable.yml
@@ -27,3 +31,6 @@ jobs:
       # A review event's sha is a merge commit that go install cannot fetch, so
       # a pull request builds its head commit.
       ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # A burst on one issue or PR leaves one run. The run-name and actions
+      # read let it judge the comments of the runs it cancelled.
+      one-run-per-thread: true
