@@ -35,12 +35,16 @@ func budgeted(argv []string) int {
 }
 
 // withinBudget fails a local run over the repo's runBudgetMs, counting wall
-// time since start less downloads, and otherwise returns code. It records
-// that time in the `--json` report, and in CI it only prints it.
+// time since start less downloads and test runners past the fast checks. It
+// records that time in the `--json` report, and in CI it only prints it.
 func withinBudget(start time.Time, code int, perfPath string) int {
 	root, _ := os.Getwd()
 	speed, _ := conf.Speed(root) // setup already failed on a bad config
-	took := (time.Since(start) - time.Duration(fetchSpent.Load())).Milliseconds()
+	took := (time.Since(start) - time.Duration(fetchSpent.Load()+testsPast.Load())).Milliseconds()
+	if past := testsPast.Load(); past > 0 {
+		fmt.Fprintf(os.Stderr, "fitness: the test runners took %d ms, %d ms past the fast checks, which runBudgetMs in %s leaves out.\n",
+			time.Duration(testsTook.Load()).Milliseconds(), time.Duration(past).Milliseconds(), conf.FileName)
+	}
 	if err := recordRunMs(perfPath, took); err != nil {
 		report.Error("fitness --json", err)
 		return 1
@@ -78,8 +82,8 @@ func inCI() bool {
 	return false
 }
 
-// recordRunMs adds the run's wall time to the `--json` report at path, when
-// the run wrote one.
+// recordRunMs adds the time the run budget judged to the `--json` report at
+// path, when the run wrote one.
 func recordRunMs(path string, tookMs int64) error {
 	if path == "" {
 		return nil

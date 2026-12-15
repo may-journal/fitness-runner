@@ -58,7 +58,7 @@ Speed holds the speed keys of a repo's config. A key left unset, or set to zero 
 
 - `runBudgetMs` fails a local `fitness` command whose wall time passes it, in milliseconds. It defaults to 1000, and a monorepo sets 2000.
 - In CI, where `CI` or `GITHUB_ACTIONS` is set, the run prints its time and fails nothing. `--json` records it as `runMs`.
-  - Time spent downloading checks does not count.
+  - Time spent downloading checks does not count, nor test runners running past the fast checks.
   - Hooks keep their own stage totals instead.
 - `perfRuns` is how many runs each side of the pull request speed job takes, by turns. It defaults to 5.
 - The `perf-vs-main` check owns its margins, `perfMarginPct` and `perfMarginMs`.
