@@ -55,6 +55,7 @@ flowchart TB
         targets[(13 Give targets to checks<br/>Req 0011)]:::system
         speed[(14 Hold the speed rules<br/>Req 0012)]:::system
         view[15 Draw findings before and after fix<br/>Req 0013]:::screen
+        relations[(16 Relate code by its names<br/>Req 0014)]:::system
     end
 
     subgraph github["On GitHub"]
@@ -86,6 +87,8 @@ flowchart TB
     speed --> red
     red -->|P| view
     view --> run
+    run -->|Q| relations
+    relations --> run
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -117,6 +120,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 13  | Bash commands and issue titles handed to the checks they name. | System  | A rule lives in a check, and the runner only routes its input.     |
 | 14  | The run budget, the reuse proof and the CI speed reports.     | System    | Every run judges afresh, fast, and no PR is slower than main.      |
 | 15  | A failed check's findings page, from `fitness view` or CI.    | Screen    | Each flagged line sits beside its rule and the fix that cuts it.   |
+| 16  | The code view each name in the code reaches.                  | System    | A use ties to the declaration it means, even a nested one.         |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -133,3 +137,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | N   | A declaring check fails it.                                   | Connector | The finding says why and what to do next.                          |
 | O   | A run is slow, reuses a result or a PR is slower than main.   | Connector | Nobody hand-types timing numbers; the runner judges speed itself.  |
 | P   | A red check set findings on a file.                           | Connector | The page draws them, so nobody draws them by hand.                 |
+| Q   | A check of the repo's own reads the code's relations.         | Connector | It judges what each name reaches, not only the text.               |

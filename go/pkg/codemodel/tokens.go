@@ -65,17 +65,28 @@ func relateHeader(g *Graph, t Tokens, j int, from *Node, d *Decl, at Location) {
 	}
 }
 
-// relateName relates a name to the one node it names, or Type.member to
-// that member's node. A name before an opening parenthesis calls;
-// anything else references.
+// relateName relates a name to the one node it names, or a dotted name such
+// as Outer.Inner.member to the node Reach finds. A name before an opening
+// parenthesis calls; anything else references.
 func relateName(g *Graph, t Tokens, j int, from *Node, at Location) {
-	key, member := t.Word(j), t.Word(j-1) == "."
-	if member {
-		key = t.Word(j-2) + "." + key
+	name, ok := dottedName(t, j)
+	if !ok {
+		return
 	}
-	if to := g.Unique(at.Path, key); to != nil && (!member || t.Ident(j-2)) {
+	if to := g.Reach(from, at.Path, name); to != nil {
 		g.Observe(from, to, tokenKind(t, j), at)
 	}
+}
+
+// dottedName is the name ending at token j with each name dotted before it,
+// as Outer.Inner.member. It is not ok when j follows a dot but no name.
+func dottedName(t Tokens, j int) (string, bool) {
+	name := t.Word(j)
+	k := j
+	for ; t.Word(k-1) == "." && t.Ident(k-2); k -= 2 {
+		name = t.Word(k-2) + "." + name
+	}
+	return name, k < j || t.Word(j-1) != "."
 }
 
 func tokenKind(t Tokens, j int) string {
