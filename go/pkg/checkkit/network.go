@@ -77,11 +77,17 @@ func Offline(skipped string) string {
 // OfflineNote says that host did not answer the probe, through which proxy,
 // and what was skipped without connecting.
 func OfflineNote(host, skipped string) string {
+	return fmt.Sprintf("%s, so fitness skipped %s without connecting", Unanswered(host), skipped)
+}
+
+// Unanswered says that host did not answer the probe within ProbeTimeout,
+// and through which proxy.
+func Unanswered(host string) string {
 	via := "with no proxy set"
 	if proxy, err := ProxyFor(&url.URL{Scheme: "https", Host: host}); err == nil && proxy != nil {
 		via = "through proxy " + proxy.Redacted()
 	}
-	return fmt.Sprintf("%s did not answer within %s %s, so fitness skipped %s without connecting", host, ProbeTimeout, via, skipped)
+	return fmt.Sprintf("%s did not answer within %s %s", host, ProbeTimeout, via)
 }
 
 // dialOnce connects to addr and closes the connection at once.

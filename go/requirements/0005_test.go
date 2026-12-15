@@ -367,7 +367,43 @@ func Test0005_4(t *testing.T) {
 			out, code = user(t, repo, env, "push", "origin", "topic")
 			sees(t, out, code, 0, "topic -> topic")
 		}},
+		{"a branch whose PR closes an unapproved Plan, and a gate that cannot finish: local-branch killed, a deadline set, or GitHub unreachable", func(t *testing.T) {
+			t.Parallel()
+			chore := "chore(app): tidy up"
+			killed := response{Match: []string{"issues/151"}, Kill: true}
+			out, code := pushUnfinished(t, chore, []response{killed})
+			sees(t, out, code, 1, "required check could not judge, so the run fails")
+			out, code = pushUnfinished(t, chore, nil, "FITNESS_INTERNAL_DEADLINE="+strconv.FormatInt(time.Now().UnixMilli(), 10))
+			sees(t, out, code, 1, "local-branch")
+			if strings.Contains(out, cutNoteText) {
+				t.Errorf("pre-push must drop an inherited deadline, not let it cut local-branch:\n%s", out)
+			}
+			out, code = pushUnfinished(t, "feat(app): add a feature", nil, "GITHUB_API_URL=http://127.0.0.1:1")
+			sees(t, out, code, 1, "pre-push: 127.0.0.1:1 did not answer within 2s with no proxy set, so the Plan gate cannot judge this push", "then push again")
+		}},
 	}.run(t)
+}
+
+// cutNoteText is the info line of a check a run's deadline cut.
+const cutNoteText = "skipped: the run's deadline passed"
+
+// pushUnfinished pushes a commit with message on topic, whose PR closes
+// unapproved Plan 151. The stand-in answers first early, and env goes to the
+// push alone.
+func pushUnfinished(t *testing.T, message string, first []response, env ...string) (string, int) {
+	t.Helper()
+	repo, hookEnv := githubRepo(t, `{"policy": "external"}`+"\n")
+	saved := slices.Concat(first, []response{{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"},
+		pushedAnswer(t, repo, "topic", "feat(app): add a feature", "Closes #151", 1),
+		{Match: []string{lookupPR}}, {Match: []string{"pulls?state=open"}}}, pushPlans(t), orgPlans(t), pushIdentity())
+	rp := standIn(t, map[string][]response{"gh": saved})
+	pushed := pushEnv(hookEnv, rp)
+	if out, code := user(t, repo, pushed, "push", "-q", "origin", "HEAD:main"); code != 0 {
+		t.Fatalf("pushing main: %s", out)
+	}
+	user(t, repo, pushed, "switch", "-q", "-c", "topic")
+	user(t, repo, pushed, "commit", "-q", "--allow-empty", "-m", message)
+	return user(t, repo, append(pushed, env...), "push", "origin", "topic")
 }
 
 func Test0005_5(t *testing.T) {

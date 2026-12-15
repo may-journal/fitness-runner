@@ -734,9 +734,9 @@ func summarize(checks []resolved, outcomes []outcome, hint string) ([]render.Row
 func rowFor(c resolved, o outcome, hint string) render.Row {
 	row := render.Row{Name: c.name, Ok: o.res.Ok, FilesChecked: o.res.FilesChecked, Ms: o.ms, Errors: o.res.Errors, Info: o.res.Info}
 	if o.cut {
-		row = render.Row{Name: c.name, Ok: true, FilesChecked: -1, Ms: o.ms, Info: []string{cutNote}}
+		row = notRunRow(c, o, cutNote)
 	} else if o.neverStarted {
-		row = render.Row{Name: c.name, Ok: true, FilesChecked: -1, Info: []string{neverStartedNote(c)}}
+		row = notRunRow(c, o, neverStartedNote(c))
 	} else if o.timedOut {
 		row = render.Row{Name: c.name, FilesChecked: -1, Ms: o.ms, Errors: timedOutErrors(c, o, hint)}
 	} else if note, internal := internalNote(o); internal {
@@ -744,6 +744,15 @@ func rowFor(c resolved, o outcome, hint string) render.Row {
 	}
 	row.Info = appendNote(row.Info, c.describeErr)
 	return promptRow(row, o, c.required)
+}
+
+// notRunRow is the row of a check a deadline stopped or never let start. It
+// is info with note, or a failure naming it for a required check.
+func notRunRow(c resolved, o outcome, note string) render.Row {
+	if c.required {
+		return render.Row{Name: c.name, FilesChecked: -1, Ms: o.ms, Errors: []string{"required check could not judge, so the run fails: " + note}}
+	}
+	return render.Row{Name: c.name, Ok: true, FilesChecked: -1, Ms: o.ms, Info: []string{note}}
 }
 
 // internalRow is the row of a check that could not judge: info, or a

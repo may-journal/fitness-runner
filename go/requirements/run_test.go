@@ -27,8 +27,8 @@ import (
 // the runner's two-second probe plus the hooks around it.
 const offlineWithin = 10 * time.Second
 
-// offlineCommitAndPush commits and pushes in a JavaScript repo with a GitHub
-// origin behind a silent proxy, each step within offlineWithin.
+// offlineCommitAndPush commits and pushes in a JavaScript repo behind a
+// silent proxy, each step within offlineWithin. The push is refused.
 func offlineCommitAndPush(t *testing.T) {
 	t.Helper()
 	repo, env := hooked(t, map[string]string{"package.json": `{"dependencies": {"left-pad": "^1.0.0"}}` + "\n",
@@ -42,11 +42,11 @@ func offlineCommitAndPush(t *testing.T) {
 	env = append(env, "HTTPS_PROXY="+proxy, "NO_PROXY=", "no_proxy=", "GITHUB_API_URL=https://api.github.com", "GH_HOST=github.com")
 	note := "api.github.com did not answer within 2s through proxy " + proxy + ", so fitness skipped "
 	steps := [][]string{{"commit", "--allow-empty", "-m", "feat(app): add a feature"}, {"push", "origin", "HEAD:main"}}
-	wants := [][]string{{note + "the npm registry reads"}, {"pre-push: info: " + note + "the Plan gate", note + "the PR and Plan reads"}}
+	wants := [][]string{{note + "the npm registry reads"}, {"pre-push: api.github.com did not answer within 2s through proxy " + proxy + ", so the Plan gate cannot judge this push"}}
 	for i, step := range steps {
 		start := time.Now()
 		out, code := user(t, repo, env, step...)
-		sees(t, out, code, 0, wants[i]...)
+		sees(t, out, code, i, wants[i]...)
 		if took := time.Since(start); took > offlineWithin {
 			t.Errorf("git %s took %s behind a silent proxy, want under %s", step[0], took.Round(time.Second), offlineWithin)
 		}

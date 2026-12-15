@@ -413,6 +413,10 @@ ToolMissing is the internal error for a tool the check needs but cannot find.
 
 Transient reports whether a failed call's output names a failure that may pass on its own. That is a dropped or refused connection, HTTP 5xx or 429. A 4xx answer or a failed login is never transient.
 
+## Unanswered
+
+Unanswered says that host did not answer the probe within ProbeTimeout, and through which proxy.
+
 ## Unreachable
 
 Unreachable is the host the runner's probe could not reach, from NetworkEnv, or empty when it answered or was not probed.

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -51,6 +52,9 @@ type response struct {
 	// Times, when set, answers only while at most that many logged calls
 	// hold every Match string. Calls another response answered count too.
 	Times int `json:"times"`
+	// Kill, when set, kills the process that ran the stand-in, as a signal
+	// stops a check midway.
+	Kill bool `json:"kill"`
 }
 
 // replay answers one call from $FITNESS_REPLAY/<name>.json, the first
@@ -69,11 +73,7 @@ func replay(name string, args []string) int {
 	_ = json.Unmarshal(raw, &saved)
 	for _, r := range saved {
 		if r.answers(name, call) {
-			time.Sleep(time.Duration(r.Wait) * time.Second)
-			writeFiles(r.Files)
-			fmt.Print(r.Stdout)
-			fmt.Fprint(os.Stderr, r.Stderr)
-			return r.Exit
+			return r.answer()
 		}
 	}
 	if pr, ok := eventPR(name, call); ok {
@@ -82,6 +82,19 @@ func replay(name string, args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "%s stand-in: no saved response for: %s\n", name, call)
 	return 97
+}
+
+// answer acts out r: it waits, kills its caller when asked, writes r's
+// files and output, and returns r's exit code.
+func (r response) answer() int {
+	time.Sleep(time.Duration(r.Wait) * time.Second)
+	if r.Kill {
+		_ = syscall.Kill(os.Getppid(), syscall.SIGKILL)
+	}
+	writeFiles(r.Files)
+	fmt.Print(r.Stdout)
+	fmt.Fprint(os.Stderr, r.Stderr)
+	return r.Exit
 }
 
 // loggedCall is call, plus the GOPRIVATE a go call ran with, so tests see it.

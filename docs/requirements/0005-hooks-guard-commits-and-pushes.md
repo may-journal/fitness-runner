@@ -15,13 +15,13 @@ commits and pushes
 ## Requirements
 
 1. Installs the shipped hooks
-   1. GIVEN Developer has a clone with no hooks or old hooks path
+   1. GIVEN Developer has a clone without current hooks
       1. WHEN I run `fitness init` or commit
          1. THEN git runs the hooks the repo ships
 2. Refuses a commit that breaks a check
    1. GIVEN Developer has the hooks
       1. WHEN I commit
-         1. THEN a change or message breaking a check is refused with its errors
+         1. THEN a commit breaking a check is refused with its errors
 3. Refuses a second issue link
    1. GIVEN Developer has a branch commit linking an issue
       1. WHEN I commit another link to it
@@ -32,6 +32,7 @@ commits and pushes
       1. WHEN I push it
          1. THEN only another's approval passes it
          2. THEN refusals name each reason
+         3. THEN an unfinished gate refuses it
 5. Shows PR findings early
    1. GIVEN Developer has a branch with an open PR
       1. WHEN I run the suite or `branch-check`
