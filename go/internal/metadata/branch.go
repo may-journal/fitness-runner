@@ -87,7 +87,7 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, pu
 	}
 	gh := clients.get(ctx, repo)
 	seedClosing(ctx, pr.Closing, repo, clients)
-	b := blobChecker{root}
+	b := blobChecker{root: root}
 	closed := b.closedIssues(pr.Body)
 	go readIssues(uniqueIssues(closed), gh)
 	pr.BaseSHA = currentBase(ctx, root, repo, branch.Tip, pr, pushed)

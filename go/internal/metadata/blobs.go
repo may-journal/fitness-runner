@@ -52,7 +52,12 @@ var RepoChecks struct {
 
 // blobChecker runs installed check binaries on a GitHub blob, an issue or PR
 // body, saved to a file the checks read with --body-file.
-type blobChecker struct{ root string }
+type blobChecker struct {
+	root string
+	// extra holds more arguments for the checks it names, such as the PR a
+	// body belongs to.
+	extra map[string][]string
+}
 
 // judge runs each check that body's virtual path doc reaches on body, and
 // returns their findings.
@@ -66,7 +71,7 @@ func (b blobChecker) judge(doc string, checks []string, body string) []string {
 		if skips(checks[i], doc) {
 			return nil
 		}
-		return b.errorsOf(checks[i], "--root", b.root, "--body-file", file)
+		return b.errorsOf(checks[i], append([]string{"--root", b.root, "--body-file", file}, b.extra[checks[i]]...)...)
 	})
 	return slices.Concat(found...)
 }
