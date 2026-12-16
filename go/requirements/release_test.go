@@ -255,3 +255,15 @@ func hasReleasePlease(t *testing.T, text string, wants ...string) {
 		}
 	}
 }
+
+// mergedRelease begins the title of each commit that merges a release PR,
+// as Release Please names it.
+const mergedRelease = "chore(main): release "
+
+// workflowRelease is the text of the workflow file under .github/workflows.
+func workflowRelease(t *testing.T, file string) string {
+	t.Helper()
+	raw, err := os.ReadFile(ciFile(file))
+	mustDo(t, err)
+	return string(raw)
+}
