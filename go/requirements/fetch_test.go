@@ -187,6 +187,12 @@ func bundleDiscovery(t *testing.T) string {
 // embeds none, as a source build does.
 func bundleEmbedding(t *testing.T, index []byte) string {
 	t.Helper()
+	return builtEmbedding(t, "fitness", index)
+}
+
+// builtEmbedding builds command like bundleEmbedding.
+func builtEmbedding(t *testing.T, command string, index []byte) string {
+	t.Helper()
 	module, err := filepath.Abs("..")
 	mustDo(t, err)
 	replace := ""
@@ -201,7 +207,7 @@ func bundleEmbedding(t *testing.T, index []byte) string {
 	file := filepath.Join(t.TempDir(), "overlay.json")
 	mustDo(t, os.WriteFile(file, overlay, 0o600))
 	bundle := t.TempDir()
-	build := exec.Command("go", "build", "-overlay", file, "-o", filepath.Join(bundle, "fitness"), "./cmd/fitness")
+	build := exec.Command("go", "build", "-overlay", file, "-o", filepath.Join(bundle, command), "./cmd/"+command)
 	build.Dir = module
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)

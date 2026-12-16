@@ -205,6 +205,28 @@ func Test0007_2(t *testing.T) {
 				t.Errorf("a 404 while the index is republished must be read again, want index key %q, got %q after %q", want, keys, rp.calls("curl"))
 			}
 		}},
+		{"the fitness-install action while GitHub fails every release index read", func(t *testing.T) {
+			t.Parallel()
+			index := `{"format":1,"checks":{}}`
+			rp := standIn(t, map[string][]response{"curl": {
+				{Match: []string{"index.json"}, Stderr: "curl: (22) The requested URL returned error: 504\n", Exit: 22},
+			}})
+			env := append(rp.env, "RUNNER_OS=Linux", "RUNNER_ARCH=ARM64", "GITHUB_JOB=check")
+			sum := sha256.Sum256([]byte(index))
+			key := "fitness-checks-Linux-ARM64-" + hex.EncodeToString(sum[:]) + "-"
+			keys, out := programCIFetch(t, filepath.Join(builtEmbedding(t, "fitness-ci", []byte(index)), "fitness-ci"), "index-key", env...)
+			if want := map[string]string{"base": "fitness-checks-Linux-ARM64-", "index": key, "job": key + "check-"}; !maps.Equal(keys, want) {
+				t.Errorf("an unread index must key the cache on the embedded index, want %q, got %q:\n%s", want, keys, out)
+			}
+			sees(t, out, 0, 0, "so the checks cache keys on the index this release embeds")
+
+			// A source build embeds no index, so it names no key.
+			keys, out = programCIFetch(t, filepath.Join(builtEmbedding(t, "fitness-ci", nil), "fitness-ci"), "index-key", env...)
+			if len(keys) != 0 {
+				t.Errorf("a build embedding no index must name no key, got %q:\n%s", keys, out)
+			}
+			sees(t, out, 0, 0, "and this build embeds none, so the checks cache is not restored")
+		}},
 		{"the fitness-command action and this repo's CI workflow", func(t *testing.T) {
 			t.Parallel()
 			install := stepCIFetch(t, actionCIFetch(t, "fitness-command"), "Install fitness")
