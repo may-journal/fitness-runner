@@ -29,6 +29,7 @@ func fetchMissingChecks(args []string) {
 	}
 	pins, err := checkVersions(".")
 	if err != nil {
+		pinsError = err
 		fmt.Fprintf(os.Stderr, "fitness: warning: could not read the checks the repo pins: %v; install them with `fitness-install --with-checks`\n", err)
 		return
 	}
@@ -37,6 +38,10 @@ func fetchMissingChecks(args []string) {
 		installMissing(missing)
 	}
 }
+
+// pinsError is why the checks the repo pins could not be read or installed,
+// or nil. A check then missing names it as why it could not run.
+var pinsError error
 
 // fetchesLater reports whether nothing installs now. Either none is missing,
 // or the command fetches each check once it reaches it, as defersFetch says.
@@ -48,6 +53,7 @@ func fetchesLater(args []string, missing map[string]string) bool {
 func installMissing(missing map[string]string) {
 	dir, err := installPins(missing)
 	if err != nil {
+		pinsError = err
 		fmt.Fprintf(os.Stderr, "fitness: warning: could not install the checks the repo pins: %v; install them with `fitness-install --with-checks`\n", err)
 		return
 	}
