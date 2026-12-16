@@ -32,11 +32,54 @@ jobs:
         if: ${{ always() }}
         run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
 
-  binaries:
-    needs: verify
-    uses: ./.github/workflows/distribution.yml
+  # The tag publishes the files its release PR built and tested, found by
+  # the tree they were built from, and builds nothing.
+  release-build:
+    runs-on: ubuntu-latest
+    # A checkout, one API read and one download and upload of the files. Not
+    # yet timed, so it gets twice what keep needs.
+    timeout-minutes: 2
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Name the tree the tag is of
+        id: tree
+        run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      # Only a release PR run whose tests all passed keeps files by tree. A
+      # fork's run can upload under that name too, so only this repo's release
+      # PR branches count.
+      - name: Find the release PR run that built this tree
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ steps.tree.outputs.sha }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fitness-release-$TREE" --jq 'first(.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id and (.workflow_run.head_branch | startswith("release-please--"))) | "run=\(.workflow_run.id)") // "run="' >> "$GITHUB_OUTPUT"
+      - name: Download the files the release PR built and tested
+        uses: actions/download-artifact@v4
+        with:
+          name: fitness-release-${{ steps.tree.outputs.sha }}
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+          path: out
+      - name: Say why the tag publishes nothing
+        if: ${{ failure() && steps.build.outputs.run == '' }}
+        env:
+          TREE: ${{ steps.tree.outputs.sha }}
+        run: echo "::error::No passing release PR run kept files for tree $TREE, so the tag publishes nothing. Merge a release PR only once its CI passed on the newest main."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitness-release
+          path: out/
+          retention-days: 3
+          compression-level: 0
+      - name: Report job outcome
+        if: ${{ always() }}
+        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
   release:
-    needs: binaries
+    needs: [release-build, verify]
     runs-on: ubuntu-latest
     # Observed max 42s on 2026-11-08, timed start to finish over the last 36
     # runs. Building fitness-ci adds about 15s, and the limit is that plus 25%,
