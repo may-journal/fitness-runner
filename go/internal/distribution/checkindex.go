@@ -109,7 +109,46 @@ func (i *Installer) resolvePins(ctx context.Context, pins []CheckPin) ([]checkRe
 	if err != nil {
 		return nil, err
 	}
-	return index.releases(pins, i.Platform), nil
+	return i.releases(index, pins), nil
+}
+
+// releases resolves each pin through index, preferring cached releases
+// offline.
+func (i *Installer) releases(index checkIndex, pins []CheckPin) []checkRelease {
+	releases := index.releases(pins, i.Platform)
+	if i.Unanswered {
+		i.preferCached(pins, releases)
+	}
+	return releases
+}
+
+// preferCached gives each major pin whose release is uncached the newest
+// cached release under it. A CI cache restored from a newer index holds it.
+func (i *Installer) preferCached(pins []CheckPin, releases []checkRelease) {
+	cached := i.cachedTags()
+	for k, pin := range pins {
+		if tag := newestUnder(cached, pin.Name, pin.Pin); tag != "" && i.uncachedMajor(pin, releases[k]) {
+			releases[k] = checkRelease{Tag: tag}
+		}
+	}
+}
+
+// uncachedMajor reports whether pin names a major and the cache lacks the
+// program of release.
+func (i *Installer) uncachedMajor(pin CheckPin, release checkRelease) bool {
+	return !exactPin.MatchString(pin.Pin) && (release.Tag == "" || !exists(i.checkPath(pin.Name, release)))
+}
+
+// cachedTags names each check release whose program the cache holds for
+// this platform.
+func (i *Installer) cachedTags() []string {
+	suffix := "-" + i.Platform + ".tar"
+	folders, _ := filepath.Glob(filepath.Join(i.Cache, checksFolder, "*"+suffix))
+	tags := make([]string, len(folders))
+	for k, folder := range folders {
+		tags[k] = strings.TrimSuffix(filepath.Base(folder), suffix)
+	}
+	return tags
 }
 
 // releases resolves each pin through the index, in order.
@@ -180,19 +219,34 @@ func (i *Installer) readIndex(ctx context.Context) (checkIndex, error) {
 	return index, err
 }
 
-// offlineIndex is the last recorded index, however old, or err without one.
-// The run then asks GitHub nothing more, and warn names the fallback.
+// offlineIndex is the last recorded index, however old, else the index this
+// release embeds, or err without either. The run then asks GitHub nothing
+// more, and warn names the fallback.
 func (i *Installer) offlineIndex(err error, warn bool) (checkIndex, error) {
 	var record freshRecord[checkIndex]
 	data, readErr := readCacheFile(filepath.Join(i.Cache, checkIndexName), maxMetadataBytes)
 	if readErr != nil || json.Unmarshal(data, &record) != nil || record.Value.Format != 1 {
-		return checkIndex{}, err
+		return i.embeddedFallback(err, warn)
 	}
 	i.Unanswered = true
 	if warn {
 		fmt.Fprintf(i.Log, "fitness: warning: %v, so this run works offline against the index cached %s\n", err, record.Checked.Format(time.DateTime))
 	}
 	return record.Value, nil
+}
+
+// embeddedFallback is the index this release embeds, for a fresh cache such
+// as a CI runner's, or err in a source build.
+func (i *Installer) embeddedFallback(err error, warn bool) (checkIndex, error) {
+	index, ok := embeddedIndex()
+	if !ok {
+		return checkIndex{}, err
+	}
+	i.Unanswered = true
+	if warn {
+		fmt.Fprintf(i.Log, "fitness: warning: %v, so this run works offline against the index embedded in this release\n", err)
+	}
+	return index, nil
 }
 
 // recordIndex records an index read. A missing index is format 0, so runs

@@ -46,6 +46,7 @@ runs
       1. WHEN I run fitness
          1. THEN cached checks run
          2. THEN each uncached one says it is offline
+         3. THEN a fresh cache runs them against the index its release embeds
 7. Prunes unused releases
    1. GIVEN Developer has a cache of unused releases
       1. WHEN I run fitness with GitHub answering

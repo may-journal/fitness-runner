@@ -1,12 +1,15 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/pkg/actions"
 )
 
@@ -41,7 +44,49 @@ func goreleaser(config string, extra ...string) error {
 	return actions.Call{Env: extra}.Run("goreleaser", append(args, "--config", config)...)
 }
 
+// embeddedIndex is where the runner embeds the release index, from the root.
+var embeddedIndex = filepath.Join("go", "internal", "distribution", distribution.EmbeddedIndexFile)
+
+// embedIndex writes the release index where the runner embeds it, so a run
+// GitHub does not answer still resolves its pins. A tag build fails without
+// it; a snapshot warns and embeds the placeholder.
+func embedIndex() error {
+	index, err := readCheckIndex()
+	if err == nil {
+		err = formatOne(index)
+	}
+	if err == nil {
+		return os.WriteFile(embeddedIndex, index, 0o644)
+	}
+	if env("SNAPSHOT") != "true" {
+		return actions.Fail("Could not embed the release index, so the tag build stops: " + err.Error())
+	}
+	actions.Warning("Could not embed the release index, so this snapshot embeds none: " + err.Error())
+	if err := os.Remove(embeddedIndex); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// formatOne fails unless index is a format 1 release index, the one the
+// runner reads.
+func formatOne(index []byte) error {
+	var head struct {
+		Format int `json:"format"`
+	}
+	if err := json.Unmarshal(index, &head); err != nil {
+		return fmt.Errorf("the release index is not JSON: %w", err)
+	}
+	if head.Format != 1 {
+		return fmt.Errorf("the release index has format %d, not 1", head.Format)
+	}
+	return nil
+}
+
 func buildReleaseBundle(actions.Step, []string) error {
+	if err := embedIndex(); err != nil {
+		return err
+	}
 	version, err := releaseTool("version")
 	if err != nil {
 		return err

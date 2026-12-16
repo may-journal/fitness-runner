@@ -30,3 +30,6 @@ out/
 /fitness/*/req-[0-9][0-9][0-9][0-9]
 # `go build` in the generated check folder writes its binary here, never committed
 /fitness/generated/generated
+
+# The check release index a release build embeds in the runner; source builds embed the placeholder beside it
+go/internal/distribution/embedded/index.json

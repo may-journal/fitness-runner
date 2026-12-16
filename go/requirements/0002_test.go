@@ -58,11 +58,12 @@ func Test0002_1(t *testing.T) {
 				t.Errorf("a * pin must spread over every released check and print no * line:\n%s", out)
 			}
 		}},
-		{"a repo whose `checkVersions` pins `*`, behind a proxy that never answers, with no recorded release index", func(t *testing.T) {
+		{"a repo whose `checkVersions` pins `*`, behind a proxy that never answers, with no recorded or embedded release index", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"checkVersions": {"*": "v1"}}`})
-			env := append(fiPrivateCache(t), "HTTPS_PROXY="+silentListener(t), "NO_PROXY=", "no_proxy=")
-			out, code := fitness(t, repo, env, "check-versions")
+			env := []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "HTTPS_PROXY=" + silentListener(t), "NO_PROXY=", "no_proxy="}
+			// A release embeds the index, so only a source build has none.
+			out, code := runDiscovery(t, bundleEmbedding(t, nil), repo, env, "check-versions")
 			sees(t, out, code, 1, "pin each check in checkVersions instead")
 		}},
 	}.run(t)
@@ -617,6 +618,32 @@ func Test0002_6(t *testing.T) {
 				}
 			}
 		}},
+		{"a repo pinning `\"*\": \"v1\"`, a fresh cache holding only the checks a CI cache restores from a newer index, and GitHub silent on the index", func(t *testing.T) {
+			t.Parallel()
+			r := serveOnDemand(t)
+			r.publish(t, map[string]string{"md-files": "1.1.0", "go-files": "1.0.0", "swift-files": "1.0.0", "no-fields": "1.0.0"}, time.Now())
+			repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"checkVersions": {"*": "v1"}}`})
+			out, code := runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, "prefetch")
+			sees(t, out, code, 0, "installed 4 checks in ")
+			// The release embeds the older index, which names md-files 1.0.0, never cached.
+			r.publish(t, firstIndexOnDemand, time.Now())
+			var record struct {
+				Value json.RawMessage `json:"value"`
+			}
+			data, err := os.ReadFile(filepath.Join(r.cache, "check-index.json"))
+			mustDo(t, err)
+			mustDo(t, json.Unmarshal(data, &record))
+
+			out, code = runDiscovery(t, bundleEmbedding(t, record.Value), repo, freshSilent(t, r), "--policy=external", checksOnDemand, "--all")
+			sees(t, out, code, 1, "GitHub did not answer the check release index", "so this run works offline against the index embedded in this release",
+				"md-files ran", "go-files ran", "swift-files ran", "no-fields ran")
+			fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
+
+			// A source build embeds no index, so the same run has nothing to resolve the pins with.
+			out, code = runDiscovery(t, bundleEmbedding(t, nil), repo, freshSilent(t, r), "--policy=external", checksOnDemand, "--all")
+			sees(t, out, code, 1, "pin each check in checkVersions instead")
+			absent(t, out, "md-files")
+		}},
 	}.run(t)
 }
 
@@ -761,6 +788,15 @@ func Test0002_7(t *testing.T) {
 			})
 		}},
 	}.run(t)
+}
+
+// freshSilent is a fresh cache holding only r's installed checks, as a CI
+// runner restores them, behind a proxy that never answers.
+func freshSilent(t *testing.T, r *releasesOnDemand) []string {
+	t.Helper()
+	fresh := t.TempDir()
+	mustDo(t, os.CopyFS(filepath.Join(fresh, "checks"), os.DirFS(filepath.Join(r.cache, "checks"))))
+	return []string{"FITNESS_CACHE_DIR=" + fresh, "HTTPS_PROXY=" + silentListener(t), "NO_PROXY=", "no_proxy="}
 }
 
 // describedAnew asserts a listed row names the summary now, from the

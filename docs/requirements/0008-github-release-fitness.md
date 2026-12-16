@@ -50,6 +50,7 @@ releases
       1. WHEN each step runs its fitness-ci subcommand the way its workflow does
          1. THEN the subcommand exists
          2. THEN the subcommand does the step's job
+         3. THEN a bundle build embeds the release index or a tag build stops
 8. Declares each step output
    1. GIVEN Developer has a subcommand that a reusable workflow runs through the fitness-ci action
       1. WHEN the subcommand writes a step output
