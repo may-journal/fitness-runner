@@ -150,7 +150,35 @@ func issueTargets(ev ghEvent, gh aftereffect.Client, b blobChecker) ([]target, e
 	if err != nil {
 		return nil, err
 	}
-	return ts, eventLabels(&ts[0], gh)
+	if ev.Action == "closed" {
+		return parentTargets(ts[0], nil, gh)
+	}
+	return reopenedTargets(ev, ts, gh)
+}
+
+// reopenedTargets is the event's issue, with its parent too when it reopened.
+func reopenedTargets(ev ghEvent, ts []target, gh aftereffect.Client) ([]target, error) {
+	if err := eventLabels(&ts[0], gh); err != nil || ev.Action != "reopened" {
+		return ts, err
+	}
+	return parentTargets(ts[0], ts, gh)
+}
+
+// parentTargets is rest and the parent of child, whose closing or reopening
+// GitHub reports on the child alone. No parent here adds nothing.
+func parentTargets(child target, rest []target, gh aftereffect.Client) ([]target, error) {
+	parent, ok, err := gh.ParentTarget(child.Number)
+	if errors.Is(err, aftereffect.ErrIssueGone) {
+		return rest, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		fmt.Printf("#%d has no parent issue in this repository, so no parent is checked.\n", child.Number)
+		return rest, nil
+	}
+	return append(rest, parent), nil
 }
 
 // notVerdictLabel is true for any label but those issue-check keeps.

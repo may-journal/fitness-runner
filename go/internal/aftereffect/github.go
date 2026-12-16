@@ -546,6 +546,27 @@ func (g Client) ParentOf(full string) (string, error) {
 	return strings.TrimSpace(string(out)), unreadable(err, stderr)
 }
 
+// ParentTarget reads issue n's parent issue in this repository as a target
+// with its title, body and labels as GitHub holds them now. ok is false when
+// n has no parent, or its parent is in another repository, which this
+// repository's issue-check does not judge.
+func (g Client) ParentTarget(n int) (t Target, ok bool, err error) {
+	parent, err := g.ParentOf(g.repo + "#" + strconv.Itoa(n))
+	if err != nil || parent == "" {
+		return Target{}, false, err
+	}
+	name, num, _ := strings.Cut(parent, "#")
+	if !strings.EqualFold(name, g.repo) {
+		return Target{}, false, nil
+	}
+	out, stderr, err := g.run("api", "--jq", `{id, number, title, body: (.body // ""), labelNames: [.labels[].name]}`, "repos/"+g.repo+"/issues/"+num)
+	if err != nil {
+		return Target{}, false, unreadable(err, stderr)
+	}
+	err = json.Unmarshal(out, &t)
+	return t, err == nil, err
+}
+
 // unreadable wraps err with ErrIssueGone when stderr says the issue is gone
 // or forbidden.
 func unreadable(err error, stderr string) error {

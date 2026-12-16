@@ -4,7 +4,7 @@ name: Issue check
 # the code under review judges each issue, dupe-check included.
 on:
   issues:
-    types: [opened, edited, reopened, labeled]
+    types: [opened, edited, reopened, closed, labeled]
   workflow_dispatch:
 
 permissions:

@@ -723,6 +723,31 @@ func Test0006_5(t *testing.T) {
 
 			skipsIdle(t, "issue-check", idleEdits("fitness", "fitness-valid", "fitness-invalid")[1:])
 		}},
+		{"an Epic whose sub-issue is closed or reopened, which GitHub reports on the sub-issue alone", func(t *testing.T) {
+			t.Parallel()
+			epic, _ := json.Marshal(map[string]any{"id": 2100, "number": 21, "title": epicTitle, "body": epicBody("1. #22"), "labelNames": []string{"Epic"}})
+			parent := []response{
+				{Match: []string{"issues/22", "parent_issue_url"}, Stdout: "may-journal/example#21\n"},
+				{Match: []string{"issues/21", "labelNames"}, Stdout: string(epic) + "\n"},
+			}
+			for _, action := range []string{"closed", "reopened"} {
+				child := map[string]any{"number": 22, "title": planTitle, "body": planBody("- [ ] Write the tests."), "state_reason": "completed", "labels": []map[string]string{{"name": "Plan"}}}
+				saved := append(append(parent, epicGitHub("22")...), issueGitHub("22", "fitness:issue-check:plan:", "", "Plan")...)
+				out, code, rp := ghRun(t, "issue-check", "issues", map[string]any{"action": action, "issue": child}, nil, saved)
+				sees(t, out, code, 0, "#21")
+				if !commentedOn(rp, kindIssue, "body=✅ Epic looks good.") || !labeledOn(rp, kindIssue, "fitness-valid") {
+					t.Errorf("want the parent Epic rejudged when its sub-issue is %s, got gh calls %q", action, rp.calls("gh"))
+				}
+			}
+
+			child := map[string]any{"number": 22, "title": "[Plan] Keep one note", "state_reason": "completed"}
+			none := response{Match: []string{"issues/22", "parent_issue_url"}, Stdout: "\n"}
+			out, code, rp := ghRun(t, "issue-check", "issues", map[string]any{"action": "closed", "issue": child}, nil, []response{none})
+			sees(t, out, code, 0, "#22 has no parent issue in this repository, so no parent is checked.")
+			if rp.called("gh", "-X POST") {
+				t.Errorf("want nothing written for a closed issue with no parent, got gh calls %q", rp.calls("gh"))
+			}
+		}},
 		{"an `ADR` issue with a `[ADR]` title, Background, Decision and Currently Known Consequences", func(t *testing.T) {
 			t.Parallel()
 			template, err := os.ReadFile(filepath.Join("..", "..", ".github", "ISSUE_TEMPLATE", "adr.md"))
