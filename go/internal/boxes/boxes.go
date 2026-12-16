@@ -49,8 +49,8 @@ type Check struct {
 	// so the speed gate compares it.
 	ProcessorMs int64 `json:"cpuMs"`
 	// OwnProcessorMs is ProcessorMs less the processor time of the
-	// check's tool calls. A check that waits on tools is judged on its own
-	// work.
+	// check's tool calls, which a check with no result never lists. A check
+	// that waits on tools is judged on its own work.
 	OwnProcessorMs int64 `json:"ownCpuMs"`
 	// Calls lists each tool call the check made, as its result reported
 	// them; their count is the list's length.

@@ -291,7 +291,7 @@ func timesEachCall(t *testing.T, c perfCheck) {
 	var cpu float64
 	for _, call := range c.Calls {
 		if !shellTimed(call) {
-			t.Errorf("want each call named sh -c and timed in wall and CPU time, got %+v", call)
+			t.Errorf("want each call named sh -c, without its script, and timed in wall and CPU time, got %+v", call)
 		}
 		cpu += call.ProcessorMs
 	}
@@ -300,9 +300,10 @@ func timesEachCall(t *testing.T, c perfCheck) {
 	}
 }
 
-// shellTimed reports whether call names sh -c and has a wall and CPU time.
+// shellTimed reports whether call names sh -c alone, leaving out the
+// script, and has a wall and CPU time.
 func shellTimed(call toolCall) bool {
-	return strings.HasPrefix(call.Command, "sh -c ") && call.Ms > 0 && call.ProcessorMs > 0
+	return call.Command == "sh -c" && call.Ms > 0 && call.ProcessorMs > 0
 }
 
 // toolCalls is how many busy tool calls toolCallsCheck makes.

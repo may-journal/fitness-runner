@@ -337,6 +337,7 @@ func Main(c Check) {
 
 func runMain(c Check, argv []string, stdout *os.File) int {
 	root, args, describe := parseArgs(argv)
+	recordCalls()
 	enc := json.NewEncoder(stdout)
 	if describe {
 		d := c.Describe

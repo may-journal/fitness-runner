@@ -184,13 +184,13 @@ Call is one tool run a check made through Exec or ExecCombined: its command, wal
 
 Fields:
 
-- `command` is the tool's name and arguments, cut to 200 characters.
+- `command` is the tool's program name, and its first argument when that is a plain word such as a subcommand.
 - `ms` is the call's wall time in milliseconds.
 - `cpuMs` is the processor time, user plus system, the tool and the children it waited on spent, in milliseconds.
 
 ## Calls
 
-Calls lists every tool call this process made through Exec or ExecCombined, in the order they ended.
+Calls lists every tool call this check's process made through Exec or ExecCombined, in the order they ended.
 
 ## Outcome.EnvErr
 
