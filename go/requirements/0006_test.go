@@ -748,6 +748,16 @@ func Test0006_5(t *testing.T) {
 				t.Errorf("want nothing written for a closed issue with no parent, got gh calls %q", rp.calls("gh"))
 			}
 		}},
+		{"a closed sub-issue whose parent GitHub cannot be asked for", func(t *testing.T) {
+			t.Parallel()
+			child := map[string]any{"number": 22, "title": "[Plan] Keep one note", "state_reason": "completed"}
+			busy := response{Match: []string{"issues/22", "parent_issue_url"}, Stderr: "gh: API rate limit exceeded (HTTP 403)\n", Exit: 1}
+			out, code, rp := ghRun(t, "issue-check", "issues", map[string]any{"action": "closed", "issue": child}, nil, []response{busy})
+			sees(t, out, code, 0, "#22: its parent cannot be read, so no parent is checked")
+			if rp.called("gh", "-X POST") {
+				t.Errorf("want nothing written when the parent cannot be read, got gh calls %q", rp.calls("gh"))
+			}
+		}},
 		{"an `ADR` issue with a `[ADR]` title, Background, Decision and Currently Known Consequences", func(t *testing.T) {
 			t.Parallel()
 			template, err := os.ReadFile(filepath.Join("..", "..", ".github", "ISSUE_TEMPLATE", "adr.md"))
