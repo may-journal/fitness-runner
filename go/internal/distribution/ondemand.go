@@ -18,10 +18,9 @@ type PlannedCheck struct {
 }
 
 // PlanChecks resolves each pin through the release index, downloading no
-// check, and fails when the index cannot be read so every pin installs.
+// check, and fails when the index cannot be read so every pin installs. The
+// index read bounds its own wait.
 func (i *Installer) PlanChecks(ctx context.Context, pins []CheckPin) ([]PlannedCheck, error) {
-	ctx, cancel := context.WithTimeout(ctx, checkLookupTimeout)
-	defer cancel()
 	index, err := i.readIndex(ctx)
 	if err != nil {
 		return nil, err

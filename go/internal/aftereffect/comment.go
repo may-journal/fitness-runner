@@ -3,6 +3,7 @@ package aftereffect
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,7 +68,17 @@ func CommentReply(gh Client, t Target, errs []string) error {
 	if len(errs) == 0 {
 		return passed(gh, c, prior)
 	}
+	if found, _, _ := splitNoResult(errs); len(found) == 0 {
+		return untested(gh, t.Number, c, prior, errs)
+	}
 	return failed(gh, t.Number, c, prior, errs)
+}
+
+// untested writes or refreshes a reply saying the checks could not run, with
+// no reaction, since nothing found the comment at fault.
+func untested(gh Client, n int, c Comment, prior *Notice, errs []string) error {
+	mark := noticeMarker(c.ID, strings.Join(errs, "\n"))
+	return gh.writeNotice(n, c, prior, untestedNotice(c, errs, mark), mark)
 }
 
 // failed writes or refreshes the reply, then reacts.
@@ -119,13 +130,74 @@ func noticeMarker(id int64, verdict string) string {
 	return noticePrefix + strconv.FormatInt(id, 10) + ":" + shortHash(verdict) + " -->"
 }
 
-// failNotice lists the violations and mentions the author.
+// failNotice lists the violations and mentions the author, then names any
+// check that could not run.
 func failNotice(c Comment, errs []string, mark string) string {
+	found, names, reasons := splitNoResult(errs)
 	var b strings.Builder
 	fmt.Fprintf(&b, "❌ %s [This comment](%s) breaks the comment rules:\n\n", mentions(c.Author), c.URL)
-	b.WriteString(BulletList(errs))
+	b.WriteString(BulletList(found))
+	if len(names) > 0 {
+		b.WriteString("\n" + notRun(names, reasons))
+	}
 	b.WriteString("\n" + RecheckHint + " Then edit the comment; this reply follows the edit.")
 	return b.String() + footer(mark)
+}
+
+// untestedNotice says the checks could not run, and why, without blaming
+// the comment.
+func untestedNotice(c Comment, errs []string, mark string) string {
+	_, names, reasons := splitNoResult(errs)
+	var b strings.Builder
+	fmt.Fprintf(&b, "⚠️ The comment checks could not run, so they did not judge [this comment](%s). Nothing found it breaking a rule.\n\n", c.URL)
+	b.WriteString(notRun(names, reasons))
+	b.WriteString("\nRerun the failed job once that is fixed; this reply follows the rerun.")
+	return b.String() + footer(mark)
+}
+
+// notRun names the checks that gave no result and lists why.
+func notRun(names, reasons []string) string {
+	text := "These checks gave no result: " + strings.Join(names, ", ") + "."
+	if len(reasons) == 0 {
+		return text + " They printed nothing the run could read.\n"
+	}
+	return text + " The run said why:\n\n" + BulletList(reasons)
+}
+
+// noResult ends the finding of a check that printed no result.
+const noResult = ": no result from the check"
+
+// NoResult is the finding of check name when it printed no result, with
+// reason, why it could not run, when known.
+func NoResult(name, reason string) string {
+	if reason == "" {
+		return name + noResult
+	}
+	return name + noResult + ": " + reason
+}
+
+// splitNoResult splits errs into the checks' own findings and the checks
+// that printed no result. It also returns each distinct reason they give.
+func splitNoResult(errs []string) (found, names, reasons []string) {
+	for _, e := range errs {
+		name, reason, ok := cutNoResult(e)
+		if !ok {
+			found = append(found, e)
+			continue
+		}
+		names = append(names, name)
+		if reason != "" && !slices.Contains(reasons, reason) {
+			reasons = append(reasons, reason)
+		}
+	}
+	return found, names, reasons
+}
+
+// cutNoResult reads a NoResult finding back into its check name and reason.
+func cutNoResult(finding string) (name, reason string, ok bool) {
+	name, reason, ok = strings.Cut(finding, noResult)
+	ok = ok && name != "" && !strings.ContainsAny(name, " \n")
+	return name, strings.TrimPrefix(reason, ": "), ok
 }
 
 // RecheckHint tells an author how to judge a draft before posting it.

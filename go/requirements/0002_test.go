@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -770,4 +772,69 @@ func describedAnew(t *testing.T, row, now, before string) {
 	if !strings.Contains(row, now) || strings.Contains(row, before) {
 		t.Errorf("the list must describe the check as the program now in its place does, %q:\n%s", now, row)
 	}
+}
+
+func Test0002_8(t *testing.T) {
+	cases{
+		{"a release index GitHub answers only after three seconds", func(t *testing.T) {
+			t.Parallel()
+			asked := servedIndexRun(t, func(w http.ResponseWriter, _ int) bool {
+				time.Sleep(3 * time.Second)
+				return true
+			})
+			if asked != 1 {
+				t.Errorf("a slow answer that comes must be read once, got %d reads", asked)
+			}
+		}},
+		{"a release index GitHub first answers with HTTP 503", func(t *testing.T) {
+			t.Parallel()
+			asked := servedIndexRun(t, func(w http.ResponseWriter, read int) bool {
+				if read == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return false
+				}
+				return true
+			})
+			if asked != 2 {
+				t.Errorf("a server error must be read again once, got %d reads", asked)
+			}
+		}},
+	}.run(t)
+}
+
+// servedIndexRun runs md-files while GitHub serves a newer release index
+// than the stale one cached, and answer decides whether each read gets it.
+// It returns how many reads GitHub got, once md-files ran at the new version.
+func servedIndexRun(t *testing.T, answer func(w http.ResponseWriter, read int) bool) int {
+	t.Helper()
+	r := serveOnDemand(t)
+	r.publish(t, map[string]string{"md-files": "1.1.0", "go-files": "1.0.0", "swift-files": "1.0.0", "no-fields": "1.0.0"}, time.Now())
+	var record struct {
+		Value json.RawMessage `json:"value"`
+	}
+	data, err := os.ReadFile(filepath.Join(r.cache, "check-index.json"))
+	mustDo(t, err)
+	mustDo(t, json.Unmarshal(data, &record))
+	r.publish(t, firstIndexOnDemand, time.Now().Add(-11*time.Minute))
+	var mu sync.Mutex
+	reads := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		reads++
+		read := reads
+		mu.Unlock()
+		if req.URL.Path == "/may-journal/fitness-checks/releases/download/fitness-check-index/index.json" && answer(w, read) {
+			_, _ = w.Write(record.Value)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	repo := stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"})
+	env := []string{"FITNESS_CACHE_DIR=" + r.cache, "GITHUB_SERVER_URL=" + srv.URL}
+	out, code := runDiscovery(t, bundleDiscovery(t), repo, env, "--policy=external", "--checks=md-files")
+	sees(t, out, code, 1, "md-files ran")
+	absentText(t, out, "did not answer the check release index")
+	cachedOnDemand(t, r, "md-files", "1.1.0")
+	mu.Lock()
+	defer mu.Unlock()
+	return reads
 }

@@ -237,6 +237,9 @@ func installedProgram(name string) (checkkit.Program, error) {
 	if builtinsOff() {
 		return checkkit.Program{}, fmt.Errorf("check %s is not installed, and %s turns the built-in checks off; install it: %s", name, noBuiltinsFlag, installCommand(name))
 	}
+	if pinsFetchError != nil {
+		return checkkit.Program{}, fmt.Errorf("fitness could not fetch the checks the repo pins: %w", pinsFetchError)
+	}
 	return checkkit.Program{}, fmt.Errorf("no built-in check %s", name)
 }
 

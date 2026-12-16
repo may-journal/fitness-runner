@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,9 +18,19 @@ import (
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
 
-// checkIndexURL is the release index fitness-checks republishes with every
-// check release.
-const checkIndexURL = checksRoot + "/download/fitness-check-index/index.json"
+// checkIndexPath is where, under a GitHub server, fitness-checks republishes
+// its release index with every check release.
+const checkIndexPath = "/may-journal/fitness-checks/releases/download/fitness-check-index/index.json"
+
+// checkIndexURL is the release index under GITHUB_SERVER_URL, which GitHub
+// jobs set, else under github.com.
+func checkIndexURL() string {
+	root := strings.TrimRight(os.Getenv("GITHUB_SERVER_URL"), "/")
+	if root == "" {
+		root = "https://github.com"
+	}
+	return root + checkIndexPath
+}
 
 // checkIndexName is the cache file recording the last index read.
 const checkIndexName = "check-index.json"
@@ -147,8 +158,9 @@ func (index checkIndex) version(pin CheckPin) checkVersion {
 	return check.Versions[version]
 }
 
-// checkLookupTimeout bounds each read of the check index or tags, like the
-// runner's GitHub probe. A silent network then delays a hook little.
+// checkLookupTimeout bounds each read of the check tags, and the wait for a
+// connection to the check index, like the runner's GitHub probe. A silent
+// network then delays a hook little.
 const checkLookupTimeout = 2 * time.Second
 
 // checkLookup is the lookup client with checkLookupTimeout.
@@ -221,28 +233,132 @@ func publishedIndex(index checkIndex) error {
 	return nil
 }
 
+// An index read waits checkConnectTimeout for a connection, so a silent
+// network delays a hook little. Connected, it waits checkIndexTimeout for
+// GitHub's slow release download, trying checkIndexAttempts times in all.
+const (
+	checkConnectTimeout = checkLookupTimeout
+	checkIndexTimeout   = 45 * time.Second
+	checkIndexAttempts  = 3
+	checkIndexBackoff   = time.Second
+)
+
+// errNoConnection marks an index read that never reached GitHub.
+var errNoConnection = errors.New("no connection opened")
+
+// errSlowAnswer marks an index read that reached GitHub but got no answer
+// within checkIndexTimeout.
+var errSlowAnswer = fmt.Errorf("no answer within %s", checkIndexTimeout)
+
 // fetchIndex reads the release index, refusing a format it does not know.
-// A missing index is errNoIndex.
+// It asks again after a slow answer or a server error, pausing longer each time.
 func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
+	url := checkIndexURL()
 	var index checkIndex
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, checkIndexURL, nil)
-	if err != nil {
-		return index, err
+	var err error
+	for attempt := 1; attempt <= checkIndexAttempts; attempt++ {
+		if attempt > 1 && !pause(ctx, checkIndexBackoff<<(attempt-2)) {
+			break
+		}
+		var retry bool
+		index, retry, err = i.attemptIndex(ctx, url, attempt)
+		if !retry {
+			return index, err
+		}
 	}
-	client := i.checkLookup()
-	i.announce(client, "the check release index", request)
-	response, err := client.Do(request)
+	return index, err
+}
+
+// pause waits d, or reports false when ctx ends first.
+func pause(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// attemptIndex reads the index once. It reports whether a failure is worth
+// another attempt, as when GitHub answered slowly or with a server error.
+func (i *Installer) attemptIndex(ctx context.Context, url string, attempt int) (checkIndex, bool, error) {
+	ctx, watch, done := watchConnection(ctx)
+	defer done()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return index, fmt.Errorf("%w: %w", errUnanswered, err)
+		return checkIndex{}, false, err
+	}
+	fmt.Fprintf(i.Log, "fitness: asking %s for the check release index, attempt %d of %d (gives up after %s without a connection, %s without an answer)\n",
+		request.URL.Host, attempt, checkIndexAttempts, checkConnectTimeout, checkIndexTimeout)
+	response, err := (&http.Client{Transport: i.Lookup.Transport}).Do(request)
+	if err != nil {
+		return checkIndex{}, watch.opened(), unansweredIndex(ctx, err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode == http.StatusNotFound {
-		return index, errNoIndex
+	return answeredIndex(response, url)
+}
+
+// unansweredIndex is errUnanswered for a read that failed with err, naming
+// why ctx ended when it did.
+func unansweredIndex(ctx context.Context, err error) error {
+	if cause := context.Cause(ctx); cause != nil && !errors.Is(err, cause) {
+		return fmt.Errorf("%w: %w: %w", errUnanswered, cause, err)
 	}
-	if response.StatusCode != http.StatusOK {
-		return index, fmt.Errorf("download %s: HTTP %d", checkIndexURL, response.StatusCode)
+	return fmt.Errorf("%w: %w", errUnanswered, err)
+}
+
+// answeredIndex reads the index from response, reporting whether a failure
+// is a server error worth another attempt.
+func answeredIndex(response *http.Response, url string) (checkIndex, bool, error) {
+	switch {
+	case response.StatusCode == http.StatusNotFound:
+		return checkIndex{}, false, errNoIndex
+	case response.StatusCode != http.StatusOK:
+		return checkIndex{}, response.StatusCode >= http.StatusInternalServerError, fmt.Errorf("download %s: HTTP %d", url, response.StatusCode)
 	}
-	return decodeIndex(response)
+	index, err := decodeIndex(response)
+	return index, false, err
+}
+
+// connectionWatch records whether a read opened a connection.
+type connectionWatch struct {
+	connected chan struct{}
+	once      sync.Once
+}
+
+// opened reports whether the read opened a connection.
+func (w *connectionWatch) opened() bool {
+	select {
+	case <-w.connected:
+		return true
+	default:
+		return false
+	}
+}
+
+// watchConnection is ctx bounded by checkIndexTimeout, and ended with
+// errNoConnection unless a connection opens within checkConnectTimeout.
+// done releases it once the answer is read.
+func watchConnection(ctx context.Context) (context.Context, *connectionWatch, func()) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	ctx, stop := context.WithTimeoutCause(ctx, checkIndexTimeout, errSlowAnswer)
+	watch := &connectionWatch{connected: make(chan struct{})}
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) {
+		watch.once.Do(func() { close(watch.connected) })
+	}})
+	go func() {
+		timer := time.NewTimer(checkConnectTimeout)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			cancel(errNoConnection)
+		case <-watch.connected:
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, watch, func() { stop(); cancel(nil) }
 }
 
 // decodeIndex reads a format 1 index from response.

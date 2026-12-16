@@ -24,10 +24,11 @@ posted comments and bodies
       1. WHEN Claude is about to post it
          1. THEN a red comment or body is denied with its findings
 3. Replies once to a broken comment
-   1. GIVEN Developer has a comment that breaks the rules on GitHub
+   1. GIVEN Developer has a comment on GitHub
       1. WHEN comment-check judges it
          1. THEN it replies once saying what to fix
          2. THEN it updates the reply once fixed
+         3. THEN it says why no check ran
 4. Shows one Plan verdict
    1. GIVEN Developer has a Plan
       1. WHEN plan-check judges it
@@ -36,7 +37,7 @@ posted comments and bodies
 5. Shows one issue verdict
    1. GIVEN Developer has a labeled issue
       1. WHEN issue-check judges it
-         1. THEN one current verdict judges the whole issue by its kind's rules
+         1. THEN one current verdict judges the issue by its kind's rules
          2. THEN a listed issue in another repository counts by its own parent
          3. THEN an unreadable listed issue is named as info
          4. THEN a rate-limited listed issue is a finding
@@ -50,7 +51,7 @@ posted comments and bodies
 7. Passes one new changelog entry
    1. GIVEN Developer has a pull request
       1. WHEN pr-check judges its changelog entry
-         1. THEN it passes at most one new entry file of its own that the body links
+         1. THEN it passes at most one new entry file of its own the body links
          2. THEN in Actions it rereads files after GitHub was busy
          3. THEN a push counts only files past its base
          4. THEN a rebased stack counts from the base it holds

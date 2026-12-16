@@ -332,6 +332,25 @@ func Test0006_3(t *testing.T) {
 				t.Errorf("want the reply turned into a passing note and the reaction removed, got gh calls %q", rp.calls("gh"))
 			}
 		}},
+		{"a comment whose checks could not be fetched, as GitHub never answered", func(t *testing.T) {
+			t.Parallel()
+			comment := eventComment("The parser now handles tabs.\n", "dev", "User")
+			issue := map[string]any{"number": 9, "title": "t", "body": ""}
+			path := filepath.Join(t.TempDir(), "event.json")
+			data, err := json.Marshal(map[string]any{"action": "created", "issue": issue, "comment": comment})
+			mustDo(t, err)
+			mustDo(t, os.WriteFile(path, data, 0o644))
+			rp := standIn(t, map[string][]response{"gh": commentGitHub("")})
+			env := append(rp.env, "GITHUB_EVENT_NAME=issue_comment", "GITHUB_EVENT_PATH="+path, "GITHUB_REPOSITORY=may-journal/example",
+				"FITNESS_CACHE_DIR="+t.TempDir(), "HTTPS_PROXY="+silentListener(t), "NO_PROXY=", "no_proxy=")
+			out, code := runDiscovery(t, bundleDiscovery(t), example(t, "happyRepo", nil), env, "comment-check")
+			sees(t, out, code, 1, "no result from the check")
+			reply := rp.called("gh", "-X POST", "body=⚠️ The comment checks could not run, so they did not judge [this comment]("+commentURL+")",
+				"These checks gave no result:", "GitHub did not answer the check release index", "issues/9/comments")
+			if !reply || rp.called("gh", "breaks the comment rules") || rp.called("gh", "content=-1") {
+				t.Errorf("want one reply saying the checks could not run and why, blaming nothing and with no thumbs-down, got gh calls %q", rp.calls("gh"))
+			}
+		}},
 		{"comments from a known bot, an ignored author, fitness under a custom list, and a pasted fitness marker", func(t *testing.T) {
 			t.Parallel()
 			verdict := "✅ Plan looks good.\n\n<!-- fitness:plan-structure:0123456789ab -->"

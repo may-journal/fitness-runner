@@ -50,3 +50,8 @@ runs
    1. GIVEN Developer has a cache of unused releases
       1. WHEN I run fitness with GitHub answering
          1. THEN it deletes only what nothing uses or links or names
+8. Waits for a slow release index
+   1. GIVEN Developer has a repo pinning checks
+      1. WHEN GitHub answers the release index slowly or with a server error
+         1. THEN the run waits for the answer
+         2. THEN the run asks again after a server error
