@@ -312,9 +312,10 @@ func indexAnswer(client *http.Client, request *http.Request) (checkIndex, error)
 func decodeIndex(response *http.Response) (checkIndex, error) {
 	var index checkIndex
 	data, err := readBounded(response.Body, maxMetadataBytes)
-	if err == nil {
-		err = json.Unmarshal(data, &index)
+	if err != nil {
+		return index, fmt.Errorf("read the check release index: %w", err)
 	}
+	err = json.Unmarshal(data, &index)
 	if err == nil && index.Format != 1 {
 		err = fmt.Errorf("the check release index has format %d; this fitness-install reads format 1, so update it", index.Format)
 	}

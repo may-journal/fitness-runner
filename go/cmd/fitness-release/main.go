@@ -97,6 +97,8 @@
 //	bundle-hashes    print archive hashes for installer build flags
 //	assemble         gather GoReleaser outputs for native checks
 //	smoke            test built assets without public downloads
+//	seed             put the bundle archives into FITNESS_CACHE_DIR, so the
+//	                 candidate installer runs before they are published
 //	verify-download  test published assets on the current host
 //	verify-published download every published asset and its checksums,
 //	                 retrying a 5xx or dropped connection, and match each
@@ -184,6 +186,7 @@ var commands = map[string]subcommand{
 	"record":          {[]string{"root"}, func(c release.Config, _ string) error { return c.Record(context.Background(), os.Stdout) }},
 	"smoke":           {[]string{"root"}, func(c release.Config, _ string) error { return c.Smoke(context.Background(), false) }},
 	"verify-download": {[]string{"root"}, func(c release.Config, _ string) error { return c.Smoke(context.Background(), true) }},
+	"seed":            {[]string{"root"}, func(c release.Config, _ string) error { return c.Seed() }},
 	"verify-published": {[]string{"root"}, func(c release.Config, _ string) error {
 		return c.VerifyPublished(context.Background(), os.Stdout)
 	}},
@@ -216,7 +219,7 @@ func printMinutes() error {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("use bundle-hashes, assemble, smoke, verify-download, verify-tag, promote, release-pr, release-notes, record, minutes, version, tag, checks, or verify-published")
+		return fmt.Errorf("use bundle-hashes, assemble, smoke, verify-download, verify-tag, promote, release-pr, release-notes, record, minutes, version, tag, checks, verify-published, or seed")
 	}
 	flags := flag.NewFlagSet("fitness-release", flag.ContinueOnError)
 	root := flags.String("root", ".", "repository root")

@@ -23,8 +23,12 @@ const maxMetadataBytes = 1 << 20
 const lookupTimeout = 5 * time.Second
 
 // announce prints the host a read asks and its timeout, so a network
-// wait is never silent.
+// wait is never silent. A check install stays quiet and names only a slow,
+// retried or failed download.
 func (i *Installer) announce(client *http.Client, what string, request *http.Request) {
+	if i.quiet {
+		return
+	}
 	fmt.Fprintf(i.Log, "fitness: asking %s for %s (gives up after %s)\n", request.URL.Host, what, client.Timeout)
 }
 
@@ -72,7 +76,11 @@ func read(client *http.Client, request *http.Request, limit int64) ([]byte, erro
 		return nil, err
 	}
 	defer response.Body.Close()
-	return readBounded(response.Body, limit)
+	data, err := readBounded(response.Body, limit)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", request.URL, err)
+	}
+	return data, nil
 }
 
 // download reads the bundle asset at url through the two-minute client,
@@ -99,7 +107,9 @@ func (i *Installer) downloadOnce(request *http.Request, asset string) ([]byte, e
 		return nil, err
 	}
 	defer response.Body.Close()
-	fmt.Fprintf(i.Log, "fitness: downloading %s (%s)\n", asset, size(response.ContentLength))
+	if !i.quiet {
+		fmt.Fprintf(i.Log, "fitness: downloading %s (%s)\n", asset, size(response.ContentLength))
+	}
 	return readBounded(response.Body, maxArchiveBytes)
 }
 

@@ -29,9 +29,8 @@ jobs:
     # up to the next minute.
     timeout-minutes: 2
     steps:
+      # A snapshot build reads no history, so the checkout is shallow.
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: ./.github/actions/setup-go-cache
         with:
           cache-key: bundle
@@ -149,9 +148,8 @@ jobs:
     # up to the next minute.
     timeout-minutes: 6
     steps:
+      # The requirement tests build their own repos, so the checkout is shallow.
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: fitness-release
@@ -162,12 +160,15 @@ jobs:
         with:
           cache-key: requirements
           save: ${{ matrix.shard == 1 }}
-      - name: Seed the cache with the Go release verifier
+      # The smoke job already tests the release, so a shard only fills its
+      # cache: the unpublished bundle, then each pinned check.
+      - name: Fill the cache with fitness prefetch
         id: seed-cache
         env:
           VERIFIER: out/fitness-release-${{ matrix.platform }}
+          PLATFORM: ${{ matrix.platform }}
           FITNESS_CACHE_DIR: ${{ runner.temp }}/fitness-native-cache
-        run: bin/fitness-ci run-verifier smoke
+        run: bin/fitness-ci prefetch-candidate
       - name: Run one shard of the requirement tests with the candidate Go installer
         id: requirement-shard
         env:

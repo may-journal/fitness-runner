@@ -15,6 +15,7 @@ func init() {
 	register("verify-release-tag", "Match the tag to version.txt with the Linux release tool, writing the version for later steps.", []string{"version"}, releaseToolStep("verify-tag"))
 	register("verify-published", "Download every published asset and its checksums back with the Linux release tool, failing unless each matches the release PR's build.", nil, releaseToolStep("verify-published"))
 	register("record-step-times", "Write each finished step of this job and its seconds into the job summary, read from GitHub with GH_TOKEN.", nil, recordStepTimes)
+	register("prefetch-candidate", "Seed FITNESS_CACHE_DIR with the release bundle through the VERIFIER program, then download every pinned check with `fitness prefetch` through the candidate installer for PLATFORM.", nil, prefetchCandidate)
 	register("record-tag-time", "Write the seconds from MERGED_AT, the merge, to TAGGED_AT, the tag, into the job summary for TAG, warning past 15 s.", nil, recordTagTime)
 }
 
@@ -104,4 +105,17 @@ func (job jobSteps) timed(lines []string) ([]string, time.Duration) {
 		}
 	}
 	return lines, total
+}
+
+// prefetchCandidate fills the cache a requirement shard installs from: the
+// unpublished bundle, then each pinned check, with no smoke test.
+func prefetchCandidate(actions.Step, []string) error {
+	if err := actions.RunTool(env("VERIFIER"), "seed"); err != nil {
+		return err
+	}
+	installer, err := candidateInstaller()
+	if err != nil {
+		return err
+	}
+	return actions.Run("./"+installer, "--", "prefetch")
 }

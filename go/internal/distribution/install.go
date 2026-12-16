@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 )
 
 // Installer holds the release, transport, and cache settings, with Lookup
@@ -22,6 +23,11 @@ type Installer struct {
 	Log        io.Writer
 	// pinned lists each pin that resolved to a release, which check sets record.
 	pinned []CheckPin
+	// quiet holds back the lines each lookup and download prints while a
+	// check install runs, which prints one summary line instead.
+	quiet bool
+	// downloads counts the check archives a check install downloaded.
+	downloads atomic.Int32
 }
 
 func New(version, hashes string, log io.Writer) (*Installer, error) {

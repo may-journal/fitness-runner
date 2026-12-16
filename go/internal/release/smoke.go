@@ -92,6 +92,20 @@ func verifyAsset(metadata Metadata, name string, data []byte) error {
 	return fmt.Errorf("asset %s is absent from release metadata", name)
 }
 
+// Seed puts each bundle archive release.json lists into FITNESS_CACHE_DIR, so
+// the candidate installer installs the release before it is published.
+func (c Config) Seed() error {
+	metadata, err := c.Metadata()
+	if err != nil {
+		return err
+	}
+	cache := os.Getenv("FITNESS_CACHE_DIR")
+	if cache == "" {
+		return fmt.Errorf("set FITNESS_CACHE_DIR to the cache to seed")
+	}
+	return c.seedArchives(metadata, cache)
+}
+
 func (c Config) seedArchives(metadata Metadata, cache string) error {
 	for _, asset := range metadata.Assets {
 		if !strings.HasSuffix(asset.Name, ".tar.gz") {

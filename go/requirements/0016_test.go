@@ -292,3 +292,47 @@ func servedRelease(t *testing.T, assets map[string]string, flaky map[string]func
 	t.Cleanup(srv.Close)
 	return []string{"GITHUB_SERVER_URL=" + srv.URL, "GITHUB_REPOSITORY=" + repoPR}
 }
+
+func Test0016_8(t *testing.T) {
+	t.Run("0016.8.1 four pinned checks, one GitHub first answers with HTTP 502, then one it cannot serve", func(t *testing.T) {
+		t.Parallel()
+		r := serveOnDemand(t)
+		r.refused["go-files"] = http.StatusBadGateway
+		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": pinsOnDemand})
+		out, code := runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, "prefetch")
+		sees(t, out, code, 0, "tries again")
+		if lines := checkLinesRelease(out); len(lines) != 2 || !strings.Contains(lines[0], "go-files") || !installedInInstall.MatchString(lines[1]) {
+			t.Errorf("installing every check must print one summary line, naming only the retried check:\n%s", out)
+		}
+		r = serveOnDemand(t)
+		r.refused["md-files"] = http.StatusNotFound
+		out, code = runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, "prefetch")
+		sees(t, out, code, 1, "md-files.tar: HTTP 404")
+	})
+	t.Run("0016.8.2 a requirement shard filling its cache", func(t *testing.T) {
+		t.Parallel()
+		jobs := jobsCheckout(workflowRelease(t, "distribution.yml"))
+		hasAll(t, "the requirements job", jobs["requirements"], "run: bin/fitness-ci prefetch-candidate\n")
+		for _, job := range []string{"bundle", "requirements"} {
+			if strings.Contains(jobs[job], "fetch-depth") || strings.Contains(jobs[job], "run-verifier smoke") {
+				t.Errorf("the %s job must check out shallow and run no smoke test:\n%s", job, jobs[job])
+			}
+		}
+		dir := t.TempDir()
+		writeTools(t, dir, map[string]string{"out/fitness-release-linux-amd64": tool("verifier"), "out/fitness-install-1.2.3-linux-amd64": tool("installer")})
+		run := runFitnessCI(t, ciStep{file: "distribution.yml", command: "prefetch-candidate", dir: dir, env: []string{"VERIFIER=out/fitness-release-linux-amd64", "PLATFORM=linux-amd64"}})
+		sees(t, run.out, run.code, 0, "verifier seed", "installer -- prefetch")
+	})
+}
+
+// checkLinesRelease is each line of out that names a check or the checks
+// installed, leaving out the summary of the run.
+func checkLinesRelease(out string) []string {
+	var lines []string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "fitness-check-") || strings.Contains(line, " checks in ") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
