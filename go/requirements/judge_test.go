@@ -779,3 +779,51 @@ func deniedWith(t *testing.T, dir string, want []string, commands ...string) {
 		})
 	}
 }
+
+// burstRuns lists Comment check's runs, newest first, from run newest down,
+// with run 500 itself running. Issue 9's run 499 is still being cancelled,
+// 497 was cancelled, a bot's 496 skipped, and 495 failed after judging.
+func burstRuns(newest int) string {
+	var lines strings.Builder
+	for _, r := range []struct {
+		id                         int
+		name, status, end, created string
+	}{
+		{500, "Comment check #9", "in_progress", "", "2026-12-15T03:00:15Z"},
+		{499, "Comment check #9", "in_progress", "", "2026-12-15T03:00:12Z"},
+		{498, "Comment check #8", "completed", "success", "2026-12-15T03:00:07Z"},
+		{497, "Comment check #9", "completed", "cancelled", "2026-12-15T03:00:05Z"},
+		{496, "Comment check #9", "completed", "skipped", "2026-12-15T03:00:03Z"},
+		{495, "Comment check #9", "completed", "failure", "2026-12-15T03:00:00Z"},
+		{494, "Comment check #9", "completed", "success", "2026-12-15T02:00:00Z"},
+		{493, "Comment check #9", "completed", "cancelled", "2026-12-15T01:00:00Z"},
+	} {
+		if r.id == 500 || r.id <= newest {
+			line, _ := json.Marshal(map[string]any{"id": r.id, "display_title": r.name, "status": r.status, "conclusion": r.end, "created_at": r.created})
+			lines.Write(append(line, '\n'))
+		}
+	}
+	return lines.String()
+}
+
+// oneRunPerThread fails unless a caller can keep one Comment check run per
+// issue or PR on a hosted runner. This repo's caller does.
+func oneRunPerThread(t *testing.T) {
+	t.Helper()
+	workflows := filepath.Join("..", "..", ".github", "workflows")
+	reusable, err := os.ReadFile(filepath.Join(workflows, "comment-check-reusable.yml"))
+	mustDo(t, err)
+	caller, err := os.ReadFile(filepath.Join(workflows, "comment-check.yml"))
+	mustDo(t, err)
+	for _, want := range []string{"runs-on: ubuntu-24.04-arm", "cancel-in-progress: true", "one-run-per-thread:",
+		"inputs.one-run-per-thread &&", "format('thread-{0}', github.event.issue.number || github.event.pull_request.number)",
+		"actions: read", "one-run-per-thread: true",
+		`run-name: "Comment check #${{ github.event.issue.number || github.event.pull_request.number }}"`} {
+		if !strings.Contains(string(reusable)+string(caller), want) {
+			t.Errorf("want one named run per issue or PR on a hosted runner, missing %q", want)
+		}
+	}
+	if strings.Contains(string(reusable), "\npermissions:") {
+		t.Errorf("want the reusable workflow to take its caller's permissions, so a caller granting less still runs")
+	}
+}

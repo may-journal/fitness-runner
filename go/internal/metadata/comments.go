@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 )
@@ -49,15 +50,70 @@ func commentTargets(ev ghEvent, gh aftereffect.Client, _ blobChecker) ([]target,
 	return judged, nil
 }
 
-// eventComments reads the comments the event names.
+// eventComments reads the comments the event names, plus those a burst's
+// cancelled runs never judged.
 func eventComments(ev ghEvent, gh aftereffect.Client) ([]target, error) {
-	switch ev.name {
-	case "workflow_dispatch":
+	if ev.name == "workflow_dispatch" {
 		return gh.RecentComments(sweepDays())
-	case "pull_request_review":
+	}
+	own, err := ownComments(ev, gh)
+	if err != nil {
+		return nil, err
+	}
+	return withBurst(ev, gh, own), nil
+}
+
+// ownComments reads the submitted review's comments, or the event's one.
+func ownComments(ev ghEvent, gh aftereffect.Client) ([]target, error) {
+	if ev.name == "pull_request_review" {
 		return reviewComments(ev, gh)
 	}
 	return oneComment(ev)
+}
+
+// withBurst adds each comment on the event's issue or PR that a cancelled run
+// of this workflow never judged. It runs only where the caller keeps one run
+// per thread, and a failed read of the run history keeps own alone.
+func withBurst(ev ghEvent, gh aftereffect.Client, own []target) []target {
+	runID, thread := os.Getenv("GITHUB_RUN_ID"), ev.thread()
+	if os.Getenv("FITNESS_ONE_RUN_PER_THREAD") != "true" || runID == "" || thread == nil {
+		return own
+	}
+	burst, err := burstComments(gh, runID, thread, ev.PullRequest != nil)
+	if err != nil {
+		fmt.Printf("Judged only this event's comments, since the run history could not be read: %v.\n", err)
+		return own
+	}
+	return addNew(own, burst)
+}
+
+// thread is the issue or PR the event's comments sit on, or nil.
+func (ev ghEvent) thread() *target {
+	if ev.Issue != nil {
+		return ev.Issue
+	}
+	return ev.PullRequest
+}
+
+// burstComments lists thread's comments changed since its burst began, less a
+// minute of slack, finding its runs by their name Comment check #<number>.
+func burstComments(gh aftereffect.Client, runID string, thread *target, pull bool) ([]target, error) {
+	since, err := gh.BurstStart(runID, "Comment check #"+strconv.Itoa(thread.Number))
+	if err != nil || since.IsZero() {
+		return nil, err
+	}
+	since = since.Add(-time.Minute)
+	return gh.ThreadComments(thread.Number, pull || thread.PullLinks != nil, since)
+}
+
+// addNew appends to own each of more whose comment own lacks.
+func addNew(own, more []target) []target {
+	for _, t := range more {
+		if !slices.ContainsFunc(own, func(o target) bool { return o.Comment.ID == t.Comment.ID }) {
+			own = append(own, t)
+		}
+	}
+	return own
 }
 
 // reviewComments reads every inline comment of the submitted review, so

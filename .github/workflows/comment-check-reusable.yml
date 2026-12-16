@@ -14,11 +14,14 @@ on:
         description: Comma-separated logins to skip, replacing fitness's known bot list; fitness's own login stays skipped, and empty keeps the list.
         type: string
         default: ''
+      one-run-per-thread:
+        description: Keep one run per issue or PR, judging the comments of the runs it cancels. The caller also grants actions read and gives each run this repo's run-name.
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
-  issues: write
-  pull-requests: write
+# The job takes the caller's permissions: contents read, issues and
+# pull-requests write, and actions read with one-run-per-thread. Asking for
+# more here would stop the run of any caller that grants less.
 
 jobs:
   comment-check:
@@ -30,13 +33,20 @@ jobs:
       ((github.event.comment.user.login || github.event.review.user.login) != 'github-actions[bot]' &&
       (inputs.ignore-authors != '' || !contains(fromJSON('["may-journal-automation[bot]", "release-please[bot]", "dependabot[bot]"]'), (github.event.comment.user.login || github.event.review.user.login))) &&
       !contains(format(',{0},', inputs.ignore-authors), format(',{0},', (github.event.comment.user.login || github.event.review.user.login))))
-    # A private repo's own branches use the self-hosted fitness group, which bills no minutes, unless FITNESS_HOSTED_RUNNER names a hosted label.
-    # Public repos and fork pull requests stay hosted, so outside code never reaches the Mac.
-    runs-on: ${{ vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && !github.event.pull_request.head.repo.fork && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
+    # Every repo uses a GitHub-hosted runner. The job needs nothing from the Mac,
+    # so it never queues behind builds on the self-hosted fitness group.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
-    # Agents edit a comment in quick bursts; only the newest text needs a reply.
+    # With one-run-per-thread, one run per issue or PR also judges the comments
+    # of the runs it cancels. A bot's or ignored author's run keeps its own group.
     concurrency:
-      group: comment-check-${{ github.repository }}-${{ github.event_name }}-${{ github.event.comment.id || github.event.review.id || github.run_id }}
+      group: >-
+        comment-check-${{ github.repository }}-${{
+        inputs.one-run-per-thread &&
+        (github.event.comment.user.type || github.event.review.user.type) != 'Bot' &&
+        !contains(format(',{0},', inputs.ignore-authors), format(',{0},', (github.event.comment.user.login || github.event.review.user.login))) &&
+        format('thread-{0}', github.event.issue.number || github.event.pull_request.number) ||
+        format('{0}-{1}', github.event_name, github.event.comment.id || github.event.review.id || github.run_id) }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +54,7 @@ jobs:
         uses: $/.github/actions/fitness-command
         env:
           FITNESS_COMMENT_IGNORE_AUTHORS: ${{ inputs.ignore-authors }}
+          FITNESS_ONE_RUN_PER_THREAD: ${{ inputs.one-run-per-thread }}
         with:
           command: comment-check
           ref: ${{ inputs.ref }}

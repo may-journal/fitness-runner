@@ -3,6 +3,7 @@ package aftereffect
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -203,6 +204,95 @@ func (g Client) RecentComments(days int) ([]Target, error) {
 		all = append(all, sweptTargets(found, kind == "pulls")...)
 	}
 	return all, nil
+}
+
+// ThreadComments lists the comments on issue or PR n changed since since. A
+// PR's review comments count too.
+func (g Client) ThreadComments(n int, pull bool, since time.Time) ([]Target, error) {
+	kinds := []string{"issues"}
+	if pull {
+		kinds = append(kinds, "pulls")
+	}
+	var all []Target
+	for _, kind := range kinds {
+		out, err := g.api("--paginate", "--jq", sweepJQ, kind+"/"+strconv.Itoa(n)+"/comments?per_page=100&since="+since.UTC().Format(time.RFC3339))
+		if err != nil {
+			return nil, err
+		}
+		found, err := decodeLines[sweptComment](out)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, sweptTargets(found, kind == "pulls")...)
+	}
+	return all, nil
+}
+
+// listedRun is a run of a workflow as its runs list shows it.
+type listedRun struct {
+	ID         int64     `json:"id"`
+	Title      string    `json:"display_title"`
+	Status     string    `json:"status"`
+	Conclusion string    `json:"conclusion"`
+	Created    time.Time `json:"created_at"`
+}
+
+// judged reports a run that ended by judging, passing or failing.
+func (r listedRun) judged() bool {
+	return slices.Contains([]string{"success", "failure"}, r.Conclusion)
+}
+
+// missed reports a run that may never judge its comment: cancelled, or still
+// running while a newer run of its group cancels it.
+func (r listedRun) missed() bool {
+	return r.Conclusion == "cancelled" || r.Status != "completed"
+}
+
+// of reports a run named name other than run runID.
+func (r listedRun) of(name, runID string) bool {
+	return r.Title == name && strconv.FormatInt(r.ID, 10) != runID
+}
+
+// BurstStart is when a burst on one issue or PR began, among the runs named
+// name of run runID's workflow. It is zero when no run missed.
+func (g Client) BurstStart(runID, name string) (time.Time, error) {
+	workflow, err := g.api("--jq", ".workflow_id", "actions/runs/"+runID)
+	if err != nil {
+		return time.Time{}, err
+	}
+	jq := ".workflow_runs[] | {id, display_title, status, conclusion, created_at}"
+	out, err := g.api("--jq", jq, "actions/workflows/"+strings.TrimSpace(string(workflow))+"/runs?per_page=100")
+	if err != nil {
+		return time.Time{}, err
+	}
+	runs, err := decodeLines[listedRun](out)
+	return burstStart(runs, runID, name), err
+}
+
+// burstStart reads runs newest first, leaving out run runID. Once a run
+// missed, the window starts at the newest judging run, or else the oldest run that missed.
+func burstStart(runs []listedRun, runID, name string) time.Time {
+	var start time.Time
+	for _, r := range runs {
+		if !r.of(name, runID) {
+			continue
+		}
+		if r.judged() {
+			return startAt(start, r.Created)
+		}
+		if r.missed() {
+			start = r.Created
+		}
+	}
+	return start
+}
+
+// startAt is judged when a run missed, so start is set, and zero otherwise.
+func startAt(start, judged time.Time) time.Time {
+	if start.IsZero() {
+		return start
+	}
+	return judged
 }
 
 // ReviewComments lists the inline comments of review id on pull request n,

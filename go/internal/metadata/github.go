@@ -98,6 +98,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/internal/report"
@@ -122,7 +123,9 @@ type ghCommand struct {
 	titled       bool
 	targetChecks []string
 	// links judges what a body points at, such as the issues a PR closes.
-	links  func(t target, gh aftereffect.Client, b blobChecker) []string
+	links func(t target, gh aftereffect.Client, b blobChecker) []string
+	// args gives some checks more arguments for target t, by check name.
+	args   func(t target, gh aftereffect.Client) map[string][]string
 	effect aftereffect.Effect
 	// failOnFindings exits 1 when any target fails; close-check instead
 	// succeeds once its effect has reopened the issue.
@@ -136,7 +139,7 @@ type ghCommand struct {
 
 // PRBodyChecks are the checks pr-check gives a PR body, which the Claude
 // Code hook also gives a draft one.
-var PRBodyChecks = append([]string{"pr-structure"}, bodyChecks...)
+var PRBodyChecks = append([]string{"pr-structure", "pr-native-stack"}, bodyChecks...)
 
 // ghCommands are the GitHub commands, by subcommand name.
 var ghCommands = map[string]ghCommand{
@@ -153,7 +156,7 @@ var ghCommands = map[string]ghCommand{
 	"pr-check": {
 		kind: "pull", targets: prTargets,
 		checks: PRBodyChecks, doc: at(checkkit.PullBodyPath),
-		links: prLinks, failOnFindings: true,
+		links: prLinks, args: prArgs, failOnFindings: true,
 	},
 	"close-check": {
 		kind: "issues", targets: closeTargets,
@@ -186,7 +189,7 @@ func RunGH(name string) int {
 	if err != nil {
 		return ghFailure(name, err)
 	}
-	return ghCommands[name].run(name, ev, gh, blobChecker{root})
+	return ghCommands[name].run(name, ev, gh, blobChecker{root: root})
 }
 
 // run judges each target, applies the effect, and reports the sweep.
@@ -282,6 +285,9 @@ const unlabeledKind = "Unlabeled issue"
 
 // judge runs the declared checks on the target's body and its links.
 func (c ghCommand) judge(t target, gh aftereffect.Client, b blobChecker) []string {
+	if c.args != nil {
+		b.extra = c.args(t, gh)
+	}
 	errs := b.judge(c.docOf(b.root, t), c.checks, t.Body)
 	if c.links != nil {
 		errs = append(errs, c.links(t, gh, b)...)
@@ -418,4 +424,10 @@ func readEvent() (ghEvent, error) {
 		return ev, fmt.Errorf("read the event payload: %w", err)
 	}
 	return ev, nil
+}
+
+// prArgs names PR t by title and owner/repo#N to pr-native-stack. That body
+// check asks GitHub whether a stacked PR sits in a native stack.
+func prArgs(t target, gh aftereffect.Client) map[string][]string {
+	return map[string][]string{"pr-native-stack": {"--title", t.Title, "--pr", gh.Repo() + "#" + strconv.Itoa(t.Number)}}
 }

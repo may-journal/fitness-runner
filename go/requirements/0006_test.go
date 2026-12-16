@@ -69,10 +69,10 @@ func Test0006_1(t *testing.T) {
 				text, skipped string
 				passed        []string
 			}{
-				{planBody("- [ ] Write the tests."), "comment-structure, epic-structure, issue-checklist, pr-closes-issue, pr-structure", []string{"plan-structure"}},
-				{planBody("- [ ] #12 Add the schema."), "comment-structure, epic-structure, issue-checklist, pr-closes-issue, pr-structure", []string{"plan-structure"}},
-				{epicBody("1. #22\n2. #23, after #22"), "comment-structure, issue-checklist, plan-structure, pr-closes-issue, pr-structure", []string{"epic-structure"}},
-				{prPR(11), "comment-structure, epic-structure, issue-checklist, plan-structure", []string{"pr-structure", "pr-closes-issue"}},
+				{planBody("- [ ] Write the tests."), "comment-structure, epic-structure, issue-checklist, pr-closes-issue, pr-native-stack, pr-structure", []string{"plan-structure"}},
+				{planBody("- [ ] #12 Add the schema."), "comment-structure, epic-structure, issue-checklist, pr-closes-issue, pr-native-stack, pr-structure", []string{"plan-structure"}},
+				{epicBody("1. #22\n2. #23, after #22"), "comment-structure, issue-checklist, plan-structure, pr-closes-issue, pr-native-stack, pr-structure", []string{"epic-structure"}},
+				{prPR(11), "comment-structure, epic-structure, issue-checklist, plan-structure, pr-native-stack", []string{"pr-structure", "pr-closes-issue"}},
 			} {
 				out, code := piped(t, repo, c.text, nil, "--blob", "-")
 				sees(t, out, code, 0, "Skipped (does not apply to this text): "+c.skipped)
@@ -400,6 +400,42 @@ func Test0006_3(t *testing.T) {
 				if !rp.called("gh", "-X POST", "body=❌ @dev", "pulls/9/comments/"+root+"/replies") {
 					t.Errorf("want a reply in comment %s's thread, got gh calls %q", root, rp.calls("gh"))
 				}
+			}
+		}},
+		{"two comments a second apart on one PR, where the newer one's run cancelled the older one's", func(t *testing.T) {
+			t.Parallel()
+			oneRunPerThread(t)
+			since := "per_page=100&since=2026-12-15T02:59:00Z"
+			saved := append([]response{
+				{Match: []string{"actions/runs/500"}, Stdout: "77\n"},
+				{Match: []string{"actions/workflows/77/runs?per_page=100"}, Stdout: burstRuns(499)},
+				{Match: []string{"issues/9/comments?" + since}, Stdout: sweptComment(31, "issues/9") + sweptComment(32, "issues/9")},
+				{Match: []string{"pulls/9/comments?" + since}},
+			}, commentGitHub("")...)
+			comment := eventComment(sloppy, "dev", "User")
+			comment["id"] = 32
+			issue := map[string]any{"number": 9, "title": "t", "body": "", "pull_request": map[string]any{}}
+			payload := map[string]any{"action": "created", "issue": issue, "comment": comment}
+			out, code, rp := commentCheck(t, "issue_comment", payload, saved, "GITHUB_RUN_ID=500", "FITNESS_ONE_RUN_PER_THREAD=true")
+			sees(t, out, code, 1, "2 targets checked")
+			for _, id := range []string{"31", "32"} {
+				if !rp.called("gh", "-X POST", "content=-1", "issues/comments/"+id+"/reactions") {
+					t.Errorf("want comment %s judged, got gh calls %q", id, rp.calls("gh"))
+				}
+			}
+			alone := append([]response{
+				{Match: []string{"actions/runs/500"}, Stdout: "77\n"},
+				{Match: []string{"actions/workflows/77/runs?per_page=100"}, Stdout: burstRuns(494)},
+			}, commentGitHub("")...)
+			out, code, rp = commentCheck(t, "issue_comment", payload, alone, "GITHUB_RUN_ID=500", "FITNESS_ONE_RUN_PER_THREAD=true")
+			sees(t, out, code, 1, "1 targets checked")
+			if rp.called("gh", "issues/9/comments?per_page=100&since=") {
+				t.Errorf("want a comment with no cancelled run judged alone, got gh calls %q", rp.calls("gh"))
+			}
+			out, code, rp = commentCheck(t, "issue_comment", payload, commentGitHub(""), "GITHUB_RUN_ID=500")
+			sees(t, out, code, 1, "1 targets checked")
+			if rp.called("gh", "actions/") {
+				t.Errorf("want a caller without one run per thread to read no run history, got gh calls %q", rp.calls("gh"))
 			}
 		}},
 	}.run(t)

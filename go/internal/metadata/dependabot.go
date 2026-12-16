@@ -49,7 +49,7 @@ func RunDependabotPR() int {
 		return ghFailure("dependabot-pr", err)
 	}
 	root, _ := os.Getwd()
-	if err := completeBotPR(gh, blobChecker{root}, ev, time.Now().UTC()); err != nil {
+	if err := completeBotPR(gh, blobChecker{root: root}, ev, time.Now().UTC()); err != nil {
 		return ghFailure("dependabot-pr", err)
 	}
 	return 0
