@@ -191,6 +191,12 @@ jobs:
           RELEASE_PR: ${{ steps.report-step-1.outputs.pr }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+      # Each push to main merges main into the release PR, so its CI reruns
+      # on the tree its tag will have.
+      - name: Rerun the release PR's CI on the new main
+        run: bin/fitness-ci update-release-branch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
       - name: Report job outcome
         if: ${{ always() }}
         run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

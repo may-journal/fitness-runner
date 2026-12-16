@@ -14,7 +14,7 @@ import (
 )
 
 func init() {
-	register("build-release-bundle", "Build the release bundles and tools with GoReleaser and assemble the release, as a snapshot when SNAPSHOT is true.", nil, buildReleaseBundle)
+	register("build-release-bundle", "Build the release bundles and tools with GoReleaser and assemble the release, as a snapshot when SNAPSHOT is true. A tag or release PR (RELEASE_PR) build stops without the release index.", nil, buildReleaseBundle)
 	register("inspect-publication", "Write whether the release for RELEASE_TAG is still a draft, failing on any other answer.", []string{"draft"}, inspectPublication)
 	register("write-release-notes", "Write the release notes from the changelog entry files onto the draft release, with the Linux release tool.", nil, releaseToolStep("release-notes"))
 	register("promote-release", "Promote the verified release with the Linux release tool, using the automation App's token in GH_TOKEN.", nil, releaseToolStep("promote"))
@@ -48,8 +48,9 @@ func goreleaser(config string, extra ...string) error {
 var embeddedIndex = filepath.Join("go", "internal", "distribution", distribution.EmbeddedIndexFile)
 
 // embedIndex writes the release index where the runner embeds it, so a run
-// GitHub does not answer still resolves its pins. A tag build fails without
-// it; a snapshot warns and embeds the placeholder.
+// GitHub does not answer still resolves its pins. A tag build or a release
+// PR's build fails without it; any other snapshot warns and embeds the
+// placeholder.
 func embedIndex() error {
 	index, err := readCheckIndex()
 	if err == nil {
@@ -58,14 +59,26 @@ func embedIndex() error {
 	if err == nil {
 		return os.WriteFile(embeddedIndex, index, 0o644)
 	}
-	if env("SNAPSHOT") != "true" {
-		return actions.Fail("Could not embed the release index, so the tag build stops: " + err.Error())
+	if build := strictBuild(); build != "" {
+		return actions.Fail("Could not embed the release index, so the " + build + " stops: " + err.Error())
 	}
 	actions.Warning("Could not embed the release index, so this snapshot embeds none: " + err.Error())
 	if err := os.Remove(embeddedIndex); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+// strictBuild names a build that must embed the release index: a tag build,
+// or a release PR's, which its tag publishes. Any other build is "".
+func strictBuild() string {
+	switch {
+	case env("SNAPSHOT") != "true":
+		return "tag build"
+	case env("RELEASE_PR") == "true":
+		return "release PR build, which its tag publishes,"
+	}
+	return ""
 }
 
 // formatOne fails unless index is a format 1 release index, the one the

@@ -267,3 +267,56 @@ func workflowRelease(t *testing.T, file string) string {
 	mustDo(t, err)
 	return string(raw)
 }
+
+// runStepRelease runs the script of the step named name in job of file. It
+// runs in dir as Actions does, with gh answering from saved responses.
+func runStepRelease(t *testing.T, file, job, name, dir string, gh []response, env ...string) ciRun {
+	t.Helper()
+	step := stepRelease(t, file, job, name)
+	script, ok := stepScript(t, step)
+	if _, line, one := strings.Cut(step, "\n        run: "); !ok && one {
+		script, ok = strings.TrimSuffix(line, "\n"), true
+	}
+	if !ok {
+		t.Fatalf("step %q of %s has no run script", name, job)
+	}
+	temp := t.TempDir()
+	summary, output := filepath.Join(temp, "summary"), filepath.Join(temp, "output")
+	rp := standIn(t, map[string][]response{"gh": gh})
+	out, code := execute(t, func() *exec.Cmd {
+		cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script)
+		cmd.Dir = dir
+		cmd.Env = append(append(userEnv(), rp.env...), "RUNNER_TEMP="+temp, "GITHUB_REPOSITORY="+repoPR, "GITHUB_STEP_SUMMARY="+summary, "GITHUB_OUTPUT="+output)
+		cmd.Env = append(cmd.Env, env...)
+		return cmd
+	})
+	read := func(path string) string {
+		raw, _ := os.ReadFile(path)
+		return string(raw)
+	}
+	return ciRun{out: out, code: code, outputs: read(output), summary: read(summary), temp: temp, rp: rp}
+}
+
+// stepRelease is the text of the step named name in job of file, up to the
+// next step.
+func stepRelease(t *testing.T, file, job, name string) string {
+	t.Helper()
+	step, _, _ := strings.Cut(stepCIFetch(t, jobsCheckout(workflowRelease(t, file))[job], name), "\n      - ")
+	return step
+}
+
+// jqRelease is what gh prints for body through the step's --jq filter, which
+// jq applies as gh does.
+func jqRelease(t *testing.T, step, body string) string {
+	t.Helper()
+	_, filter, ok := strings.Cut(step, "--jq '")
+	if !ok {
+		t.Fatalf("the step has no --jq filter:\n%s", step)
+	}
+	filter, _, _ = strings.Cut(filter, "' ")
+	cmd := exec.Command("jq", "-r", filter)
+	cmd.Stdin = strings.NewReader(body)
+	out, err := cmd.Output()
+	mustDo(t, err)
+	return string(out)
+}

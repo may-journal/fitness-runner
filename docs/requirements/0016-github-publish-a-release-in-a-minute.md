@@ -25,3 +25,21 @@ releases
    1. GIVEN Developer has pushed any other commit to main
       1. WHEN main CI runs
          1. THEN Release Please runs after the fitness suite
+3. Publishes what the release PR tested
+   1. GIVEN Developer has a release PR whose CI passed
+      1. WHEN its merge is tagged
+         1. THEN the tag finds that run by its tree
+         2. THEN the tag publishes those files without building
+         3. THEN the published checksums match the PR's build
+         4. THEN a fork's copy under that name is never published
+4. Builds a release PR as its tag publishes it
+   1. GIVEN Developer has an open release PR
+      1. WHEN its CI runs
+         1. THEN it builds the bundle with the release version
+         2. THEN only a run whose smoke AND requirement tests pass keeps the files
+      2. WHEN main moves
+         1. THEN main merges into the PR so its CI runs again
+5. Stops a tag with no tested build
+   1. GIVEN Developer has a tag whose tree no passing run built
+      1. WHEN the release runs
+         1. THEN it fails saying why

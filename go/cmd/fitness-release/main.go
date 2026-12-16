@@ -36,6 +36,11 @@
 // without Go on the consumer PATH. The darwin binaries are cross-compiled and
 // not smoke-tested in CI.
 //
+// A release PR's build names the release version. Once its tests pass, it
+// keeps the files under the tree it built. The tag of its merge has that tree
+// too, so it publishes those files and builds nothing. Each push to main
+// merges main into the release PR, and a tag with no matching run fails.
+//
 // The publish config, .goreleaser-publish.yml, adds assets to the draft
 // release and publishes a prerelease. It runs only while the Release Please
 // release is a draft. Retries may replace draft assets, while public releases
