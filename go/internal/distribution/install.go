@@ -18,9 +18,12 @@ type Installer struct {
 	Hashes                                          map[string]string
 	Client, Lookup                                  *http.Client
 	// Unanswered is set once a release lookup got no answer, so the run
-	// asks GitHub nothing more and keeps its built-in checks.
+	// looks up nothing more and, unless it fills, downloads nothing.
 	Unanswered bool
-	Log        io.Writer
+	// Fills is set when the run fills the cache, as `fitness prefetch` does
+	// in CI. A check then downloads even after a lookup got no answer.
+	Fills bool
+	Log   io.Writer
 	// pinned lists each pin that resolved to a release, which check sets record.
 	pinned []CheckPin
 	// quiet holds back the lines each lookup and download prints while a
@@ -28,6 +31,12 @@ type Installer struct {
 	quiet bool
 	// downloads counts the check archives a check install downloaded.
 	downloads atomic.Int32
+}
+
+// offline reports whether the run asks GitHub nothing more: a lookup got no
+// answer, and the run does not fill the cache.
+func (i *Installer) offline() bool {
+	return i.Unanswered && !i.Fills
 }
 
 func New(version, hashes string, log io.Writer) (*Installer, error) {

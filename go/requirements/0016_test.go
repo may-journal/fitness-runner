@@ -3,11 +3,13 @@ package requirements
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -322,7 +324,40 @@ func Test0016_8(t *testing.T) {
 		writeTools(t, dir, map[string]string{"out/fitness-release-linux-amd64": tool("verifier"), "out/fitness-install-1.2.3-linux-amd64": tool("installer")})
 		run := runFitnessCI(t, ciStep{file: "distribution.yml", command: "prefetch-candidate", dir: dir, env: []string{"VERIFIER=out/fitness-release-linux-amd64", "PLATFORM=linux-amd64"}})
 		sees(t, run.out, run.code, 0, "verifier seed", "installer -- prefetch")
+
+		// A shard's empty cache, with GitHub silent on the index, still downloads every check.
+		r := serveOnDemand(t)
+		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": pinsOnDemand})
+		out, code := silentPrefetch(t, r, repo, "FITNESS_CACHE_DIR="+t.TempDir())
+		sees(t, out, code, 0, "so this run works offline against the index embedded in this release", "installed 4 checks in ")
+		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
+
+		// A cache restored from a newer index keeps its release, and downloads nothing.
+		r = serveOnDemand(t)
+		r.publish(t, map[string]string{"md-files": "1.1.0", "go-files": "1.0.0", "swift-files": "1.0.0", "no-fields": "1.0.0"}, time.Now())
+		out, code = runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, "prefetch")
+		sees(t, out, code, 0, "installed 4 checks in ")
+		r.publish(t, firstIndexOnDemand, time.Now())
+		restored := t.TempDir()
+		mustDo(t, os.CopyFS(filepath.Join(restored, "checks"), os.DirFS(filepath.Join(r.cache, "checks"))))
+		out, code = silentPrefetch(t, r, repo, "FITNESS_CACHE_DIR="+restored)
+		sees(t, out, code, 0, "installed 4 checks in ")
+		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
 	})
+}
+
+// silentPrefetch runs `fitness prefetch` in repo as a CI shard does, behind a
+// proxy that never answers. The release embeds the index r's cache records.
+func silentPrefetch(t *testing.T, r *releasesOnDemand, repo, cache string) (string, int) {
+	t.Helper()
+	var record struct {
+		Value json.RawMessage `json:"value"`
+	}
+	data, err := os.ReadFile(filepath.Join(r.cache, "check-index.json"))
+	mustDo(t, err)
+	mustDo(t, json.Unmarshal(data, &record))
+	env := []string{cache, "HTTPS_PROXY=" + silentListener(t), "NO_PROXY=", "no_proxy=", "CI=true", "GITHUB_ACTIONS=true"}
+	return runDiscovery(t, bundleEmbedding(t, record.Value), repo, env, "prefetch")
 }
 
 // checkLinesRelease is each line of out that names a check or the checks

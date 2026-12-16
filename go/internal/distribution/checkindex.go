@@ -100,8 +100,8 @@ func (i *Installer) ReleasedChecks(ctx context.Context) ([]string, error) {
 // index, else through the check tags while fitness-checks publishes none.
 func (i *Installer) resolvePins(ctx context.Context, pins []CheckPin) ([]checkRelease, error) {
 	index, err := i.readIndex(ctx)
-	// Unanswered, the run asks nothing more, so only exact pins of cached
-	// checks still install.
+	// Unanswered, the run looks up nothing more, so only exact pins of
+	// cached checks install, unless the run fills the cache.
 	i.Unanswered = i.Unanswered || errors.Is(err, errUnanswered)
 	if errors.Is(err, errNoIndex) || errors.Is(err, errUnanswered) {
 		return i.resolveByTags(ctx, pins)
