@@ -294,7 +294,7 @@ Three helpers in [traps_test.go](../../go/requirements/traps_test.go) stage what
 - `silentListener` accepts connections and never answers, as a proxy that drops traffic does. Use its URL as `HTTPS_PROXY` or as a registry.
 - `generatedTree` commits a temporary repo with as many tracked files as a test asks for. Nothing it writes lands in this repo.
 
-CI splits the tests over two `requirements` jobs per platform with [tests/requirements-shard.sh](../../tests/requirements-shard.sh). `sh tests/requirements-shard.sh 1 2` runs the first half against the candidate in `FITNESS_INSTALL`.
+CI splits the tests over two `requirements` jobs per platform with [tests/requirements-shard.sh](../../tests/requirements-shard.sh); `sh tests/requirements-shard.sh 1 2` runs the first half against the candidate in `FITNESS_INSTALL`. It deals the tests slowest first by [tests/requirement-times.tsv](../../tests/requirement-times.tsv), each to the half that ends soonest. A half ends after its seconds over `parallel`, or its longest case. Each CI shard prints those times, and [scripts/requirement-times.sh](../../scripts/requirement-times.sh) writes a run's shard logs back to that file.
 
 ### Large trees
 

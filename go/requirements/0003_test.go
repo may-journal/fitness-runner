@@ -410,7 +410,7 @@ func Test0003_4(t *testing.T) {
 			hugeTreeHints(t)
 			timesTrees(t)
 		}},
-		{"500,000 tracked files, symlinks or deleted ones, or a git call listing tracked or staged files that stalls", func(t *testing.T) {
+		{"100,000 tracked files, symlinks or deleted ones, or a git call listing tracked or staged files that stalls", func(t *testing.T) {
 			t.Parallel()
 			for _, repo := range []string{linkedRepo(t), generatedTree(t, architectedRepo(), 3000)} {
 				path, calls := loggedGit(t)

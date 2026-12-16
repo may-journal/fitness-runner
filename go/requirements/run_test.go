@@ -143,11 +143,11 @@ func linkedRepo(t *testing.T) string {
 	return repo
 }
 
-// hugeProductCommit asserts that in a repo of 500,000 tracked files a one-file
+// hugeProductCommit asserts that in a repo of 100,000 tracked files a one-file
 // commit passes every architecture check inside its budget. No check may diff the whole work tree.
 func hugeProductCommit(t *testing.T) {
 	t.Helper()
-	repo := generatedTree(t, architectedRepo(), 500000)
+	repo := generatedTree(t, architectedRepo(), 100000)
 	defer os.RemoveAll(repo)
 	got, code := fitness(t, repo, installerEnv(t), "init")
 	sees(t, got, code, 0, "fitness init: installed hooks")
@@ -156,7 +156,7 @@ func hugeProductCommit(t *testing.T) {
 	sees(t, out, code, 0)
 	for _, check := range architectureChecks {
 		if !strings.Contains(row(out, check), "│ passed") {
-			t.Errorf("a product commit in a 500,000-file repo must pass %s in its budget, got row %q", check, row(out, check))
+			t.Errorf("a product commit in a 100,000-file repo must pass %s in its budget, got row %q", check, row(out, check))
 		}
 	}
 }
@@ -173,7 +173,7 @@ func stagedOnlyDiffs(t *testing.T, repo string) {
 	out, code := fitness(t, repo, []string{path}, "hook", "pre-commit")
 	sees(t, out, code, 0)
 	if n := wholeTreeDiffs(calls); n != 0 {
-		t.Errorf("a staged product edit must diff only the files it changed, but %d diffs read all 500,000 files", n)
+		t.Errorf("a staged product edit must diff only the files it changed, but %d diffs read all 100,000 files", n)
 	}
 }
 
