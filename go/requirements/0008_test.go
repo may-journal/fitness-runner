@@ -438,7 +438,7 @@ func releaseStepCases() cases {
 		}},
 		{"a downloaded release tool that lost its run bits", func(t *testing.T) {
 			t.Parallel()
-			for command, want := range map[string]string{"write-release-notes": "release-notes", "promote-release": "promote"} {
+			for command, want := range map[string]string{"write-release-notes": "release-notes", "promote-release": "promote", "verify-release-tag": "verify-tag", "verify-published": "verify-published"} {
 				dir := t.TempDir()
 				writeTools(t, dir, map[string]string{"out/fitness-release-linux-amd64": tool("fitness-release")})
 				run := runFitnessCI(t, ciStep{file: "release.yml", command: command, dir: dir})
@@ -473,7 +473,7 @@ func releaseStepCases() cases {
 		}},
 		{"a downloaded verifier that lost its run bits", func(t *testing.T) {
 			t.Parallel()
-			for file, command := range map[string]string{"distribution.yml": "run-verifier smoke", "release.yml": "run-verifier verify-download"} {
+			for file, command := range map[string]string{"distribution.yml": "run-verifier smoke"} {
 				dir := t.TempDir()
 				writeTools(t, dir, map[string]string{"out/fitness-release-linux-amd64": tool("verifier")})
 				run := runFitnessCI(t, ciStep{file: file, command: command, dir: dir, env: []string{"VERIFIER=out/fitness-release-linux-amd64"}})

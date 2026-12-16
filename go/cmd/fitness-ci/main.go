@@ -22,7 +22,7 @@
 // Each started job bills at least a minute, so jobs skip events that cannot
 // change their result. Hosted Fitness jobs run on ubuntu-24.04-arm, which
 // bills less than x64 Linux. The bundle, SwiftLint, Node and the JDK all ship
-// arm64 builds. Only the release and distribution matrices keep an x64 leg.
+// arm64 builds. Only the distribution matrices and the release job run on x64.
 //
 // # Other repos
 //

@@ -56,10 +56,11 @@
 // each new entry file and the compare view at the PR's head commit, and
 // commits nothing.
 //
-// While the release is a draft, release-notes writes its description from the
-// entry files added since the previous tag. Passing installer and action
-// checks promote the prerelease to latest and add its go/v module tag. When
-// that release is the newest, the workflow moves its major tag to it.
+// One release job does the rest, with no Go and no build. While the release is
+// a draft, release-notes writes its description from the entry files added
+// since the previous tag. GoReleaser publishes the files, and verify-published
+// downloads them back to match each hash. Only then is the prerelease promoted
+// to latest with its go/v module tag, and the newest moves its major tag.
 //
 // The workflows use the AUTOMATION_APP_ID and AUTOMATION_APP_KEY secrets. The
 // App needs write access to Contents, Pull requests, Issues and Workflows.
@@ -97,6 +98,9 @@
 //	assemble         gather GoReleaser outputs for native checks
 //	smoke            test built assets without public downloads
 //	verify-download  test published assets on the current host
+//	verify-published download every published asset and its checksums,
+//	                 retrying a 5xx or dropped connection, and match each
+//	                 to the release PR's build
 //	record           print asset sizes and install time as JSON
 //	verify-tag       match GITHUB_REF_NAME to the version file
 //	promote          mark a verified release stable and latest without a
@@ -109,12 +113,12 @@
 // # Verification and recovery
 //
 // The smoke and verify-download commands exercise the installer and a
-// compiled commit hook without Go on the consumer PATH. The workflow also
-// runs the full suite through the public action.
+// compiled commit hook without Go on the consumer PATH. The release PR's CI
+// runs smoke and the full suite on the files its tag publishes.
 //
 // For a failed Release Please job, fix the cause and rerun the CI job. For a
-// failed build or public check, rerun the failed jobs in the Release
-// workflow. Each version keeps its existing tag and release.
+// failed publish or hash check, rerun the Release workflow. Each version keeps
+// its existing tag and release.
 //
 // cspell:ignore releasemeta
 package main
@@ -180,11 +184,14 @@ var commands = map[string]subcommand{
 	"record":          {[]string{"root"}, func(c release.Config, _ string) error { return c.Record(context.Background(), os.Stdout) }},
 	"smoke":           {[]string{"root"}, func(c release.Config, _ string) error { return c.Smoke(context.Background(), false) }},
 	"verify-download": {[]string{"root"}, func(c release.Config, _ string) error { return c.Smoke(context.Background(), true) }},
-	"verify-tag":      {[]string{"root"}, func(c release.Config, _ string) error { return verifyTag(c) }},
-	"version":         {[]string{"root"}, func(c release.Config, _ string) error { return printVersion(c, "") }},
-	"tag":             {[]string{"root"}, func(c release.Config, _ string) error { return printVersion(c, "v") }},
-	"checks":          {[]string{"root"}, func(c release.Config, _ string) error { return c.WriteChecks() }},
-	"minutes":         {[]string{"root", "days", "org", "repos"}, func(release.Config, string) error { return printMinutes() }},
+	"verify-published": {[]string{"root"}, func(c release.Config, _ string) error {
+		return c.VerifyPublished(context.Background(), os.Stdout)
+	}},
+	"verify-tag": {[]string{"root"}, func(c release.Config, _ string) error { return verifyTag(c) }},
+	"version":    {[]string{"root"}, func(c release.Config, _ string) error { return printVersion(c, "") }},
+	"tag":        {[]string{"root"}, func(c release.Config, _ string) error { return printVersion(c, "v") }},
+	"checks":     {[]string{"root"}, func(c release.Config, _ string) error { return c.WriteChecks() }},
+	"minutes":    {[]string{"root", "days", "org", "repos"}, func(release.Config, string) error { return printMinutes() }},
 }
 
 // window is what minutes measures: the last days days of runs in repos, or
@@ -209,7 +216,7 @@ func printMinutes() error {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("use bundle-hashes, assemble, smoke, verify-download, verify-tag, promote, release-pr, release-notes, record, minutes, version, tag, or checks")
+		return fmt.Errorf("use bundle-hashes, assemble, smoke, verify-download, verify-tag, promote, release-pr, release-notes, record, minutes, version, tag, checks, or verify-published")
 	}
 	flags := flag.NewFlagSet("fitness-release", flag.ContinueOnError)
 	root := flags.String("root", ".", "repository root")
