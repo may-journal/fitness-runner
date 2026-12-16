@@ -26,7 +26,7 @@ func (i *Installer) PlanChecks(ctx context.Context, pins []CheckPin) ([]PlannedC
 	if err != nil {
 		return nil, err
 	}
-	names, kept := i.released(pins, index.releases(pins, i.Platform))
+	names, kept := i.released(pins, i.releases(index, pins))
 	planned := make([]PlannedCheck, len(kept))
 	for k, release := range kept {
 		pin := pinNamed(pins, names[k])

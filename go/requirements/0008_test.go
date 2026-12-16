@@ -391,8 +391,12 @@ func releaseStepCases() cases {
 		}},
 		{"a bundle build on a branch", func(t *testing.T) {
 			t.Parallel()
-			run := runFitnessCI(t, ciStep{file: "distribution.yml", command: "build-release-bundle", env: []string{"SNAPSHOT=true"},
+			index := `{"format":1,"checks":{}}`
+			dir := t.TempDir()
+			run := runFitnessCI(t, ciStep{file: "distribution.yml", command: "build-release-bundle", env: []string{"SNAPSHOT=true"}, dir: dir,
+				files: map[string]string{embeddedPlaceholder: `{"format": 0}`},
 				saved: map[string][]response{
+					"curl":       {{Match: []string{"fitness-check-index/index.json"}, Stdout: index}},
 					"go":         {{Match: []string{"fitness-release version"}, Stdout: "1.2.3\n"}, {Match: []string{"fitness-release bundle-hashes"}, Stdout: "hashes\n"}, {Match: []string{"assemble"}}},
 					"goreleaser": {{Match: []string{"release"}}},
 				}})
@@ -401,6 +405,23 @@ func releaseStepCases() cases {
 				"release --clean --skip=publish --snapshot --config .goreleaser-bundles.yml",
 				"release --clean --skip=publish --snapshot --config .goreleaser-tools.yml")
 			hasAll(t, "go calls", strings.Join(run.rp.calls("go"), "\n"), "-C go run ./cmd/fitness-release assemble --root ..")
+			embedded, err := os.ReadFile(filepath.Join(dir, filepath.Dir(embeddedPlaceholder), "index.json"))
+			if err != nil || string(embedded) != index {
+				t.Errorf("the build must embed the release index it read, got %q (%v)", embedded, err)
+			}
+		}},
+		{"a bundle build for a tag, and GitHub fails the release index read", func(t *testing.T) {
+			t.Parallel()
+			run := runFitnessCI(t, ciStep{file: "distribution.yml", command: "build-release-bundle",
+				files: map[string]string{embeddedPlaceholder: `{"format": 0}`},
+				saved: map[string][]response{
+					"curl":       {{Match: []string{"fitness-check-index/index.json"}, Stderr: "curl: (22) The requested URL returned error: 504\n", Exit: 22}},
+					"goreleaser": {{Match: []string{"release"}}},
+				}})
+			sees(t, run.out, run.code, 1, "Could not embed the release index, so the tag build stops")
+			if run.rp.called("goreleaser") {
+				t.Errorf("a tag build must not build without the release index, got %q", run.rp.calls("goreleaser"))
+			}
 		}},
 		{"a release still a draft, and an answer that is neither", func(t *testing.T) {
 			t.Parallel()
@@ -487,3 +508,7 @@ func releaseStepCases() cases {
 		}},
 	}
 }
+
+// embeddedPlaceholder is the placeholder beside the index a release build
+// embeds, from the checkout's root.
+const embeddedPlaceholder = "go/internal/distribution/embedded/placeholder.json"

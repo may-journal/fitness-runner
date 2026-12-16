@@ -182,6 +182,33 @@ func bundleDiscovery(t *testing.T) string {
 	return bundle
 }
 
+// bundleEmbedding builds the runner from source alone in a fresh folder, as a
+// release build embedding index makes it, and returns the folder. A nil index
+// embeds none, as a source build does.
+func bundleEmbedding(t *testing.T, index []byte) string {
+	t.Helper()
+	module, err := filepath.Abs("..")
+	mustDo(t, err)
+	replace := ""
+	if index != nil {
+		replace = filepath.Join(t.TempDir(), "index.json")
+		mustDo(t, os.WriteFile(replace, index, 0o600))
+	}
+	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{
+		filepath.Join(module, "internal", "distribution", "embedded", "index.json"): replace,
+	}})
+	mustDo(t, err)
+	file := filepath.Join(t.TempDir(), "overlay.json")
+	mustDo(t, os.WriteFile(file, overlay, 0o600))
+	bundle := t.TempDir()
+	build := exec.Command("go", "build", "-overlay", file, "-o", filepath.Join(bundle, "fitness"), "./cmd/fitness")
+	build.Dir = module
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	return bundle
+}
+
 // runDiscovery runs the fitness in bundle in repo with env added.
 func runDiscovery(t *testing.T, bundle, repo string, env []string, args ...string) (string, int) {
 	t.Helper()

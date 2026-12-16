@@ -39,15 +39,21 @@ const sourceModule = "github.com/may-journal/fitness-runner/go/cmd/..."
 // caches a 404 for a commit pushed seconds ago, so reruns would fail too.
 var goDirect = actions.Call{Env: []string{"GOPRIVATE=" + strings.Trim(env("GOPRIVATE")+",github.com/may-journal", ",")}}
 
-func indexKey(step actions.Step, _ []string) error {
-	// Publishing deletes the index before it uploads the new one.
-	// A read in that gap gets a 404, so it tries again.
+// readCheckIndex reads the release index. Publishing deletes the index
+// before it uploads the new one, so a read in that gap gets a 404 and tries
+// again.
+func readCheckIndex() ([]byte, error) {
 	var index []byte
 	err := checkkit.Retry(context.Background(), "the release index read", func() (bool, error) {
 		var err error
 		index, err = actions.Call{}.Raw("curl", "-fsSL", "--retry", "3", checkIndex)
 		return true, err
 	})
+	return index, err
+}
+
+func indexKey(step actions.Step, _ []string) error {
+	index, err := readCheckIndex()
 	if err != nil {
 		actions.Warning("Could not read the release index, so the checks cache is not restored.")
 		return nil
