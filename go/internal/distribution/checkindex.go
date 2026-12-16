@@ -221,8 +221,8 @@ func publishedIndex(index checkIndex) error {
 	return nil
 }
 
-// fetchIndex reads the release index, refusing a format it does not know.
-// A missing index is errNoIndex.
+// fetchIndex reads the release index, trying again as retried allows and
+// refusing a format it does not know. A missing index is errNoIndex.
 func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
 	var index checkIndex
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, checkIndexURL, nil)
@@ -231,16 +231,25 @@ func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
 	}
 	client := i.checkLookup()
 	i.announce(client, "the check release index", request)
+	err = retried(ctx, "the check release index read", func() (err error) {
+		index, err = indexAnswer(client, request)
+		return err
+	})
+	return index, err
+}
+
+// indexAnswer is the index one read of request through client gets.
+func indexAnswer(client *http.Client, request *http.Request) (checkIndex, error) {
 	response, err := client.Do(request)
 	if err != nil {
-		return index, fmt.Errorf("%w: %w", errUnanswered, err)
+		return checkIndex{}, fmt.Errorf("%w: %w", errUnanswered, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusNotFound {
-		return index, errNoIndex
+		return checkIndex{}, errNoIndex
 	}
 	if response.StatusCode != http.StatusOK {
-		return index, fmt.Errorf("download %s: HTTP %d", checkIndexURL, response.StatusCode)
+		return checkIndex{}, fmt.Errorf("download %s: HTTP %d", checkIndexURL, response.StatusCode)
 	}
 	return decodeIndex(response)
 }

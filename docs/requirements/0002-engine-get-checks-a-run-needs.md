@@ -50,3 +50,9 @@ runs
    1. GIVEN Developer has a cache of unused releases
       1. WHEN I run fitness with GitHub answering
          1. THEN it deletes only what nothing uses or links or names
+8. Retries a GitHub server error
+   1. GIVEN Developer has an uncached pinned check
+   2. GIVEN GitHub fails its first download
+      1. WHEN I run fitness
+         1. THEN a 5xx is tried again
+         2. THEN a 4xx fails at once

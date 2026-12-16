@@ -771,3 +771,30 @@ func describedAnew(t *testing.T, row, now, before string) {
 		t.Errorf("the list must describe the check as the program now in its place does, %q:\n%s", now, row)
 	}
 }
+
+func Test0002_8(t *testing.T) {
+	cases{
+		{"a repo pinning a Markdown check none has cached, whose first download GitHub answers 504 or 404: a 5xx is tried again, a 4xx fails at once", func(t *testing.T) {
+			t.Parallel()
+			for status, want := range map[int][]string{
+				http.StatusGatewayTimeout: {"md-files ran", "failed in a way that may pass, so it tries again in 2s"},
+				http.StatusNotFound:       {"could not be fetched", "HTTP 404"},
+			} {
+				t.Run(strconv.Itoa(status), func(t *testing.T) {
+					t.Parallel()
+					r := serveOnDemand(t)
+					r.refused["md-files"] = status
+					out, code := fetchRunOnDemand(t, r, stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"}))
+					sees(t, out, code, 1, want...)
+					tries := map[int]int{http.StatusGatewayTimeout: 2, http.StatusNotFound: 1}[status]
+					r.mu.Lock()
+					got := r.tries["md-files"]
+					r.mu.Unlock()
+					if got != tries {
+						t.Errorf("after HTTP %d the check must be asked for %d times, got %d:\n%s", status, tries, got, out)
+					}
+				})
+			}
+		}},
+	}.run(t)
+}
