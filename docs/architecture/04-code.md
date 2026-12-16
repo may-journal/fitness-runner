@@ -26,6 +26,7 @@ classDiagram
         +FilesChecked
         +Info
         +Findings
+        +Calls
     }
     class Check["5 checkkit.Check"] {
         +Describe
@@ -105,6 +106,13 @@ classDiagram
     }
     Describe --> ConfigKey : BB
     runPool --> Requirement : CC
+    class Call["21 checkkit.Call"] {
+        +Command
+        +Ms
+        +ProcessorMs
+    }
+    Result --> Call : DD
+    checkkitMain --> Call : EE
 
     style CheckBinary fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style Describe fill:#6d28d9,stroke:#4c1d95,color:#ffffff
@@ -126,6 +134,7 @@ classDiagram
     style Requirement fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style Patterns fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style ConfigKey fill:#6d28d9,stroke:#4c1d95,color:#ffffff
+    style Call fill:#6d28d9,stroke:#4c1d95,color:#ffffff
 ```
 
 ```mermaid
@@ -151,7 +160,7 @@ Numbers on classes and letters on relationships match the callout table.
 | 1   | The check contract: `fitness-check-name --root dir [args…]`, JSON result on stdout. | Every check is one program name; `local-branch` shares the fitness binary. |
 | 2   | Metadata a check prints for `--describe`, in [checkkit.go](../../go/pkg/checkkit/checkkit.go): name, stage, context-inline argument. | The runner discovers capabilities with a handshake, not a registry. |
 | 3   | Environment the runner exports before dispatch. | Checks stay stateless; context flows one way. |
-| 4   | `{Ok, Errors, FilesChecked, Info, Findings}`, in [checkkit.go](../../go/pkg/checkkit/checkkit.go): emitted by the check, parsed by the runner. | Aggregated into the results table. |
+| 4   | `{Ok, Errors, FilesChecked, Info, Findings, Calls}`, in [checkkit.go](../../go/pkg/checkkit/checkkit.go): emitted by the check, parsed by the runner. | Aggregated into the results table. |
 | 5   | One check in [checkkit.go](../../go/pkg/checkkit/checkkit.go): its metadata and its run function. | A check binary is one value handed to the scaffolding. |
 | 6   | Builds the ordered check list in [main.go](../../go/cmd/fitness/main.go): the CLI name, else every check in `allChecks`, read from the language module registry. | Single source for which checks run. |
 | 7   | Runs `binary --describe` with a two-second budget and group kill, in [main.go](../../go/cmd/fitness/main.go). A failure becomes an info note. | A check that ignores the flag cannot hang resolution. |
@@ -168,6 +177,7 @@ Numbers on classes and letters on relationships match the callout table.
 | 18  | Something a check needs beyond its documents, in [applies.go](../../go/pkg/checkkit/applies.go): repo, diff, history, github or network. | A run that lacks one skips the check and says why. |
 | 19  | A check's compiled `files`, `exclude` and `needs` patterns, in [applies.go](../../go/pkg/checkkit/applies.go). | The engine sees which files reach a check without running it. |
 | 20  | One `.fitnessrc.json` key a check reads, in [checkkit.go](../../go/pkg/checkkit/checkkit.go): path, type, default and its own keys. | The engine's schema and settings follow the check. |
+| 21  | One tool call a check made, in [exec.go](../../go/pkg/checkkit/exec.go): command, wall time and CPU. | A check is judged on its own work, not the tools it waits on. |
 | A   | Resolution asks each resolved binary to describe itself, all side by side. | Stages and inline args ride the same handshake. |
 | B   | Describe output parsed as JSON. | Stdlib all the way down. |
 | C   | Each name resolves to a `fitness-check-<name>` program, beside the runner or built in. | The program name is the contract. |
@@ -197,6 +207,8 @@ Numbers on classes and letters on relationships match the callout table.
 | AA  | Resolution maps a check's deprecated scope onto its requirements, as scope `github` requires `github`. | Old checks keep their meaning under the new fields. |
 | BB  | A check's metadata lists the config keys it reads. | One check owns each key. |
 | CC  | The pool starts the checks that require GitHub or the network first. | They wait on an answer and use no core, so the run never ends late for them. |
+| DD  | A result lists the tool calls its check made. | The runner takes the calls' CPU out of the check's own. |
+| EE  | The scaffolding adds each tool call `Exec` recorded to the Result. | A check never lists its own calls. |
 
 ## Monorepo layout
 

@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Outcome is what one tool run left behind. SpawnErr and Signaled tell a broken
@@ -33,7 +36,7 @@ func Exec(cmd *exec.Cmd) Outcome {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = tee(cmd.Stderr, &stderr)
-	o := outcome(cmd.Run())
+	o := outcome(timed(cmd))
 	o.Stdout, o.Stderr = stdout.String(), stderr.String()
 	return o
 }
@@ -43,9 +46,69 @@ func Exec(cmd *exec.Cmd) Outcome {
 func ExecCombined(cmd *exec.Cmd) Outcome {
 	var combined bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &combined, &combined
-	o := outcome(cmd.Run())
+	o := outcome(timed(cmd))
 	o.Stdout = combined.String()
 	return o
+}
+
+// Call is one tool run a check made through Exec or ExecCombined: its
+// command, wall time and processor time. The runner takes the calls' CPU
+// out of the check's own, so a check is judged on its own work.
+type Call struct {
+	// Command is the tool's name and arguments, cut to commandRunes.
+	Command string `json:"command"`
+	// Ms is the call's wall time in milliseconds.
+	Ms float64 `json:"ms"`
+	// ProcessorMs is the processor time, user plus system, the tool and the
+	// children it waited on spent, in milliseconds.
+	ProcessorMs float64 `json:"cpuMs"`
+}
+
+// commandRunes caps a recorded command, since a tool given every file
+// would fill the report with paths.
+const commandRunes = 200
+
+// calls holds every Call this process made, in the order they ended.
+var calls struct {
+	sync.Mutex
+	list []Call
+}
+
+// timed runs cmd and records it as a Call.
+func timed(cmd *exec.Cmd) error {
+	start := time.Now()
+	err := cmd.Run()
+	c := Call{Command: commandOf(cmd), Ms: millis(time.Since(start))}
+	if s := cmd.ProcessState; s != nil {
+		c.ProcessorMs = millis(s.UserTime() + s.SystemTime())
+	}
+	calls.Lock()
+	calls.list = append(calls.list, c)
+	calls.Unlock()
+	return err
+}
+
+// Calls lists every tool call this process made through Exec or
+// ExecCombined, in the order they ended.
+func Calls() []Call {
+	calls.Lock()
+	defer calls.Unlock()
+	return append([]Call(nil), calls.list...)
+}
+
+// commandOf is cmd's program name and arguments, cut to commandRunes.
+func commandOf(cmd *exec.Cmd) string {
+	args := append([]string{filepath.Base(cmd.Path)}, cmd.Args[min(1, len(cmd.Args)):]...)
+	line := []rune(strings.Join(args, " "))
+	if len(line) <= commandRunes {
+		return string(line)
+	}
+	return string(line[:commandRunes]) + "..."
+}
+
+// millis is d in milliseconds, to the microsecond.
+func millis(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
 
 func tee(w io.Writer, buf *bytes.Buffer) io.Writer {

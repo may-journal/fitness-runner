@@ -27,6 +27,10 @@ type Result struct {
 	// so a check that sets none still speaks the protocol, and Errors
 	// stays for the readers that predate it.
 	Findings []Finding `json:"findings,omitempty"`
+	// Calls lists each tool call the check made through Exec or
+	// ExecCombined. The entry point fills it in, so the runner can judge
+	// the check on its own processor time.
+	Calls []Call `json:"calls,omitempty"`
 }
 
 // Finding is one problem a check found.
@@ -349,7 +353,9 @@ func runMain(c Check, argv []string, stdout *os.File) int {
 	result, err := safeRun(c, root, args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", c.Describe.Name, err)
-		_ = enc.Encode(Info(-1, err.Error()))
+		failed := Info(-1, err.Error())
+		failed.Calls = Calls()
+		_ = enc.Encode(failed)
 		return ExitInternal
 	}
 	return emitResult(enc, withExplain(result, c.Describe.Name))
@@ -376,12 +382,14 @@ func safeRun(c Check, root string, args []string) (result Result, err error) {
 	return c.Run(root, args)
 }
 
-// emitResult normalizes a nil Errors slice to empty, encodes the Result on
-// enc, and returns the process exit code (0 passed, 1 failed).
+// emitResult encodes the Result on enc with the tool calls this process
+// made and a nil Errors slice made empty. It returns the process exit code
+// (0 passed, 1 failed).
 func emitResult(enc *json.Encoder, result Result) int {
 	if result.Errors == nil {
 		result.Errors = []string{}
 	}
+	result.Calls = Calls()
 	_ = enc.Encode(result)
 	if result.Ok {
 		return 0

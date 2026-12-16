@@ -3,6 +3,7 @@ package requirements
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -263,4 +264,68 @@ func Test0012_6(t *testing.T) {
 // suiteCheck is a test runner that passes after seconds.
 func suiteCheck(seconds string) string {
 	return "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\": \"suite\", \"stage\": \"tests\"}'; exit 0; }\nsleep " + seconds + "\necho '" + passing + "'\n"
+}
+
+func Test0012_7(t *testing.T) {
+	cases{
+		{"a Go check that runs a busy shell loop three times through checkkit.Exec", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", toolCallsCheck(t))
+			_, report := selectedReport(t, repo, nil, "--checks=tool-calls")
+			c := reported(t, report, "tool-calls")
+			if len(c.Calls) != toolCalls {
+				t.Fatalf("want the report to count %d tool calls, got %+v", toolCalls, c)
+			}
+			timesEachCall(t, c)
+			if c.OwnProcessorMs >= int64(c.CallProcessorMs) || c.OwnProcessorMs > c.ProcessorMs-int64(c.CallProcessorMs)+1 {
+				t.Errorf("want the check's own CPU to leave out its calls' %v ms, got own %d ms of %d ms", c.CallProcessorMs, c.OwnProcessorMs, c.ProcessorMs)
+			}
+		}},
+	}.run(t)
+}
+
+// timesEachCall fails unless each of c's calls names sh -c with a wall and
+// CPU time, and c totals them.
+func timesEachCall(t *testing.T, c perfCheck) {
+	t.Helper()
+	var cpu float64
+	for _, call := range c.Calls {
+		if !shellTimed(call) {
+			t.Errorf("want each call named sh -c and timed in wall and CPU time, got %+v", call)
+		}
+		cpu += call.ProcessorMs
+	}
+	if c.CallMs <= 0 || math.Abs(c.CallProcessorMs-cpu) > 0.01 {
+		t.Errorf("want the calls' wall and CPU time totalled, got callMs %v and callCpuMs %v for calls summing %v", c.CallMs, c.CallProcessorMs, cpu)
+	}
+}
+
+// shellTimed reports whether call names sh -c and has a wall and CPU time.
+func shellTimed(call toolCall) bool {
+	return strings.HasPrefix(call.Command, "sh -c ") && call.Ms > 0 && call.ProcessorMs > 0
+}
+
+// toolCalls is how many busy tool calls toolCallsCheck makes.
+const toolCalls = 3
+
+// toolCallsCheck is a repo whose Go check, built cold on this checkout's
+// SDK, runs toolCalls busy shell loops through checkkit.Exec and passes.
+// A fresh folder in its source keeps it from reusing an older SDK's build.
+func toolCallsCheck(t *testing.T) map[string]string {
+	t.Helper()
+	sdk, err := filepath.Abs("..")
+	mustDo(t, err)
+	return map[string]string{
+		"fitness/go.mod": "module example.com/repo/fitness\n\ngo 1.26\n\nrequire github.com/may-journal/fitness-runner/go v0.0.0\n\n" +
+			"replace github.com/may-journal/fitness-runner/go => " + sdk + "\n",
+		"fitness/tool-calls/README.md": "# Tool calls\n\nSpends its time in tool calls, and passes.\n",
+		"fitness/tool-calls/main.go": "// Package main spends its time in tool calls, built from " + t.TempDir() + ".\npackage main\n\n" +
+			"import (\n\t\"os/exec\"\n\n\t\"github.com/may-journal/fitness-runner/go/check\"\n\t\"github.com/may-journal/fitness-runner/go/pkg/checkkit\"\n)\n\n" +
+			"var rule = check.Check{Run: func(*check.Context) (check.Result, error) {\n" +
+			fmt.Sprintf("\tfor range %d {\n", toolCalls) +
+			"\t\tif o := checkkit.Exec(exec.Command(\"sh\", \"-c\", \"i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done\")); o.Err != nil {\n" +
+			"\t\t\treturn check.Result{}, o.Err\n\t\t}\n\t}\n" +
+			"\treturn check.Pass(0), nil\n}}\n\n" +
+			"func main() { check.Main(rule) }\n",
+	}
 }
