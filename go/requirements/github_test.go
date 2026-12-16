@@ -1183,11 +1183,20 @@ func hasLine(text, line string) bool {
 // as the fitness-ci action passes it, and returns the outputs it wrote.
 func scriptCIFetch(t *testing.T, sub string, env ...string) map[string]string {
 	t.Helper()
+	outputs, _ := programCIFetch(t, fitnessCI(t), sub, env...)
+	return outputs
+}
+
+// programCIFetch runs subcommand sub of the fitness-ci at program like
+// scriptCIFetch, and also returns what it printed.
+func programCIFetch(t *testing.T, program, sub string, env ...string) (map[string]string, string) {
+	t.Helper()
 	output := filepath.Join(t.TempDir(), "output")
-	cmd := exec.Command(fitnessCI(t), sub)
+	cmd := exec.Command(program, sub)
 	cmd.Env = append(append(os.Environ(), "GITHUB_OUTPUT="+output), env...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("fitness-ci %s: %v\n%s", sub, err, out)
+	printed, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("fitness-ci %s: %v\n%s", sub, err, printed)
 	}
 	data, _ := os.ReadFile(output)
 	outputs := map[string]string{}
@@ -1196,7 +1205,7 @@ func scriptCIFetch(t *testing.T, sub string, env ...string) map[string]string {
 			outputs[key] = value
 		}
 	}
-	return outputs
+	return outputs, string(printed)
 }
 
 // indexHashCIFetch is the SHA-256 of the release index GitHub serves now.

@@ -15,12 +15,13 @@ import (
 	"strings"
 
 	"github.com/may-journal/fitness-runner/go/internal/boxes"
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/pkg/actions"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
 
 func init() {
-	register("index-key", "Name the checks cache keys base, index and job from the SHA-256 of the release index; an unread index names none.", []string{"base", "index", "job"}, indexKey)
+	register("index-key", "Name the checks cache keys base, index and job from the SHA-256 of the release index; an unread index keys on the embedded one, else names none.", []string{"base", "index", "job"}, indexKey)
 	register("set-key", "Name the key the checks set saves under, first dropping each program an older index's set holds that this run did not link.", []string{"key"}, setKey)
 	register("install-source", "Build fitness from the source ref given and put it on PATH, building a merged PR's merge commit when its head is gone.", nil, installSource)
 	register("report-action-outcome", "Annotate a failed installation nobody annotated, and write the Fitness action's outcome to the job summary.", nil, reportActionOutcome)
@@ -55,8 +56,14 @@ func readCheckIndex() ([]byte, error) {
 func indexKey(step actions.Step, _ []string) error {
 	index, err := readCheckIndex()
 	if err != nil {
-		actions.Warning("Could not read the release index, so the checks cache is not restored.")
-		return nil
+		// The release embeds the index as GitHub served it, so its key names
+		// the sets that index's runs saved.
+		index = distribution.EmbeddedIndex()
+		if index == nil {
+			actions.Warning("Could not read the release index, and this build embeds none, so the checks cache is not restored.")
+			return nil
+		}
+		actions.Warning("Could not read the release index, so the checks cache keys on the index this release embeds.")
 	}
 	sum := sha256.Sum256(index)
 	base := "fitness-checks-" + env("RUNNER_OS") + "-" + env("RUNNER_ARCH") + "-"
