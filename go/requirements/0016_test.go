@@ -2,9 +2,15 @@
 package requirements
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -55,7 +61,7 @@ func Test0016_3(t *testing.T) {
 			t.Parallel()
 			pr, merge := treesRelease(t)
 			built := runStepRelease(t, "distribution.yml", "bundle", "Name the tree the build is of", pr, nil)
-			tagged := runStepRelease(t, "release.yml", "release-build", "Name the tree the tag is of", merge, nil)
+			tagged := runStepRelease(t, "release.yml", "release", "Name the tree the tag is of", merge, nil)
 			if built.code != 0 || built.outputs == "" || built.outputs != tagged.outputs {
 				t.Errorf("the tag must name the tree the release PR built, got %q and %q:\n%s", built.outputs, tagged.outputs, built.out)
 			}
@@ -64,7 +70,7 @@ func Test0016_3(t *testing.T) {
 			t.Parallel()
 			const find = "Find the release PR run that built this tree"
 			lookup := "api repos/" + repoPR + "/actions/artifacts?name=fitness-release-abc123"
-			run := runStepRelease(t, "release.yml", "release-build", find, t.TempDir(), []response{{Match: []string{lookup}, Stdout: "run=42\n"}}, "TREE=abc123")
+			run := runStepRelease(t, "release.yml", "release", find, t.TempDir(), []response{{Match: []string{lookup}, Stdout: "run=42\n"}}, "TREE=abc123")
 			sees(t, run.out, run.code, 0)
 			if !run.rp.called("gh", lookup) || run.outputs != "run=42\n" {
 				t.Errorf("the tag must look up the files kept for its tree, got gh calls %q and output %q", run.rp.calls("gh"), run.outputs)
@@ -72,7 +78,7 @@ func Test0016_3(t *testing.T) {
 			kept := `{"artifacts":[` + keptRelease(40, false, 9, "release-please--branches--main") + `,` +
 				keptRelease(41, true, 1, "release-please--branches--main") + `,` + keptRelease(43, false, 1, "feature") + `,` +
 				keptRelease(42, false, 1, "release-please--branches--main") + `]}`
-			if got := jqRelease(t, stepRelease(t, "release.yml", "release-build", find), kept); got != "run=42\n" {
+			if got := jqRelease(t, stepRelease(t, "release.yml", "release", find), kept); got != "run=42\n" {
 				t.Errorf("the lookup must name this repo's release PR run whose files have not expired, got %q", got)
 			}
 		}},
@@ -84,7 +90,7 @@ func Test0016_3(t *testing.T) {
 					t.Errorf("the tag must publish the release PR's files without building, but its workflow holds %q", build)
 				}
 			}
-			download := stepRelease(t, "release.yml", "release-build", "Download the files the release PR built and tested")
+			download := stepRelease(t, "release.yml", "release", "Download the files the release PR built and tested")
 			hasAll(t, "the download", download, "name: fitness-release-${{ steps.tree.outputs.sha }}", "run-id: ${{ steps.build.outputs.run }}", "path: out")
 			publish, err := os.ReadFile("../../.goreleaser-publish.yml")
 			mustDo(t, err)
@@ -141,14 +147,14 @@ func Test0016_5(t *testing.T) {
 		{"a tag whose tree no passing release PR run kept", func(t *testing.T) {
 			t.Parallel()
 			const why = "Say why the tag publishes nothing"
-			hasAll(t, "the explaining step", stepRelease(t, "release.yml", "release-build", why), "if: ${{ failure() && steps.build.outputs.run == '' }}")
-			lookup := stepRelease(t, "release.yml", "release-build", "Find the release PR run that built this tree")
+			hasAll(t, "the explaining step", stepRelease(t, "release.yml", "release", why), "if: ${{ failure() && steps.build.outputs.run == '' }}")
+			lookup := stepRelease(t, "release.yml", "release", "Find the release PR run that built this tree")
 			for _, body := range []string{`{"artifacts":[]}`, `{"artifacts":[` + keptRelease(41, true, 1, "release-please--branches--main") + `]}`} {
 				if got := jqRelease(t, lookup, body); got != "run=\n" {
 					t.Errorf("with no kept files the lookup must name no run, got %q", got)
 				}
 			}
-			run := runStepRelease(t, "release.yml", "release-build", why, t.TempDir(), nil, "TREE=abc123")
+			run := runStepRelease(t, "release.yml", "release", why, t.TempDir(), nil, "TREE=abc123")
 			sees(t, run.out, run.code, 0, "::error::No passing release PR run kept files for tree abc123, so the tag publishes nothing.")
 		}},
 	}.run(t)
@@ -169,4 +175,120 @@ func treesRelease(t *testing.T) (pr, merge string) {
 	commit(t, pr, files, "Merge 4f1c into 9a2b")
 	commit(t, merge, files, mergedRelease+"1.2.3 (#23)")
 	return pr, merge
+}
+
+func Test0016_6(t *testing.T) {
+	cases{
+		{"the tag's release workflow", func(t *testing.T) {
+			t.Parallel()
+			release := workflowRelease(t, "release.yml")
+			if jobs := jobsCheckout(release); len(jobs) != 2 || jobs["release"] == "" {
+				t.Errorf("one release job must publish, verify and promote, got jobs %v", slices.Collect(maps.Keys(jobs)))
+			}
+			if slow := slices.IndexFunc([]string{"setup-go", "go run", "make ", "build-release-bundle"}, func(s string) bool { return strings.Contains(release, s) }); slow >= 0 {
+				t.Errorf("the release job must set up no Go and build nothing, but holds step %d of the list", slow)
+			}
+			if !checksFirstRelease(release) {
+				t.Errorf("the published files must be checked before the promotion, which a failed check stops")
+			}
+		}},
+		{"published files that match the release PR's build, then a bundle that differs", func(t *testing.T) {
+			t.Parallel()
+			repo, assets := publishedRelease(t)
+			out, code := releaseToolRun(t, repo, servedRelease(t, assets, nil), "verify-published")
+			sees(t, out, code, 0, "2 published assets and their checksums match the release PR's build")
+			assets["fitness-1.0.1-linux-arm64.tar.gz"] = "a bundle the release PR did not build\n"
+			out, code = releaseToolRun(t, repo, servedRelease(t, assets, nil), "verify-published")
+			sees(t, out, code, 1, "published fitness-1.0.1-linux-arm64.tar.gz hashes", "but the release PR built")
+		}},
+		{"a job whose steps GitHub has timed", func(t *testing.T) {
+			t.Parallel()
+			jobs := `{"jobs":[{"name":"other","steps":[{"name":"Elsewhere","started_at":"2026-12-16T20:00:00Z","completed_at":"2026-12-16T20:09:00Z"}]},` +
+				`{"name":"release","steps":[{"name":"Publish tested assets with GoReleaser","started_at":"2026-12-16T20:00:04Z","completed_at":"2026-12-16T20:00:16Z"},` +
+				`{"name":"Download the published files back and check their hashes","started_at":"2026-12-16T20:00:16Z","completed_at":"2026-12-16T20:00:19Z"},` +
+				`{"name":"Record each step's time","started_at":"2026-12-16T20:00:30Z","completed_at":null}]}]}`
+			run := runFitnessCI(t, ciStep{file: "release.yml", command: "record-step-times", env: []string{"GITHUB_RUN_ID=7", "GITHUB_RUN_ATTEMPT=2", "GITHUB_JOB=release"},
+				saved: map[string][]response{"gh": {{Match: []string{"api repos/" + repoPR + "/actions/runs/7/attempts/2/jobs"}, Stdout: jobs + "\n"}}}})
+			sees(t, run.out, run.code, 0)
+			sees(t, run.summary, 0, 0, "| Publish tested assets with GoReleaser | 12 |", "| Download the published files back and check their hashes | 3 |", "| Total | 15 |")
+			if strings.Contains(run.summary, "Elsewhere") || strings.Contains(run.summary, "Record each step's time") {
+				t.Errorf("the summary must time only this job's finished steps:\n%s", run.summary)
+			}
+		}},
+	}.run(t)
+}
+
+func Test0016_7(t *testing.T) {
+	cases{
+		{"a bundle GitHub first answers with HTTP 502, and an installer whose first download drops", func(t *testing.T) {
+			t.Parallel()
+			repo, assets := publishedRelease(t)
+			flaky := map[string]func(http.ResponseWriter){
+				"fitness-1.0.1-linux-arm64.tar.gz": func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
+				"fitness-install-1.0.1-linux-arm64": func(w http.ResponseWriter) {
+					w.Header().Set("Content-Length", "1000")
+					w.WriteHeader(http.StatusOK)
+					fmt.Fprint(w, "cut short")
+				},
+			}
+			out, code := releaseToolRun(t, repo, servedRelease(t, assets, flaky), "verify-published")
+			sees(t, out, code, 0, "tries again", "2 published assets and their checksums match")
+		}},
+	}.run(t)
+}
+
+// checksFirstRelease reports whether the release checks the published files
+// before it promotes them, with nothing between that runs after a failure.
+func checksFirstRelease(release string) bool {
+	verify, promote := strings.Index(release, "run: fitness-ci verify-published\n"), strings.Index(release, "run: fitness-ci promote-release\n")
+	if verify < 0 || promote < verify {
+		return false
+	}
+	between := release[verify:promote]
+	return !strings.Contains(between, "if:") && !strings.Contains(between, "continue-on-error")
+}
+
+// publishedRelease is a repo whose out/release.json lists a bundle and an
+// installer the release PR built, and those assets by name.
+func publishedRelease(t *testing.T) (string, map[string]string) {
+	t.Helper()
+	assets := map[string]string{"fitness-1.0.1-linux-arm64.tar.gz": "bundle\n", "fitness-install-1.0.1-linux-arm64": "installer\n"}
+	var listed []string
+	for _, name := range slices.Sorted(maps.Keys(assets)) {
+		listed = append(listed, fmt.Sprintf(`{"name":%q,"sha256":"%x"}`, name, sha256.Sum256([]byte(assets[name]))))
+	}
+	repo := releaseToolRepo(t, map[string]string{"out/release.json": `{"version":"1.0.1","assets":[` + strings.Join(listed, ",") + `]}`})
+	return repo, maps.Clone(assets)
+}
+
+// servedRelease serves assets and the release PR's checksums as release
+// v1.0.1 of repoPR, failing each flaky asset's first request with its handler.
+func servedRelease(t *testing.T, assets map[string]string, flaky map[string]func(http.ResponseWriter)) []string {
+	t.Helper()
+	_, built := publishedRelease(t)
+	var sums strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(built)) {
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256([]byte(built[name])), name)
+	}
+	served := maps.Clone(assets)
+	served["checksums.txt"] = sums.String()
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/"+repoPR+"/releases/download/v1.0.1/")
+		mu.Lock()
+		fail := flaky[name]
+		delete(flaky, name)
+		mu.Unlock()
+		body, ok := served[name]
+		switch {
+		case fail != nil:
+			fail(w)
+		case !ok:
+			http.NotFound(w, r)
+		default:
+			fmt.Fprint(w, body)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return []string{"GITHUB_SERVER_URL=" + srv.URL, "GITHUB_REPOSITORY=" + repoPR}
 }

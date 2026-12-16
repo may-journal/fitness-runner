@@ -31,7 +31,7 @@ releases
          1. THEN the tag finds that run by its tree
          2. THEN the tag publishes those files without building
          3. THEN the published checksums match the PR's build
-         4. THEN a fork's copy under that name is never published
+         4. THEN no fork's copy is published
 4. Builds a release PR as its tag publishes it
    1. GIVEN Developer has an open release PR
       1. WHEN its CI runs
@@ -43,3 +43,14 @@ releases
    1. GIVEN Developer has a tag whose tree no passing run built
       1. WHEN the release runs
          1. THEN it fails saying why
+6. Publishes then promotes in one job
+   1. GIVEN Developer has the files a release PR tested
+      1. WHEN the tag's release runs
+         1. THEN one job publishes them with no Go
+         2. THEN it downloads them back to check each hash
+         3. THEN a bad hash stops the promotion
+         4. THEN its summary shows each step's time
+7. Retries a published download
+   1. GIVEN Developer has a release whose download fails with a 5xx or a drop
+      1. WHEN the release checks the published files
+         1. THEN it tries again

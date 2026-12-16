@@ -9,41 +9,30 @@ concurrency:
   cancel-in-progress: false
   queue: max
 permissions:
+  actions: read
   contents: write
 jobs:
-  verify:
-    outputs:
-      version: ${{ steps.report-step-1.outputs.version }}
+  # One job publishes the files the release PR built and tested, downloads
+  # them back to check their hashes, then promotes them. It sets up no Go and
+  # builds nothing, since fitness-ci comes from the release bundle.
+  release:
     runs-on: ubuntu-latest
-    # Observed max 40s on 2026-11-08, timed start to finish over the last 40
-    # runs. The limit is that plus 25%, rounded up to the next minute.
-    timeout-minutes: 1
+    # Planned at under 45s. Not yet timed, so the limit leaves room for a
+    # download that stalls 30s and is tried again.
+    timeout-minutes: 3
     steps:
+      - name: Create release automation token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
+      # The notes read the tags before this one, and the App token pushes the
+      # module and major tags.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup-go-cache
-      # It also writes the version as this step's output for later jobs.
-      - name: Verify the tag matches the release version
-        id: report-step-1
-        run: go run ./cmd/fitness-release verify-tag --root ..
-        working-directory: go
-      - name: Report job outcome
-        if: ${{ always() }}
-        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-
-  # The tag publishes the files its release PR built and tested, found by
-  # the tree they were built from, and builds nothing.
-  release-build:
-    runs-on: ubuntu-latest
-    # A checkout, one API read and one download and upload of the files. Not
-    # yet timed, so it gets twice what keep needs.
-    timeout-minutes: 2
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
+          token: ${{ steps.app-token.outputs.token }}
       - name: Name the tree the tag is of
         id: tree
         run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -68,46 +57,30 @@ jobs:
         env:
           TREE: ${{ steps.tree.outputs.sha }}
         run: echo "::error::No passing release PR run kept files for tree $TREE, so the tag publishes nothing. Merge a release PR only once its CI passed on the newest main."
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fitness-release
-          path: out/
-          retention-days: 3
-          compression-level: 0
-      - name: Report job outcome
-        if: ${{ always() }}
-        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-
-  release:
-    needs: [release-build, verify]
-    runs-on: ubuntu-latest
-    # Observed max 42s on 2026-11-08, timed start to finish over the last 36
-    # runs. Building fitness-ci adds about 15s, and the limit is that plus 25%,
-    # rounded up to the next minute.
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          name: fitness-release
-          path: out
-      # It builds fitness-ci into bin/ for the steps below.
-      - uses: ./.github/actions/setup-go-cache
+      # The Linux bundle holds the fitness-ci the release PR tested. Its
+      # unpacked files carry no version, so GoReleaser never publishes them.
+      - name: Unpack fitness-ci from the release bundle
+        id: unpack
+        run: tar -xzf out/fitness-*-linux-amd64.tar.gz -C out --strip-components=1
+      - name: Put fitness-ci on PATH
+        run: echo "$PWD/out" >> "$GITHUB_PATH"
+      # It also writes the version as this step's output for later steps.
+      - name: Verify the tag matches the release version
+        id: verify
+        run: fitness-ci verify-release-tag
       - name: Inspect release publication state
         id: publication
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: bin/fitness-ci inspect-publication
+        run: fitness-ci inspect-publication
       # Writing the notes on the draft means a failure leaves it unpublished.
       # GoReleaser keeps the notes when it publishes.
       - name: Write the release notes from changelog entry files
         if: ${{ steps.publication.outputs.draft == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bin/fitness-ci write-release-notes
+        run: fitness-ci write-release-notes
       - name: Publish tested assets with GoReleaser
         if: ${{ steps.publication.outputs.draft == 'true' }}
         uses: goreleaser/goreleaser-action@v7.2.3
@@ -116,102 +89,25 @@ jobs:
           args: release --clean --skip=archive --config .goreleaser-publish.yml
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - name: Report job outcome
-        if: ${{ always() }}
-        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-
-  verify-download:
-    needs: [release, verify]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            platform: linux-amd64
-          - runner: ubuntu-24.04-arm
-            platform: linux-arm64
-    runs-on: ${{ matrix.runner }}
-    # Observed max 1m18s on 2026-11-08, timed start to finish over the last 36
-    # runs. The limit is that plus 25%, rounded up to the next minute.
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          name: fitness-release
-          path: out
-      # It builds fitness-ci into bin/ and restores the suite's build cache.
-      - uses: ./.github/actions/setup-go-cache
-        with:
-          cache-key: smoke
-      - name: Verify public downloads with the Go tool
-        id: verify-download
-        env:
-          VERIFIER: out/fitness-release-${{ matrix.platform }}
-          FITNESS_CACHE_DIR: ${{ runner.temp }}/fitness-public-cache
-          FITNESS_TEST_TOOL_PATH: ${{ runner.temp }}/fitness-consumer-tools
-        run: bin/fitness-ci run-verifier verify-download
-      - name: Run the full suite through the released action
-        id: released-suite
-        uses: ./
-        with:
-          policy: external
-          version: ${{ needs.verify.outputs.version }}
-          # The engine holds no checks, so the suite runs the ones this repo pins.
-          with-checks: pinned
-        env:
-          FITNESS_CACHE_DIR: ${{ runner.temp }}/fitness-public-cache
-      - name: Retain complete Fitness reports
-        if: ${{ always() }}
-        uses: ./.github/actions/fitness-reports
-        with:
-          fitness-failed: ${{ steps.verify-download.outcome == 'failure' || steps.released-suite.outcome == 'failure' }}
-          job-status: ${{ job.status }}
-      - name: Report job outcome
-        if: ${{ always() }}
-        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-
-  promote:
-    needs: [verify-download, verify]
-    runs-on: ubuntu-latest
-    # Observed max 53s on 2026-11-08, timed start to finish over the last 36
-    # runs. The limit is that plus 25%, rounded up to the next minute.
-    timeout-minutes: 2
-    steps:
-      - name: Create release automation token
-        id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.AUTOMATION_APP_ID }}
-          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: fitness-release
-          path: out
-      # It builds fitness-ci into bin/ for the steps below.
-      - uses: ./.github/actions/setup-go-cache
+      # A published file that differs from the release PR's build fails here,
+      # so the release is never promoted.
+      - name: Download the published files back and check their hashes
+        run: fitness-ci verify-published
       - name: Promote the verified release
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: bin/fitness-ci promote-release
+        run: fitness-ci promote-release
       - name: Publish the Go module tag
         env:
-          RELEASE_TAG: v${{ needs.verify.outputs.version }}
-        run: bin/fitness-ci publish-go-module-tag
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: fitness-ci publish-go-module-tag
       # Consumers pin the major version; each verified release that is the
       # newest moves it, so @v1 always means the newest 1.x.
       - name: Move the major version tag
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          RELEASE_TAG: v${{ needs.verify.outputs.version }}
-        run: bin/fitness-ci move-engine-major-tag
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: fitness-ci move-engine-major-tag
       # fitness-checks builds on this Go module, so each release opens its go.mod bump there in place of a timer.
       # A failed dispatch turns the run red, and a hand start of Engine bump there catches up.
       - name: Mint a token for fitness-checks
@@ -226,8 +122,13 @@ jobs:
       - name: Tell fitness-checks the release is out
         env:
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
-          VERSION: ${{ needs.verify.outputs.version }}
+          VERSION: ${{ steps.verify.outputs.version }}
         run: gh api -X POST repos/may-journal/fitness-checks/dispatches -f event_type=fitness-runner-released -f "client_payload[version]=$VERSION" --silent
+      - name: Record each step's time
+        if: ${{ always() && steps.unpack.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: fitness-ci record-step-times
       - name: Report job outcome
         if: ${{ always() }}
         run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
