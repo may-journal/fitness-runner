@@ -48,3 +48,8 @@ runs and pull requests
       1. WHEN a local fitness run passes every check
          1. THEN the run stays green
          2. THEN it prints the test runners' time
+7. Times tool calls apart
+   1. GIVEN Developer has a check that waits on tool calls
+      1. WHEN fitness runs it with `--json`
+         1. THEN the report times each call by program
+         2. THEN the check's own CPU leaves the calls out

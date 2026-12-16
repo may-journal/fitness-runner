@@ -413,7 +413,7 @@ A few checks hand whole files to a tool that reads comments the way the compiler
 
 ## Performance record
 
-`fitness --json=<file>` also writes the run as JSON: its `start`, `elapsedMs` and `runnerBytes`, and each check's cost, span and `cpuMs`. A file it cannot write fails the run. In GitHub Actions, the job summary adds a check timing table with each check's stage, slowest first. `fitness perf <file>` prints the same times from a kept record.
+`fitness --json=<file>` also writes the run as JSON: its `start`, `elapsedMs` and `runnerBytes`, and each check's cost, span, `cpuMs` and [tool calls](../../go/docs/protocol.md#call). A file it cannot write fails the run. In GitHub Actions, the job summary adds a check timing table with each check's stage, slowest first. `fitness perf <file>` prints the same times from a kept record.
 
 The shared CI writes this file and the Binary distribution smoke job adds `fitness-release record`. That command prints each release asset's size and the time to install from an empty cache. Release builds run the same job, so each release gets a record per Linux platform.
 

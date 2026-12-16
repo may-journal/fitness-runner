@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync"
+	"time"
+	"unicode"
 )
 
 // Outcome is what one tool run left behind. SpawnErr and Signaled tell a broken
@@ -33,7 +37,7 @@ func Exec(cmd *exec.Cmd) Outcome {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = tee(cmd.Stderr, &stderr)
-	o := outcome(cmd.Run())
+	o := outcome(timed(cmd))
 	o.Stdout, o.Stderr = stdout.String(), stderr.String()
 	return o
 }
@@ -43,9 +47,93 @@ func Exec(cmd *exec.Cmd) Outcome {
 func ExecCombined(cmd *exec.Cmd) Outcome {
 	var combined bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &combined, &combined
-	o := outcome(cmd.Run())
+	o := outcome(timed(cmd))
 	o.Stdout = combined.String()
 	return o
+}
+
+// Call is one tool run a check made through Exec or ExecCombined: its
+// command, wall time and processor time. The runner takes the calls' CPU
+// out of the check's own, so a check is judged on its own work.
+type Call struct {
+	// Command is the tool's program name, and its first argument when that
+	// is a plain word such as a subcommand.
+	Command string `json:"command"`
+	// Ms is the call's wall time in milliseconds.
+	Ms float64 `json:"ms"`
+	// ProcessorMs is the processor time, user plus system, the tool and the
+	// children it waited on spent, in milliseconds.
+	ProcessorMs float64 `json:"cpuMs"`
+}
+
+// calls holds every Call a check's process made, in the order they ended.
+// Only Main turns recording on, so the runner and other tools keep none.
+var calls struct {
+	sync.Mutex
+	on   bool
+	list []Call
+}
+
+// recordCalls turns on recording of the calls Exec and ExecCombined make.
+func recordCalls() {
+	calls.Lock()
+	calls.on = true
+	calls.Unlock()
+}
+
+// timed runs cmd and records it as a Call when recording is on and the
+// tool started.
+func timed(cmd *exec.Cmd) error {
+	start := time.Now()
+	err := cmd.Run()
+	s := cmd.ProcessState
+	if s == nil {
+		return err
+	}
+	c := Call{Command: commandOf(cmd), Ms: millis(time.Since(start)), ProcessorMs: millis(s.UserTime() + s.SystemTime())}
+	calls.Lock()
+	if calls.on {
+		calls.list = append(calls.list, c)
+	}
+	calls.Unlock()
+	return err
+}
+
+// Calls lists every tool call this check's process made through Exec or
+// ExecCombined, in the order they ended.
+func Calls() []Call {
+	calls.Lock()
+	defer calls.Unlock()
+	return append([]Call(nil), calls.list...)
+}
+
+// commandOf is cmd's program name, and its first argument when that is a
+// plain word. Paths, values and secrets in the rest never reach a report.
+func commandOf(cmd *exec.Cmd) string {
+	name := filepath.Base(cmd.Path)
+	if len(cmd.Args) > 1 && plainWord(cmd.Args[1]) {
+		return name + " " + cmd.Args[1]
+	}
+	return name
+}
+
+// plainWordRunes caps a plain word, so a long token never counts as one.
+const plainWordRunes = 32
+
+// plainWord reports whether arg is a short word of letters, digits and
+// dashes, such as a subcommand or a one-letter flag.
+func plainWord(arg string) bool {
+	return arg != "" && len(arg) <= plainWordRunes && strings.IndexFunc(arg, notWordRune) < 0
+}
+
+// notWordRune reports whether r is neither a letter, a digit nor a dash.
+func notWordRune(r rune) bool {
+	return r != '-' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+}
+
+// millis is d in milliseconds, to the microsecond.
+func millis(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
 
 func tee(w io.Writer, buf *bytes.Buffer) io.Writer {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,8 +99,28 @@ func buildPerfReport(checks []resolved, outcomes []outcome, rows []render.Row, e
 			Cached:       o.cached,
 		}
 		r.Checks[i].Start, r.Checks[i].End = spanOf(o)
+		withCalls(&r.Checks[i], o)
 	}
 	return r
+}
+
+// withCalls adds the tool calls o's result reported to c, their totals,
+// and c's own processor time: its whole time less the calls'.
+func withCalls(c *perfCheck, o outcome) {
+	c.Calls = o.res.Calls
+	for _, call := range c.Calls {
+		c.CallMs += call.Ms
+		c.CallProcessorMs += call.ProcessorMs
+	}
+	c.CallMs, c.CallProcessorMs = roundMs(c.CallMs), roundMs(c.CallProcessorMs)
+	calls := time.Duration(c.CallProcessorMs * float64(time.Millisecond))
+	c.OwnProcessorMs = max(0, o.cpu-calls).Milliseconds()
+}
+
+// roundMs rounds milliseconds to the microsecond, so a sum of calls reads
+// without float noise.
+func roundMs(ms float64) float64 {
+	return math.Round(ms*1000) / 1000
 }
 
 // proven fails each row whose check did not prove it judged in this run,

@@ -598,8 +598,20 @@ type perfCheck struct {
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 	ProcessorMs  int64     `json:"cpuMs"`
-	Reused       bool      `json:"reused"`
-	Cached       bool      `json:"cached"`
+	// OwnProcessorMs leaves out the CPU of the tool calls the check made.
+	OwnProcessorMs  int64      `json:"ownCpuMs"`
+	Calls           []toolCall `json:"calls"`
+	CallMs          float64    `json:"callMs"`
+	CallProcessorMs float64    `json:"callCpuMs"`
+	Reused          bool       `json:"reused"`
+	Cached          bool       `json:"cached"`
+}
+
+// toolCall is one tool call a check made, as the `--json` report lists it.
+type toolCall struct {
+	Command     string  `json:"command"`
+	Ms          float64 `json:"ms"`
+	ProcessorMs float64 `json:"cpuMs"`
 }
 
 // perfReport is the `--json` report file.

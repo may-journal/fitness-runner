@@ -178,6 +178,20 @@ Exec runs cmd with stdout and stderr captured apart. A writer the caller already
 
 ExecCombined runs cmd with stdout and stderr in one buffer, in the order the tool wrote them, and returns it as Stdout.
 
+## Call
+
+Call is one tool run a check made through Exec or ExecCombined: its command, wall time and processor time. The runner takes the calls' CPU out of the check's own, so a check is judged on its own work.
+
+Fields:
+
+- `command` is the tool's program name, and its first argument when that is a plain word such as a subcommand.
+- `ms` is the call's wall time in milliseconds.
+- `cpuMs` is the processor time, user plus system, the tool and the children it waited on spent, in milliseconds.
+
+## Calls
+
+Calls lists every tool call this check's process made through Exec or ExecCombined, in the order they ended.
+
 ## Outcome.EnvErr
 
 EnvErr is the internal error for a run that never judged: the tool could not start, or a signal ended it. Nil when the tool ran to an exit code.
@@ -268,6 +282,8 @@ Fields:
 - `findings` repeats Errors in a shape an agent can act on without parsing prose: where, which rule, and how to fix it.
   - It is optional, so a check that sets none still speaks the protocol.
   - Errors stays for the readers that predate it.
+- `calls` lists each tool call the check made through Exec or ExecCombined.
+  - The entry point fills it in, so the runner can judge the check on its own processor time.
 
 ## Fail
 

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
 
 // Report is the `fitness --json` record of one run: how long it took, how
@@ -46,6 +48,16 @@ type Check struct {
 	// and the children it waited on spent. Load moves it far less than Ms,
 	// so the speed gate compares it.
 	ProcessorMs int64 `json:"cpuMs"`
+	// OwnProcessorMs is ProcessorMs less the processor time of the
+	// check's tool calls, which a check with no result never lists. A check
+	// that waits on tools is judged on its own work.
+	OwnProcessorMs int64 `json:"ownCpuMs"`
+	// Calls lists each tool call the check made, as its result reported
+	// them; their count is the list's length.
+	Calls []checkkit.Call `json:"calls,omitempty"`
+	// CallMs and CallProcessorMs total the calls' wall and processor time.
+	CallMs          float64 `json:"callMs"`
+	CallProcessorMs float64 `json:"callCpuMs"`
 	// NotStarted marks a check the run never started. Its stage's total
 	// ran out first, the deadline cut it, or its program would not start.
 	NotStarted bool `json:"notStarted,omitempty"`
