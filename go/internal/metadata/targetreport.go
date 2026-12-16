@@ -35,6 +35,8 @@ func (r *targetReport) add(number int, lines []string) {
 		r.summary.WriteString("Passed.\n\n")
 	} else if len(errs) == 0 {
 		r.summary.WriteString("Not judged: a read failed.\n\n")
+	} else if aftereffect.NoneRan(errs) {
+		r.summary.WriteString("Not judged: no check could run.\n\n")
 	}
 	r.summary.WriteString(aftereffect.BulletList(errs))
 	r.noteInfo(info)

@@ -94,7 +94,7 @@ const fresh = FRESH
 
 func TestInnerFitness(t *testing.T) {
 	out, _ := exec.Command(os.Getenv("REQ_FITNESS"), "--policy=external", "--checks=markdown-links").CombinedOutput()
-	if strings.Contains(string(out), "no result from the check") || !strings.Contains(string(out), "All 1 checks passed") {
+	if strings.Contains(string(out), " could not run: ") || !strings.Contains(string(out), "All 1 checks passed") {
 		t.Fatalf("fitness inside the test found no installed check:\n%s", out)
 	}
 }

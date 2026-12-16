@@ -234,6 +234,9 @@ func installedProgram(name string) (checkkit.Program, error) {
 	if bin, ok := installedPrograms[name]; ok {
 		return checkkit.Program{Path: bin}, nil
 	}
+	if pinsError != nil {
+		return checkkit.Program{}, fmt.Errorf("fitness could not get the checks the repo pins: %w", pinsError)
+	}
 	if builtinsOff() {
 		return checkkit.Program{}, fmt.Errorf("check %s is not installed, and %s turns the built-in checks off; install it: %s", name, noBuiltinsFlag, installCommand(name))
 	}

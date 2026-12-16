@@ -332,6 +332,30 @@ func Test0006_3(t *testing.T) {
 				t.Errorf("want the reply turned into a passing note and the reaction removed, got gh calls %q", rp.calls("gh"))
 			}
 		}},
+		{"a comment on a repo pinning its checks while the check release index is unreachable, then judged once it is back", func(t *testing.T) {
+			t.Parallel()
+			repo := pinnedInstall(t, `{"*": "v1"}`)
+			issue := map[string]any{"number": 9, "title": "t", "body": ""}
+			payload := map[string]any{"action": "created", "issue": issue, "comment": eventComment(sloppy, "dev", "User")}
+			rp := standIn(t, map[string][]response{"gh": commentGitHub("")})
+			// An empty cache hands down no checks, the embedded index names them, and the proxy never answers.
+			env := append(actionsEvent(t, "issue_comment", payload), rp.env...)
+			env = append(env, "FITNESS_CACHE_DIR="+t.TempDir(), "HTTPS_PROXY="+silentListener(t), "NO_PROXY=", "no_proxy=")
+			out, code := runDiscovery(t, bundleDiscovery(t), repo, env, "comment-check")
+			why := "could not run: check cspell applies to this run's files but could not be fetched, so it judged nothing: GitHub did not answer"
+			sees(t, out, code, 1, "comment-check #9", "Not judged: no check could run.", "cspell "+why)
+			reply := rp.called("gh", "-X POST", "body=⚠️ The comment checks could not run, so they did not judge [this comment]("+commentURL+")",
+				"cspell "+why, "issues/9/comments")
+			if !reply || rp.called("gh", "breaks the comment rules") || rp.called("gh", "content=-1") {
+				t.Errorf("want one reply saying the checks could not run and why, with no verdict or thumbs-down, got gh calls %q", rp.calls("gh"))
+			}
+			line, _ := json.Marshal(map[string]any{"id": 41, "body": "⚠️ The comment checks could not run\n\n<!-- fitness:comment-check:31:0123456789ab -->"})
+			out, code, rp = judgeComment(t, payload["comment"].(map[string]any), commentGitHub(string(line)+"\n"))
+			sees(t, out, code, 1, "Update:")
+			if !rp.called("gh", "-X PATCH", "body=❌ @dev [This comment]("+commentURL+")", "Update:", "issues/comments/41") {
+				t.Errorf("want the run with results to replace that reply, got gh calls %q", rp.calls("gh"))
+			}
+		}},
 		{"comments from a known bot, an ignored author, fitness under a custom list, and a pasted fitness marker", func(t *testing.T) {
 			t.Parallel()
 			verdict := "✅ Plan looks good.\n\n<!-- fitness:plan-structure:0123456789ab -->"
@@ -443,7 +467,7 @@ func Test0006_3(t *testing.T) {
 
 func Test0006_4(t *testing.T) {
 	cases{
-		{"a Plan that follows the template: the Plan shows one current verdict, then one current label", func(t *testing.T) {
+		{"a Plan that follows the template: the Plan shows one verdict, then one label", func(t *testing.T) {
 			t.Parallel()
 			out, code, rp := judgePlan(t, planBody("- [ ] Write the tests."), planGitHub(""))
 			sees(t, out, code, 0, "Passed.")

@@ -3,6 +3,7 @@ package metadata
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -67,12 +68,18 @@ func (b blobChecker) judge(doc string, checks []string, body string) []string {
 		return []string{err.Error()}
 	}
 	defer os.Remove(file)
+	ran := make([]bool, len(checks))
 	found := par.Map(len(checks), len(checks), func(i int) []string {
 		if skips(checks[i], doc) {
 			return nil
 		}
-		return b.errorsOf(checks[i], append([]string{"--root", b.root, "--body-file", file}, b.extra[checks[i]]...)...)
+		errs := b.errorsOf(checks[i], append([]string{"--root", b.root, "--body-file", file}, b.extra[checks[i]]...)...)
+		ran[i] = !aftereffect.NoneRan(errs)
+		return errs
 	})
+	if slices.Contains(ran, true) {
+		return aftereffect.Partly(slices.Concat(found...))
+	}
 	return slices.Concat(found...)
 }
 
@@ -82,14 +89,23 @@ func skips(name, doc string) bool {
 	return RepoChecks.Off != nil && RepoChecks.Off(name) || RepoChecks.Reaches != nil && !RepoChecks.Reaches(name, doc)
 }
 
-// errorsOf runs one check and returns its errors; a check that prints no
-// result fails closed with an error naming it.
+// errorsOf runs one check and returns its errors. A check that prints no
+// result fails closed with a finding saying why it could not run.
 func (b blobChecker) errorsOf(name string, args ...string) []string {
 	var res checkkit.Result
-	if err := json.Unmarshal(checkkit.LastJSONLine(execCheck(name, args)), &res); err != nil {
-		return []string{fmt.Sprintf("%s: no result from the check", name)}
+	out, why := execCheck(name, args)
+	if err := json.Unmarshal(checkkit.LastJSONLine(out), &res); err != nil {
+		return []string{aftereffect.NotRun(name, reason(why))}
 	}
 	return res.Errors
+}
+
+// reason is why a check gave no result, empty when nothing says.
+func reason(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // closedIssues lists the issues body closes, parsed by pr-closes-issue so the
@@ -101,25 +117,30 @@ func (b blobChecker) closedIssues(body string) []int {
 	}
 	defer os.Remove(file)
 	var nums []int
-	_ = json.Unmarshal(checkkit.LastJSONLine(execCheck("pr-closes-issue", []string{"--emit-closed", "--body-file", file})), &nums)
+	out, _ := execCheck("pr-closes-issue", []string{"--emit-closed", "--body-file", file})
+	_ = json.Unmarshal(checkkit.LastJSONLine(out), &nums)
 	return nums
 }
 
-// execCheck runs check name and returns its stdout. A failing check
-// still prints its JSON result, so a non-zero exit is not an error here.
-func execCheck(name string, args []string) []byte {
+// errNoChecks is why a check gave no result when the command has no checks.
+var errNoChecks = errors.New("this command has no checks set up")
+
+// execCheck runs check name and returns its stdout, and the error that kept
+// it from running or ended it. A failing check still prints its JSON result,
+// so the caller reads stdout first.
+func execCheck(name string, args []string) ([]byte, error) {
 	if RepoChecks.Find == nil {
-		return nil
+		return nil, errNoChecks
 	}
 	program, err := RepoChecks.Find(name)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	cmd := program.Command(args...)
 	var stdout bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, os.Stderr
-	_ = cmd.Run()
-	return stdout.Bytes()
+	err = cmd.Run()
+	return stdout.Bytes(), err
 }
 
 // WriteBody saves body to a temp file for the --body-file checks; the caller

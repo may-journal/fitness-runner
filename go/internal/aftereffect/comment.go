@@ -68,7 +68,33 @@ func CommentReply(gh Client, t Target, errs []string) error {
 	if len(errs) == 0 {
 		return passed(gh, c, prior)
 	}
+	if NoneRan(errs) {
+		return notJudged(gh, t.Number, c, prior, errs)
+	}
 	return failed(gh, t.Number, c, prior, errs)
+}
+
+// notJudged writes or refreshes a reply saying the checks could not run and
+// why. It blames nothing, so it takes back an earlier thumbs-down.
+func notJudged(gh Client, n int, c Comment, prior *Notice, errs []string) error {
+	mark := noticeMarker(c.ID, "not run\n"+strings.Join(errs, "\n"))
+	if prior != nil && strings.Contains(prior.Body, mark) {
+		return nil
+	}
+	if err := gh.writeNotice(n, c, prior, notRunNotice(c, errs, mark), mark); err != nil || prior == nil {
+		return err
+	}
+	return gh.dropReaction(c)
+}
+
+// notRunNotice names the checks that could not run and why, and promises
+// the next run with results replaces it.
+func notRunNotice(c Comment, errs []string, mark string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "⚠️ The comment checks could not run, so they did not judge [this comment](%s). Nothing found it breaking a rule.\n\n", c.URL)
+	b.WriteString(BulletList(notRunList(errs)))
+	b.WriteString("\nRerun the failed job once that is fixed; the next run with results replaces this reply.")
+	return b.String() + footer(mark)
 }
 
 // failed writes or refreshes the reply, then reacts.

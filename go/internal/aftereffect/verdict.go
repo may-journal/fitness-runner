@@ -10,10 +10,10 @@ import (
 )
 
 // IssueVerdict comments an issue's verdict once per body version under its
-// kind's marker, and labels the Issue fitness-valid or fitness-invalid. A
-// target with no kind is a Plan.
+// kind's marker. It labels the Issue fitness-valid or fitness-invalid unless
+// no check could run; a target with no kind is a Plan.
 func IssueVerdict(gh Client, t Target, errs []string) error {
-	if err := postVerdict(gh, t, errs); err != nil {
+	if err := postVerdict(gh, t, errs); err != nil || NoneRan(errs) {
 		return err
 	}
 	return labelVerdict(gh, t.Number, len(errs) == 0)
@@ -215,12 +215,17 @@ func validatedComment(mark string) string {
 	return passIcon + " Validated (updated " + time.Now().UTC().Format("2006-01-02 15:04 UTC") + ")" + footer(mark)
 }
 
-// verdictComment is the verdict comment for an issue body of kind.
+// verdictComment is the verdict comment for an issue body of kind. It keeps
+// errs whole as one list, which says matches.
 func verdictComment(kind string, errs []string, mark string) string {
-	if len(errs) == 0 {
+	head := "❌ " + kind + " needs work:\n"
+	switch {
+	case len(errs) == 0:
 		return passIcon + " " + kind + " looks good." + footer(mark)
+	case NoneRan(errs):
+		head = "⚠️ The " + kind + " checks could not run, so they did not judge it. Nothing found it breaking a rule:\n"
 	}
-	return "❌ " + kind + " needs work:\n" + strings.TrimSuffix(BulletList(errs), "\n") + footer(mark)
+	return head + strings.TrimSuffix(BulletList(errs), "\n") + footer(mark)
 }
 
 // footer ends a verdict with its attribution and the body-version marker.
