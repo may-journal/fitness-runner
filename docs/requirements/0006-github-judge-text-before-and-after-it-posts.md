@@ -40,8 +40,8 @@ posted comments and bodies
       1. WHEN issue-check judges it
          1. THEN one current verdict judges it by its kind's rules
          2. THEN a listed issue in another repository counts by its own parent
-         3. THEN an unreadable listed issue is named info
-         4. THEN a rate-limited listed issue is a finding
+         3. THEN an unreadable listed issue is info or a finding
+         4. THEN a closed sub-issue rejudges its Epic
 6. Passes a ready PR
    1. GIVEN Developer has a PR
       1. WHEN pr-check judges it

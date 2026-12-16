@@ -136,7 +136,7 @@
 //	name: Issue check
 //	on:
 //	  issues:
-//	    types: [opened, edited, reopened, labeled]
+//	    types: [opened, edited, reopened, closed, labeled]
 //	  workflow_dispatch:
 //	jobs:
 //	  issue-check:

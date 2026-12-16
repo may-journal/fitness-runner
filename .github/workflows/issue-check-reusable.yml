@@ -25,8 +25,8 @@ permissions:
 
 jobs:
   issue-check:
-    # Only a title or body edit, or a label that is no verdict, can change the
-    # verdict or dupe note. Other events skip the job, so they bill nothing.
+    # A title or body edit, a new label, or a closed sub-issue (which rejudges its Epic) can change a verdict.
+    # Other events skip the job, so they bill nothing.
     if: >-
       github.event_name != 'issues' ||
       ((github.event.action != 'edited' || github.event.changes.body || github.event.changes.title) &&
@@ -51,12 +51,12 @@ jobs:
         with:
           command: check-command-input
       # An invalid issue may still repeat an older one, so dupe-check runs after
-      # a failed verdict too. A label cannot change its note, so a labeled event
-      # skips it.
+      # a failed verdict too. A label cannot change its note, and a closed issue is
+      # never judged a duplicate, so those events skip it.
       - name: Validate issue(s) by kind, keep one verdict comment and label, and note older issues it resembles
         uses: $/.github/actions/fitness-command
         with:
-          command: ${{ inputs.command }}${{ inputs.dupe-check && github.event.action != 'labeled' && ' dupe-check' || '' }}
+          command: ${{ inputs.command }}${{ inputs.dupe-check && github.event.action != 'labeled' && github.event.action != 'closed' && ' dupe-check' || '' }}
           ref: ${{ inputs.ref }}
       - name: Report job outcome
         if: ${{ always() }}
