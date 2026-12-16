@@ -168,11 +168,9 @@ func reopenedTargets(ev ghEvent, ts []target, gh aftereffect.Client) ([]target, 
 // GitHub reports on the child alone. No parent here adds nothing.
 func parentTargets(child target, rest []target, gh aftereffect.Client) ([]target, error) {
 	parent, ok, err := gh.ParentTarget(child.Number)
-	if errors.Is(err, aftereffect.ErrIssueGone) {
-		return rest, nil
-	}
 	if err != nil {
-		return nil, err
+		fmt.Printf("#%d: its parent cannot be read, so no parent is checked: %v\n", child.Number, err)
+		return rest, nil
 	}
 	if !ok {
 		fmt.Printf("#%d has no parent issue in this repository, so no parent is checked.\n", child.Number)
