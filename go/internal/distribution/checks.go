@@ -58,6 +58,9 @@ func (i *Installer) InstallChecks(ctx context.Context, pins []CheckPin) (string,
 	}
 	ctx, cancel := context.WithTimeout(ctx, installTotal)
 	defer cancel()
+	start := time.Now()
+	i.quiet = true
+	defer func() { i.quiet = false }()
 	releases, err := i.resolvePins(ctx, pins)
 	if err != nil {
 		return "", err
@@ -71,9 +74,24 @@ func (i *Installer) InstallChecks(ctx context.Context, pins []CheckPin) (string,
 	}
 	dir, err := checkSet(i.Cache, paths, i.pinned)
 	if err == nil {
-		fmt.Fprintf(i.Log, "fitness: installed %d checks in %s\n", len(paths), dir)
+		fmt.Fprintln(i.Log, "fitness: "+i.downloaded(start)+fmt.Sprintf("installed %d checks in %s", len(paths), dir))
 	}
 	return dir, err
+}
+
+// slowCheck is how long one check download may take before the install
+// names it.
+const slowCheck = 5 * time.Second
+
+// downloaded says how many check archives the install since start
+// downloaded and how long it took, or nothing when all were cached. The
+// folder stays last on the line, where scripts read it.
+func (i *Installer) downloaded(start time.Time) string {
+	n := i.downloads.Load()
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("downloaded %d checks in %s and ", n, time.Since(start).Round(100*time.Millisecond))
 }
 
 // installTotal bounds a whole check install, so a slow network cannot hold a
@@ -147,9 +165,23 @@ func (i *Installer) verifiedCheck(ctx context.Context, release checkRelease, ass
 	if err != nil {
 		return nil, err
 	}
-	data, err := i.download(ctx, url, asset)
+	data, err := i.timedDownload(ctx, url, asset)
 	if err == nil && contentHash(data) != want {
 		err = fmt.Errorf("checksum mismatch for %s", asset)
+	}
+	return data, err
+}
+
+// timedDownload downloads one check archive and counts it, naming it when it
+// took longer than slowCheck.
+func (i *Installer) timedDownload(ctx context.Context, url, asset string) ([]byte, error) {
+	start := time.Now()
+	data, err := i.download(ctx, url, asset)
+	if took := time.Since(start); took > slowCheck {
+		fmt.Fprintf(i.Log, "fitness: %s took %s to download\n", asset, took.Round(100*time.Millisecond))
+	}
+	if err == nil {
+		i.downloads.Add(1)
 	}
 	return data, err
 }
