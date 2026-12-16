@@ -53,7 +53,7 @@ func ParsePins(text string) ([]CheckPin, error) {
 // InstallChecks installs each pinned check from its verified release and
 // returns a folder that holds exactly those programs, for FITNESS_CHECKS_DIR.
 func (i *Installer) InstallChecks(ctx context.Context, pins []CheckPin) (string, error) {
-	if i.Unanswered {
+	if i.offline() {
 		return "", errors.New("GitHub did not answer the release lookup, so no check installs")
 	}
 	ctx, cancel := context.WithTimeout(ctx, installTotal)
@@ -133,7 +133,7 @@ func (i *Installer) placeProgram(ctx context.Context, name string, release check
 	if cachedProgram(program) {
 		return program, nil
 	}
-	if i.Unanswered {
+	if i.offline() {
 		return "", fmt.Errorf("GitHub did not answer, so %s does not download", asset)
 	}
 	data, err := i.verifiedCheck(ctx, release, asset)

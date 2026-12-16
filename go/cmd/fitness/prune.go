@@ -58,7 +58,7 @@ func runPrefetch(args []string) int {
 	pins, err := checkVersions(".")
 	var dir string
 	if err == nil {
-		dir, err = installPins(pins)
+		dir, err = installPins(pins, true)
 	}
 	if err != nil {
 		report.Error("fitness prefetch", err)

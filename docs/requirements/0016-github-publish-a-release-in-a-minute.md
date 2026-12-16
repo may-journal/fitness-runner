@@ -18,7 +18,7 @@ releases
    1. GIVEN Developer has merged a release PR
       1. WHEN main CI runs
          1. THEN a job needing no other job tags it
-         2. THEN that job sets up no Go
+         2. THEN that job uses no Go
          3. THEN the summary times merge to tag
          4. THEN a tag past 15 s warns
 2. Opens release PRs after the suite
@@ -60,5 +60,6 @@ releases
          1. THEN it prints one summary line
          2. THEN it names only a slow or retried or failed check
       2. WHEN a requirement shard fills its cache
-         1. THEN it runs `fitness prefetch` in place of smoke
+         1. THEN `fitness prefetch` replaces smoke
          2. THEN it checks out no history
+         3. THEN index silence blocks nothing

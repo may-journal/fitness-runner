@@ -51,7 +51,7 @@ func fetchesLater(args []string, missing map[string]string) bool {
 
 // installMissing installs every missing pin and hands the checks to the run.
 func installMissing(missing map[string]string) {
-	dir, err := installPins(missing)
+	dir, err := installPins(missing, false)
 	if err != nil {
 		pinsError = err
 		fmt.Fprintf(os.Stderr, "fitness: warning: could not install the checks the repo pins: %v; install them with `fitness-install --with-checks`\n", err)
@@ -112,11 +112,13 @@ func missingPins(pins map[string]string) map[string]string {
 }
 
 // installPins installs each pinned check, verified by checksum, into the
-// user's cache, and returns the folder that holds them.
-func installPins(pins map[string]string) (string, error) {
+// user's cache, and returns the folder that holds them. fills downloads each
+// even when a lookup got no answer, for a command that fills the cache.
+func installPins(pins map[string]string, fills bool) (string, error) {
 	installer, err := distribution.New("", "", os.Stderr)
 	if err != nil {
 		return "", err
 	}
+	installer.Fills = fills
 	return installer.InstallChecks(context.Background(), pinList(pins))
 }

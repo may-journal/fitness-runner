@@ -26,7 +26,7 @@ func PublishedDescribe(program string) string {
 // program. An empty file records a release that published none.
 func (i *Installer) startPublished(ctx context.Context, name string, release checkRelease) (save func()) {
 	file := PublishedDescribe(i.checkPath(name, release))
-	if exists(file) || i.Unanswered {
+	if exists(file) || i.offline() {
 		return func() {}
 	}
 	type read struct {
