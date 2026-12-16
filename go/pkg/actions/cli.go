@@ -77,6 +77,12 @@ func (c Call) Run(name string, args ...string) error {
 	return c.run(name, args, os.Stdout, os.Stderr)
 }
 
+// Pipe runs name with args, its stdout written to stdout and its stderr passed
+// through to the log.
+func (c Call) Pipe(stdout io.Writer, name string, args ...string) error {
+	return c.run(name, args, stdout, os.Stderr)
+}
+
 // run starts name with args, writing its streams to stdout and stderr.
 func (c Call) run(name string, args []string, stdout, stderr io.Writer) error {
 	cmd := exec.Command(name, args...)

@@ -29,12 +29,13 @@ runs
       1. WHEN I run fitness on a folder or text or the repo
          1. THEN only the checks the input reaches run
          2. THEN each skip says why
-         3. THEN every run judges afresh with no earlier pass
+         3. THEN every run judges afresh
 4. Overlaps slow checks
    1. GIVEN Developer has slow checks
       1. WHEN fitness runs
          1. THEN all start at once
          2. THEN a check past its stage's total stops named with its time
+         3. THEN a huge repo stays inside them
 5. Shows findings in Actions
    1. GIVEN Developer has a run in GitHub Actions
       1. WHEN fitness reports it
@@ -57,4 +58,4 @@ runs
       1. WHEN `fitness comments` or a check reads it
          1. THEN comments are judged as prose
          2. THEN commented-out code is no code
-         3. THEN each of hundreds of files is judged as it is alone
+         3. THEN each of hundreds of files is judged alone

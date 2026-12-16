@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func init() {
 	register("run-verifier", "Run one command of the Go release verifier in VERIFIER, such as smoke or verify-download.", nil, runVerifier)
 	register("record-binary-sizes", "Record binary sizes and install time for PLATFORM into the performance folder, using the VERIFIER program.", nil, recordBinarySizes)
 	register("run-smoke-suite", "Run the full suite, with the pinned checks, through the candidate Go installer for PLATFORM.", nil, runSmokeSuite)
-	register("run-requirement-shard", "Run shard SHARD of two of the requirement tests with the candidate Go installer for PLATFORM.", nil, runRequirementShard)
+	register("run-requirement-shard", "Run shard SHARD of two of the requirement tests, dealt by recorded time, with the candidate Go installer for PLATFORM, then print each test's seconds.", nil, runRequirementShard)
 }
 
 // linuxReleaseTool is the release tool the release jobs run on Linux.
@@ -241,5 +242,11 @@ func runRequirementShard(actions.Step, []string) error {
 	if err != nil {
 		return err
 	}
-	return actions.Call{Env: []string{"FITNESS_INSTALL=" + abs}}.Run("sh", "tests/requirements-shard.sh", env("SHARD"), "2")
+	r, w := io.Pipe()
+	times := make(chan shardTimes)
+	go func() { times <- quietTestEvents(r, os.Stdout) }()
+	err = actions.Call{Env: []string{"FITNESS_INSTALL=" + abs}}.Pipe(w, "sh", "tests/requirements-shard.sh", env("SHARD"), "2", "-json")
+	w.Close()
+	printTestTimes(os.Stdout, <-times)
+	return err
 }
