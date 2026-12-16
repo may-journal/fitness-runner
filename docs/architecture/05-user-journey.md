@@ -62,6 +62,7 @@ flowchart TB
         actions[(9 Run fitness on GitHub<br/>Req 0007)]:::system
         release[(10 Release fitness<br/>Req 0008)]:::system
         stacked[(17 Check a stacked PR<br/>Req 0015)]:::system
+        minute[(18 Publish a release in a minute<br/>Req 0016)]:::system
     end
 
     dev --> install
@@ -92,6 +93,8 @@ flowchart TB
     relations --> run
     actions -->|R| stacked
     stacked --> red
+    release -->|S| minute
+    minute --> install
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -125,6 +128,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 15  | A failed check's findings page, from `fitness view` or CI.    | Screen    | Each flagged line sits beside its rule and the fix that cuts it.   |
 | 16  | The code view each name in the code reaches.                  | System    | A use ties to the declaration it means, even a nested one.         |
 | 17  | `pr-check` asking GitHub about a PR that says it is stacked.  | System    | A stacked PR sits in a native stack, so it merges in order.        |
+| 18  | A tag at the merge that publishes what the release PR built.  | System    | A fix reaches every repo within a minute of its release merging.   |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -143,3 +147,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | P   | A red check set findings on a file.                           | Connector | The page draws them, so nobody draws them by hand.                 |
 | Q   | A check of the repo's own reads the code's relations.         | Connector | It judges what each name reaches, not only the text.               |
 | R   | A PR says it is stacked.                                      | Connector | GitHub's native stacks bear the claim out, or the PR fails.        |
+| S   | A release PR merges.                                          | Connector | Its tag publishes the files its PR tested, with no rebuild.        |

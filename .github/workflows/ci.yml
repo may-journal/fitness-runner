@@ -97,13 +97,64 @@ jobs:
         if: ${{ always() }}
         run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
 
+  # A merged release PR is tagged at once. Release Please makes the tag and
+  # draft release through the API, so the job checks out nothing and sets up
+  # no Go.
+  tag-release:
+    concurrency:
+      group: fitness-release-please
+      cancel-in-progress: false
+      queue: max
+    if: "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(main): release ') }}"
+    runs-on: ubuntu-24.04-arm
+    # A token and one Release Please call take about 10s. The record installs
+    # the bundle within its own minute, so a slow one never fails the job.
+    timeout-minutes: 2
+    steps:
+      - name: Create release automation token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
+      - name: Tag the merged release with Release Please
+        id: tag
+        uses: googleapis/release-please-action@v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+      - name: Note when the tag was made
+        id: tagged
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
+      # The merge commit's time is when the release PR merged. The record only
+      # measures, so a failed one never fails the release.
+      - name: Record the time from merge to tag
+        if: ${{ steps.tag.outputs.releases_created == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: record-tag-time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGED_AT: ${{ github.event.head_commit.timestamp }}
+          TAGGED_AT: ${{ steps.tagged.outputs.at }}
+          TAG: ${{ steps.tag.outputs.tag_name }}
+      - name: Report job outcome
+        if: ${{ always() }}
+        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
+  # Every other push to main runs Release Please after the suite passes, to
+  # open or update the release PR.
   release-please:
     concurrency:
       group: fitness-release-please
       cancel-in-progress: false
       queue: max
     needs: fitness
-    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    if: "${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'chore(main): release ') }}"
     runs-on: ubuntu-24.04-arm
     # Observed max 49s on 2026-11-08, timed start to finish over the last 40
     # runs of this workflow. The limit is that plus 25%, rounded up to the next

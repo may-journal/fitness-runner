@@ -44,9 +44,12 @@
 // # Release automation
 //
 // After main CI passes, Release Please groups conventional commits in a
-// release PR and owns its version. Once merged, it creates a draft release and
-// an explicit root v tag. The release-pr command links each new entry file
-// and the compare view at the PR's head commit, and commits nothing.
+// release PR and owns its version. The push that merges it starts the
+// tag-release job in ci.yml, which needs no other job and sets up no Go. It
+// creates the draft release and an explicit root v tag at once, and its
+// summary records the seconds from merge to tag. The release-pr command links
+// each new entry file and the compare view at the PR's head commit, and
+// commits nothing.
 //
 // While the release is a draft, release-notes writes its description from the
 // entry files added since the previous tag. Passing installer and action
