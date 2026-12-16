@@ -285,8 +285,12 @@ type releasesOnDemand struct {
 	// published holds the describe line each release publishes by tag; a
 	// tag missing from it publishes none.
 	published map[string][]byte
-	mu        sync.Mutex
-	fetched   []string
+	// refused holds the status the first request for a check's archive
+	// gets; tries counts the requests for each archive.
+	refused map[string]int
+	tries   map[string]int
+	mu      sync.Mutex
+	fetched []string
 }
 
 // downloaded lists the checks downloaded so far, in name order.
@@ -320,7 +324,7 @@ func archiveProgram(t *testing.T, name, script string) []byte {
 // bytes its SHA-256 does not match.
 func serveOnDemand(t *testing.T, tampered ...string) *releasesOnDemand {
 	t.Helper()
-	r := &releasesOnDemand{cache: t.TempDir(), archives: map[string][]byte{}, published: map[string][]byte{}}
+	r := &releasesOnDemand{cache: t.TempDir(), archives: map[string][]byte{}, published: map[string][]byte{}, refused: map[string]int{}, tries: map[string]int{}}
 	for name := range fieldsOnDemand {
 		r.archives[name] = archiveOnDemand(t, name)
 	}
@@ -330,9 +334,10 @@ func serveOnDemand(t *testing.T, tampered ...string) *releasesOnDemand {
 			return
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/"), ".tar")
-		r.mu.Lock()
-		r.fetched = append(r.fetched, name)
-		r.mu.Unlock()
+		if status := r.answer(name); status != http.StatusOK {
+			w.WriteHeader(status)
+			return
+		}
 		body := r.archives[name]
 		if slices.Contains(tampered, name) {
 			body = append(slices.Clone(body), 0)
@@ -343,6 +348,19 @@ func serveOnDemand(t *testing.T, tampered ...string) *releasesOnDemand {
 	r.url = srv.URL
 	r.publish(t, firstIndexOnDemand, time.Now())
 	return r
+}
+
+// answer counts a request for name's archive. The first try gets the
+// refused status, if any; any other is 200 and recorded as fetched.
+func (r *releasesOnDemand) answer(name string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.tries[name]++
+	if status, ok := r.refused[name]; ok && r.tries[name] == 1 {
+		return status
+	}
+	r.fetched = append(r.fetched, name)
+	return http.StatusOK
 }
 
 // servePublished answers tag's published describe line, or 404 without one.

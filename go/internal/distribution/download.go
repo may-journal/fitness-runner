@@ -4,12 +4,15 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
 
 const maxArchiveBytes = 256 << 20
@@ -25,14 +28,40 @@ func (i *Installer) announce(client *http.Client, what string, request *http.Req
 	fmt.Fprintf(i.Log, "fitness: asking %s for %s (gives up after %s)\n", request.URL.Host, what, client.Timeout)
 }
 
-// fetch reads the small file at url through the lookup client.
+// fetch reads the small file at url through the lookup client, trying again
+// as retried allows.
 func (i *Installer) fetch(ctx context.Context, what, url string, limit int64) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	i.announce(i.Lookup, what, request)
-	return read(i.Lookup, request, limit)
+	var data []byte
+	err = retried(ctx, "the read of "+what, func() (err error) {
+		data, err = read(i.Lookup, request, limit)
+		return err
+	})
+	return data, err
+}
+
+// retried runs try through checkkit.Retry, trying again after what mayPass
+// allows.
+func retried(ctx context.Context, what string, try func() error) error {
+	return checkkit.Retry(ctx, what, func() (bool, error) {
+		err := try()
+		return err != nil && mayPass(err), err
+	})
+}
+
+// mayPass reports whether err is a 5xx, a 429 or a dropped connection that
+// checkkit.Transient names. A silent server or index is not asked twice, so a
+// hook stays quick.
+func mayPass(err error) bool {
+	var timeout interface{ Timeout() bool }
+	if errors.Is(err, errUnanswered) || errors.As(err, &timeout) && timeout.Timeout() {
+		return false
+	}
+	return checkkit.Transient(err.Error())
 }
 
 // read sends request through client and reads at most limit bytes of an
@@ -47,13 +76,24 @@ func read(client *http.Client, request *http.Request, limit int64) ([]byte, erro
 }
 
 // download reads the bundle asset at url through the two-minute client,
-// printing its size before the body is read.
+// trying again as retried allows.
 func (i *Installer) download(ctx context.Context, url, asset string) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	i.announce(i.Client, asset, request)
+	var data []byte
+	err = retried(ctx, "the download of "+asset, func() (err error) {
+		data, err = i.downloadOnce(request, asset)
+		return err
+	})
+	return data, err
+}
+
+// downloadOnce sends request once, printing the asset's size before the
+// body is read.
+func (i *Installer) downloadOnce(request *http.Request, asset string) ([]byte, error) {
 	response, err := open(i.Client, request)
 	if err != nil {
 		return nil, err
