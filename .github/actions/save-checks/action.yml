@@ -27,8 +27,10 @@ runs:
       with:
         command: set-key
     - name: Save the checks set
-      if: ${{ steps.set.outputs.key != '' && steps.set.outputs.key != inputs.restored-key }}
-      uses: actions/cache/save@v4
+      # Issue and comment events run on the default branch, where GitHub denies
+      # a read-only token any cache write, so those jobs save nothing.
+      if: ${{ steps.set.outputs.key != '' && steps.set.outputs.key != inputs.restored-key && !contains(fromJSON('["issues", "issue_comment"]'), github.event_name) }}
+      uses: actions/cache/save@v5
       with:
         path: ~/.cache/fitness/checks
         key: ${{ steps.set.outputs.key }}

@@ -49,7 +49,7 @@ jobs:
         format('{0}-{1}', github.event_name, github.event.comment.id || github.event.review.id || github.run_id) }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate comment(s), keep one reply, and react
         uses: $/.github/actions/fitness-command
         env:
