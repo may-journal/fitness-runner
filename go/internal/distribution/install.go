@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
+
+	"github.com/may-journal/fitness-runner/go/internal/report"
 )
 
 // Installer holds the release, transport, and cache settings, with Lookup
@@ -20,8 +22,9 @@ type Installer struct {
 	// Unanswered is set once a release lookup got no answer, so the run
 	// looks up nothing more and, unless it fills, downloads nothing.
 	Unanswered bool
-	// Fills is set when the run fills the cache, as `fitness prefetch` does
-	// in CI. A check then downloads even after a lookup got no answer.
+	// Fills is set when the run fills the cache, as every run under GitHub
+	// Actions and `fitness prefetch` do. A check and its describe line then
+	// download even after a lookup got no answer; a hook keeps skipping.
 	Fills bool
 	Log   io.Writer
 	// pinned lists each pin that resolved to a release, which check sets record.
@@ -48,7 +51,7 @@ func New(version, hashes string, log io.Writer) (*Installer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Installer{Version: version, Hashes: ParseHashes(hashes), Platform: platform, Cache: cache, ReleaseURL: releaseRoot, LatestURL: latestURL(), Client: defaultClient(), Lookup: lookupClient(), Log: log}, nil
+	return &Installer{Version: version, Hashes: ParseHashes(hashes), Platform: platform, Cache: cache, ReleaseURL: releaseRoot, LatestURL: latestURL(), Client: defaultClient(), Lookup: lookupClient(), Fills: report.Enabled(), Log: log}, nil
 }
 
 func (i *Installer) Install(ctx context.Context, requested string) (string, error) {

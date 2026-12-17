@@ -119,6 +119,6 @@ func installPins(pins map[string]string, fills bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	installer.Fills = fills
+	installer.Fills = installer.Fills || fills
 	return installer.InstallChecks(context.Background(), pinList(pins))
 }

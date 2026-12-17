@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -344,11 +345,54 @@ func Test0016_8(t *testing.T) {
 		sees(t, out, code, 0, "installed 4 checks in ")
 		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
 	})
+	t.Run("0016.8.2 a CI job and a hook installing checks while GitHub is silent", func(t *testing.T) {
+		t.Parallel()
+		// `fitness-install --with-checks` in a GitHub job, whose cached index is stale and whose index lookup gets no answer.
+		r := serveOnDemand(t)
+		r.publishDescribes(t)
+		r.publish(t, firstIndexOnDemand, time.Now().Add(-time.Hour))
+		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": pinsOnDemand})
+		cache := fiPrivateCache(t)
+		mustDo(t, os.Rename(filepath.Join(r.cache, "check-index.json"), filepath.Join(strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), "check-index.json")))
+		out, code := fiRun(t, repo, slices.Concat(cache, silentEnv(t), fiAction(t.TempDir(), "FITNESS_CHECKS_DIR=")), "--with-checks", "--install-only")
+		sees(t, out, code, 0, "so this run works offline against the index cached", "installed 4 checks in ")
+		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
+		for name, version := range firstIndexOnDemand {
+			tag := "fitness-check-" + name + "-v" + version
+			program := filepath.Join(strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), "checks", tag+"-"+runtime.GOOS+"-"+runtime.GOARCH+".tar", "fitness-check-"+name)
+			if data, err := os.ReadFile(program + ".describe.json"); err != nil || len(data) == 0 {
+				t.Errorf("the cache must hold %s's published describe line: %v\n%s", name, err, out)
+			}
+		}
+
+		// A run in a GitHub job, whose index lookup gets no answer, installs and describes every pinned check.
+		r = serveOnDemand(t)
+		r.publishDescribes(t)
+		staged := stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"})
+		out, code = silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true"}, "--policy=external", checksOnDemand)
+		sees(t, out, code, 1, "md-files ran", "no-fields ran")
+		absentText(t, out, "gave no metadata")
+		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
+
+		// The same run from a hook downloads nothing, to stay quick.
+		r = serveOnDemand(t)
+		r.publishDescribes(t)
+		out, _ = silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir()}, "--policy=external", checksOnDemand)
+		absent(t, out, "md-files", "no-fields")
+		fetchedOnly(t, r, out)
+	})
 }
 
 // silentPrefetch runs `fitness prefetch` in repo as a CI shard does, behind a
 // proxy that never answers. The release embeds the index r's cache records.
 func silentPrefetch(t *testing.T, r *releasesOnDemand, repo, cache string) (string, int) {
+	t.Helper()
+	return silentRun(t, r, repo, []string{cache, "CI=true", "GITHUB_ACTIONS=true"}, "prefetch")
+}
+
+// silentRun runs fitness in repo with env added, behind a proxy that never
+// answers. The release embeds the index r's cache records.
+func silentRun(t *testing.T, r *releasesOnDemand, repo string, env []string, args ...string) (string, int) {
 	t.Helper()
 	var record struct {
 		Value json.RawMessage `json:"value"`
@@ -356,8 +400,13 @@ func silentPrefetch(t *testing.T, r *releasesOnDemand, repo, cache string) (stri
 	data, err := os.ReadFile(filepath.Join(r.cache, "check-index.json"))
 	mustDo(t, err)
 	mustDo(t, json.Unmarshal(data, &record))
-	env := []string{cache, "HTTPS_PROXY=" + silentListener(t), "NO_PROXY=", "no_proxy=", "CI=true", "GITHUB_ACTIONS=true"}
-	return runDiscovery(t, bundleEmbedding(t, record.Value), repo, env, "prefetch")
+	return runDiscovery(t, bundleEmbedding(t, record.Value), repo, append(silentEnv(t), env...), args...)
+}
+
+// silentEnv sends every HTTPS request through a proxy that never answers.
+func silentEnv(t *testing.T) []string {
+	t.Helper()
+	return []string{"HTTPS_PROXY=" + silentListener(t), "NO_PROXY=", "no_proxy="}
 }
 
 // checkLinesRelease is each line of out that names a check or the checks
