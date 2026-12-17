@@ -199,11 +199,21 @@ func run(args []string) int {
 	if err != nil {
 		return failure(err)
 	}
-	installer, err := distribution.New(installerVersion(), bundleHashes, os.Stderr)
+	installer, err := newInstaller()
 	if err != nil {
 		return failure(err)
 	}
 	return execute(installer, options)
+}
+
+// newInstaller is the installer for this run. As the pre-commit framework's
+// hook, it skips downloads after a silent lookup like any hook.
+func newInstaller() (*distribution.Installer, error) {
+	installer, err := distribution.New(installerVersion(), bundleHashes, os.Stderr)
+	if err == nil && filepath.Base(os.Args[0]) == "pre-commit" {
+		installer.Fills = false
+	}
+	return installer, err
 }
 
 func execute(installer *distribution.Installer, options distribution.Options) int {

@@ -4,6 +4,6 @@
 
 - Fix: every GitHub Actions run downloads checks and describe lines after a lookup times out, as prefetch already did.
 - Fix: this covers `fitness-install --with-checks`, the release job, a plain `fitness` run and on-demand fetches.
-- Fix: hooks still skip the download.
-- Test: 0016.8 installs every check and describe line in a CI job behind a silent proxy, and none from a hook.
-- Docs: requirement 0016.8 covers any CI job filling its cache, where silence skips only hook downloads.
+- Fix: hooks still skip the download, even inside a GitHub job.
+- Test: 0016.8 installs every check and describe line in a CI job behind a silent proxy, and none from a CI hook.
+- Docs: requirement 0016.8 covers CI filling its cache, where silence skips only its hooks' downloads.

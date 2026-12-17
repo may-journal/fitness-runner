@@ -59,7 +59,7 @@ releases
       1. WHEN fitness installs every check
          1. THEN it prints one summary line
          2. THEN it names only a slow or retried or failed check
-      2. WHEN a CI job fills its cache
+      2. WHEN CI fills its cache
          1. THEN `fitness prefetch` replaces smoke
          2. THEN it checks out no history
-         3. THEN silence skips only hook downloads
+         3. THEN silence skips only its hooks' downloads

@@ -345,9 +345,8 @@ func Test0016_8(t *testing.T) {
 		sees(t, out, code, 0, "installed 4 checks in ")
 		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
 	})
-	t.Run("0016.8.2 a CI job and a hook installing checks while GitHub is silent", func(t *testing.T) {
+	t.Run("0016.8.2 `fitness-install --with-checks` in a GitHub job, with a stale cached index and GitHub silent", func(t *testing.T) {
 		t.Parallel()
-		// `fitness-install --with-checks` in a GitHub job, whose cached index is stale and whose index lookup gets no answer.
 		r := serveOnDemand(t)
 		r.publishDescribes(t)
 		r.publish(t, firstIndexOnDemand, time.Now().Add(-time.Hour))
@@ -364,20 +363,24 @@ func Test0016_8(t *testing.T) {
 				t.Errorf("the cache must hold %s's published describe line: %v\n%s", name, err, out)
 			}
 		}
-
-		// A run in a GitHub job, whose index lookup gets no answer, installs and describes every pinned check.
-		r = serveOnDemand(t)
+	})
+	t.Run("0016.8.2 a run in a GitHub job, with GitHub silent on the index", func(t *testing.T) {
+		t.Parallel()
+		r := serveOnDemand(t)
 		r.publishDescribes(t)
 		staged := stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"})
-		out, code = silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true"}, "--policy=external", checksOnDemand)
+		out, code := silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true"}, "--policy=external", checksOnDemand)
 		sees(t, out, code, 1, "md-files ran", "no-fields ran")
 		absentText(t, out, "gave no metadata")
 		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
-
-		// The same run from a hook downloads nothing, to stay quick.
-		r = serveOnDemand(t)
+	})
+	t.Run("0016.8.2 a pre-commit hook in a GitHub job, with GitHub silent on the index", func(t *testing.T) {
+		t.Parallel()
+		r := serveOnDemand(t)
 		r.publishDescribes(t)
-		out, _ = silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir()}, "--policy=external", checksOnDemand)
+		staged := stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"})
+		out, code := silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true", "FITNESS_INTERNAL_HOOK=pre-commit"}, "--policy=external", checksOnDemand)
+		sees(t, out, code, 0, "GitHub did not answer")
 		absent(t, out, "md-files", "no-fields")
 		fetchedOnly(t, r, out)
 	})

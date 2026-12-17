@@ -23,8 +23,8 @@ type Installer struct {
 	// looks up nothing more and, unless it fills, downloads nothing.
 	Unanswered bool
 	// Fills is set when the run fills the cache, as every run under GitHub
-	// Actions and `fitness prefetch` do. A check and its describe line then
-	// download even after a lookup got no answer; a hook keeps skipping.
+	// Actions outside a hook and `fitness prefetch` do. A check and its
+	// describe line then download even after a lookup got no answer.
 	Fills bool
 	Log   io.Writer
 	// pinned lists each pin that resolved to a release, which check sets record.
@@ -51,7 +51,7 @@ func New(version, hashes string, log io.Writer) (*Installer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Installer{Version: version, Hashes: ParseHashes(hashes), Platform: platform, Cache: cache, ReleaseURL: releaseRoot, LatestURL: latestURL(), Client: defaultClient(), Lookup: lookupClient(), Fills: report.Enabled(), Log: log}, nil
+	return &Installer{Version: version, Hashes: ParseHashes(hashes), Platform: platform, Cache: cache, ReleaseURL: releaseRoot, LatestURL: latestURL(), Client: defaultClient(), Lookup: lookupClient(), Fills: report.Enabled() && os.Getenv("FITNESS_INTERNAL_HOOK") == "", Log: log}, nil
 }
 
 func (i *Installer) Install(ctx context.Context, requested string) (string, error) {
