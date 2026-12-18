@@ -4,6 +4,14 @@
 
 Each bug pairs a merged fix or revert PR with the PR that caused it. The score names the checks that would have failed on each causing PR. So every release can show how many real past bugs its checks stop.
 
+## Any repo
+
+Any repo with 20 or more fix and revert PRs on its main branch gets its own set. `sh scripts/bug-set.sh qualify --repo=<owner/name>` counts them in a clone that holds no file contents, and fails below 20. `--root=<clone>` counts in a local clone instead.
+
+Run the script from a fitness-runner checkout with `--root` at a clone of the repo. Build the set, verify each candidate, then commit `bugs/bug-set.json` in that repo, so a private repo's bugs stay private. The script refuses a `--set` or `--out` outside `--root`.
+
+Refresh a set by running `build` again after new fixes merge, then verifying only the new candidates. Score each release into the repo's own `bugs/bug-score.json`. `sh scripts/bug-set.sh rollup <score files>` sums the scores per check without naming a repo, PR or commit, for a public report.
+
 ## Build and verify
 
 `sh scripts/bug-set.sh build --root=<repo>` reads the first-parent history of `origin/main`, else of `HEAD`; `--ref` names another branch. A fix is a squash merge whose title starts `fix:`, `fix(scope):`, `revert:` or `Revert "` and ends `(#N)`. A revert's cause is the commit it names. Any other fix's cause is the PR that last touched most of the code lines the fix changed, by `git blame`.
@@ -86,3 +94,16 @@ Each `results` entry is one pair's score:
 | `broken`      | They fail at the cause and at the fix too.              |
 | `build-error` | They do not build at the cause or at the fix.           |
 | `timeout`     | They ran past `--timeout` at the cause or at the fix.   |
+
+## Rollup
+
+`rollup` prints one JSON object summed over the score files it names:
+
+| Field     | Meaning                                                              |
+| --------- | -------------------------------------------------------------------- |
+| `version` | The format's version, now 1.                                         |
+| `sets`    | How many score files it summed.                                      |
+| `bugs`    | Their `bugs`, summed; `caught`, `testsCaught` and `notScored` too.   |
+| `checks`  | One entry per check in any of them, most caught first, then by name. |
+
+Each `checks` entry holds the check's name in `check`, and in `sets` how many score files ran it. Its `caught` and `failed` are summed over those files.

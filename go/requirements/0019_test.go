@@ -2,6 +2,7 @@ package requirements
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,6 +78,107 @@ func Test0019_2(t *testing.T) {
 			t.Errorf("want the pair's result to keep why fitness failed, whole:\n%s", file)
 		}
 	})
+}
+
+func Test0019_3(t *testing.T) {
+	cases{
+		{"a repo whose history holds 20 fix PRs", func(t *testing.T) {
+			t.Parallel()
+			repo := fixHistory(t, 20)
+			out, code := bugSet(t, repo, nil, "", "qualify")
+			sees(t, out, code, 0, "20 fix and revert PRs: enough for a bug set, which needs 20.")
+			out, code = bugSet(t, repo, nil, "", "build")
+			sees(t, out, code, 0, "20 fix and revert PRs: 20 candidate, 0 verified, 0 dropped.")
+		}},
+	}.run(t)
+}
+
+func Test0019_4(t *testing.T) {
+	cases{
+		{"a repo whose history holds 19 fix PRs", func(t *testing.T) {
+			t.Parallel()
+			out, code := bugSet(t, fixHistory(t, 19), nil, "", "qualify")
+			sees(t, out, code, 1, "19 fix and revert PRs: a bug set needs 20.", "too few fix and revert PRs for a bug set")
+		}},
+	}.run(t)
+}
+
+func Test0019_5(t *testing.T) {
+	cases{
+		{"a repo", func(t *testing.T) {
+			t.Parallel()
+			repo := bugHistory(t)
+			outside := filepath.Join(t.TempDir(), "bug-set.json")
+			out, code := bugSet(t, repo, nil, "", "build", "--set="+outside)
+			sees(t, out, code, 1, "--set and --out must stay inside")
+			if _, err := os.Stat(outside); err == nil {
+				t.Errorf("build wrote a set outside its repo at %s", outside)
+			}
+		}},
+	}.run(t)
+}
+
+func Test0019_6(t *testing.T) {
+	cases{
+		{"the scores of two repos' bug sets", func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			first := scoreOf(t, dir, "first", bugScore{Bugs: 2, Caught: 1, TestsCaught: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 2, Fixes: []int{41}}}})
+			second := scoreOf(t, dir, "second", bugScore{Bugs: 3, Caught: 2, NotScored: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 1, Fixes: []int{7}}, {Check: "go-vet", Caught: 1, Failed: 1, Fixes: []int{9}}}})
+			out, code := bugSet(t, dir, nil, "", "rollup", first, second)
+			sees(t, out, code, 0)
+			var got rolledUp
+			mustDo(t, json.Unmarshal([]byte(out), &got))
+			want := rolledUp{Version: 1, Sets: 2, Bugs: 5, Caught: 3, TestsCaught: 1, NotScored: 1, Checks: []rolledCheck{{"cspell", 2, 2, 3}, {"go-vet", 1, 1, 1}}}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("want the rollup\n%+v\ngot\n%+v", want, got)
+			}
+			for _, private := range []string{"41", "first", "second", "fixes", "results"} {
+				if strings.Contains(out, private) {
+					t.Errorf("a rollup must name no repo, PR or commit, but it holds %q:\n%s", private, out)
+				}
+			}
+		}},
+	}.run(t)
+}
+
+// rolledUp is the rollup's JSON.
+type rolledUp struct {
+	Version, Sets, Bugs, Caught, TestsCaught, NotScored int
+	Checks                                              []rolledCheck
+}
+
+// rolledCheck is one check in the rollup.
+type rolledCheck struct {
+	Check                string
+	Sets, Caught, Failed int
+}
+
+// fixHistory is a repo where PR 1 writes n lines and each of n fix PRs
+// changes one of them.
+func fixHistory(t *testing.T, n int) string {
+	t.Helper()
+	repo := t.TempDir()
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i)
+	}
+	commit(t, repo, map[string]string{"lines.go": strings.Join(lines, "\n") + "\n"}, "feat(lines): write lines (#1)")
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d fixed", i)
+		commit(t, repo, map[string]string{"lines.go": strings.Join(lines, "\n") + "\n"}, fmt.Sprintf("fix(lines): fix line %d (#%d)", i, i+2))
+	}
+	return repo
+}
+
+// scoreOf writes score as dir/name.json and returns its path.
+func scoreOf(t *testing.T, dir, name string, score bugScore) string {
+	t.Helper()
+	path := filepath.Join(dir, name+".json")
+	data, err := json.Marshal(score)
+	mustDo(t, err)
+	mustDo(t, os.WriteFile(path, data, 0o644))
+	return path
 }
 
 // markVerified marks fix 3 verified with its blamed cause and a note.

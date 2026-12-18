@@ -31,3 +31,22 @@ verified past bugs
          4. THEN its file holds each check score on a line of its own
       2. WHEN fitness cannot judge a pair
          1. THEN the pair's result keeps why with no checks
+3. Says a repo has enough fixes
+   1. GIVEN Developer has a repo whose history holds 20 fix PRs
+      1. WHEN I run `sh scripts/bug-set.sh qualify`
+         1. THEN it says the repo has enough fixes for a bug set
+         2. THEN a build of its set holds a pair for each fix
+4. Refuses a repo with too few fixes
+   1. GIVEN Developer has a repo whose history holds 19 fix PRs
+      1. WHEN I run `sh scripts/bug-set.sh qualify`
+         1. THEN it fails with the 20 fixes a bug set needs
+5. Keeps each set in its own repo
+   1. GIVEN Developer has a repo
+      1. WHEN I build its set into a file outside the repo
+         1. THEN it refuses to write the set
+6. Rolls up scores across repos
+   1. GIVEN Developer has the scores of two repos' bug sets
+      1. WHEN I run `sh scripts/bug-set.sh rollup` on them
+         1. THEN it sums each check's caught bugs over both
+         2. THEN it leaves out every repo name
+         3. THEN it leaves out every PR number
