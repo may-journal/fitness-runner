@@ -136,3 +136,18 @@ func pricedSession(t *testing.T, line string, want tokens) {
 		t.Errorf("want each block's fix, timed, to cost the replies before its next allowed run, got:\n%s", line)
 	}
 }
+
+// splitFixes asserts line prices its edit block's fix at first and its
+// stop block's fix at stop, counting no reply in both.
+func splitFixes(t *testing.T, line string, first, stop tokens) {
+	t.Helper()
+	var total loggedSession
+	mustDo(t, json.Unmarshal([]byte(line), &total))
+	got := make([]tokens, 0, len(total.Fixes))
+	for _, fix := range total.Fixes {
+		got = append(got, fix.Tokens)
+	}
+	if fmt.Sprint(got) != fmt.Sprint([]tokens{first, stop}) {
+		t.Errorf("want the edit block's fix to stop at the stop block, got:\n%s", line)
+	}
+}

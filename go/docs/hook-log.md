@@ -38,4 +38,4 @@ At SessionEnd the hook adds a line whose `event` is `SessionEnd`. It holds the s
 
 Each `fixes` entry holds the block's `time`, `event`, `tool` and `checks`. `ms` and `tokens` count to the next run the hook judged and allowed, where every edit tool counts as one tool. Without one, they count to the transcript's last line, and `allowed` is false. A SessionStart only adds context, so it has no entry.
 
-Tokens come from the usage of each reply in the transcript, counted once per reply. A missing or unreadable transcript leaves out `tokens`, `wallMs`, `waitMs` and `fixes`.
+Tokens come from the usage of each reply in the transcript, counted once per reply. A fix stops at the next block, so no reply counts in two fixes. A missing or unreadable transcript leaves out `tokens`, `wallMs`, `waitMs` and `fixes`.

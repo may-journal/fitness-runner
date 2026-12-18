@@ -39,6 +39,20 @@ func Test0018_1(t *testing.T) {
 			t.Errorf("a stop fitness never blocked must log no run when it comes again:\n%s", log)
 		}
 	})
+	t.Run("0018.1.4 a fitness repo, and a stop blocked before an edit block is fixed", func(t *testing.T) {
+		t.Parallel()
+		repo, cache, transcript := example(t, "happyRepo", nil), t.TempDir(), filepath.Join(t.TempDir(), "session.jsonl")
+		appendTranscript(t, transcript, map[string]any{"type": "user", "timestamp": time.Now().UTC(), "message": map[string]any{"role": "user", "content": "Fix the notes."}})
+		write(t, repo, map[string]string{"notes.md": misspelledNote})
+		sessionHook(t, repo, cache, editEvent(repo, "notes.md"), "s4", transcript)
+		addReply(t, transcript, time.Now().UTC(), "m1", tokens{3, 0, 0, 3}, "")
+		sessionHook(t, repo, cache, stopEvent(false), "s4", transcript)
+		addReply(t, transcript, time.Now().UTC(), "m2", tokens{7, 0, 0, 7}, "")
+		out, code := sessionHook(t, repo, cache, map[string]any{"hook_event_name": "SessionEnd"}, "s4", transcript)
+		silentPass(t, out, code)
+		lines := strings.Split(strings.TrimSpace(fiFile(t, filepath.Join(cache, "claude-hooks.jsonl"))), "\n")
+		splitFixes(t, lines[len(lines)-1], tokens{3, 0, 0, 3}, tokens{7, 0, 0, 7})
+	})
 }
 
 // blockedSession runs a session with a wait, a red note and its fix, and

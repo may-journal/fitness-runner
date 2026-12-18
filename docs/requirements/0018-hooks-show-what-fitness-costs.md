@@ -25,3 +25,5 @@ fitness blocks
          1. THEN the log leaves out the transcript's prices
       3. WHEN a stop another hook blocked comes again
          1. THEN the log counts no fitness run for it
+      4. WHEN a block comes before an earlier block is fixed
+         1. THEN the log prices the earlier block only up to the new one

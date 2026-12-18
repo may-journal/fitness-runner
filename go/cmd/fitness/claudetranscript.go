@@ -171,7 +171,8 @@ func (r *transcriptRead) addReply(line replyLine) {
 }
 
 // fix prices block up to the next allowed run of its event and tool family
-// in later, or to the transcript's end.
+// in later, or to the transcript's end. The price stops at the next block,
+// so the fixes never count a reply twice.
 func (r *transcriptRead) fix(block hookLogLine, later []hookLogLine) blockFix {
 	fix := blockFix{Time: block.Time, Event: block.Event, Tool: block.Tool, Checks: block.Checks}
 	end := maxTime(r.last, block.Time)
@@ -181,9 +182,20 @@ func (r *transcriptRead) fix(block hookLogLine, later []hookLogLine) blockFix {
 	if i >= 0 {
 		end, fix.Allowed = later[i].Time, true
 	}
+	end = nextBlock(later, end)
 	fix.Ms = end.Sub(block.Time).Milliseconds()
 	fix.Tokens = r.tokensIn(block.Time, end)
 	return fix
+}
+
+// nextBlock is the time of the first block in later, if it comes before
+// end, or else end.
+func nextBlock(later []hookLogLine, end time.Time) time.Time {
+	i := slices.IndexFunc(later, blocks)
+	if i >= 0 && later[i].Time.Before(end) {
+		return later[i].Time
+	}
+	return end
 }
 
 // tokensIn sums the replies after from, up to and at to.
