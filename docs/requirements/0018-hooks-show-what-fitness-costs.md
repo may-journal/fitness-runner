@@ -40,6 +40,7 @@ fitness blocks
    1. GIVEN Developer works with Claude Code in a fitness repo
       1. WHEN Claude stops on any check's failing example
          1. THEN the block stays within the default `blockBudgetTokens`
+         2. THEN an example that needs no setup blocks the stop
       2. WHEN a block runs past the repo's `blockBudgetTokens`
          1. THEN the block keeps its first findings
          2. THEN the block keeps its closing line

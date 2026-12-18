@@ -44,18 +44,19 @@ func failingExamples(t *testing.T) map[string]string {
 	return examples
 }
 
-// failingRepo stages the example's files, but not its manifest, on an empty
-// first commit. A stop then judges each file as Claude's change.
-func failingRepo(t *testing.T, path string) string {
+// failingRepo stages the example's files but not its manifest on an empty
+// first commit, as Claude's change. setUp says a manifest asks for setup a stop can't give.
+func failingRepo(t *testing.T, path string) (repo string, setUp bool) {
 	t.Helper()
-	repo := t.TempDir()
+	repo = t.TempDir()
 	files := map[string]string{".fitnessrc.json": "{}\n"}
 	maps.Copy(files, archiveFiles(t, path))
+	_, setUp = files[exampleManifest]
 	delete(files, exampleManifest)
 	commit(t, repo, nil, "chore(repo): start the repo")
 	write(t, repo, files)
 	git(t, repo, "add", "-A")
-	return repo
+	return repo, setUp
 }
 
 // archiveFiles reads the files of the txtar archive at path by name. ADR
