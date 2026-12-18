@@ -6,7 +6,7 @@ The log sits in the fitness cache folder. That folder is `$FITNESS_CACHE_DIR`, e
 
 ## Event lines
 
-Each judged event adds one line. So does a stop Claude Code marks active after a block, as an allowed run with no checks:
+Each judged event adds one line. So does a stop Claude Code marks active after a fitness block, as an allowed run with no checks:
 
 | Field           | Meaning                                                                |
 | --------------- | ---------------------------------------------------------------------- |

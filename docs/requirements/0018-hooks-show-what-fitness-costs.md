@@ -23,3 +23,5 @@ fitness blocks
          4. THEN the log prices each block until its tool or stop is allowed again
       2. WHEN a session whose transcript is unreadable ends
          1. THEN the log leaves out the transcript's prices
+      3. WHEN a stop another hook blocked comes again
+         1. THEN the log counts no fitness run for it

@@ -291,7 +291,7 @@ func logHookEvent(in claudeHookInput, result hookResult, judgeErr error, took ti
 	file, err := hookLogFile()
 	switch {
 	case err != nil:
-	case logsRun(in, result, judgeErr):
+	case logsRun(file, in, result, judgeErr):
 		chars := utf8.RuneCountInString(result.reason)
 		appendLogLine(file, hookLogLine{Time: time.Now().UTC(), Session: in.Session, Event: in.Event, Tool: in.Tool,
 			Blocked: result.reason != "", Failed: result.failed, Lines: result.lines, Checks: unique(result.checks),
@@ -305,6 +305,18 @@ func logHookEvent(in claudeHookInput, result hookResult, judgeErr error, took ti
 // copy, which the hook lets through after its block.
 func stopsAgain(in claudeHookInput) bool {
 	return in.StopActive && in.Session != "" && firstDelivery(in.raw)
+}
+
+// stopBlocked reports whether fitness blocked the session's last logged
+// stop. A stop marked active after another hook's block is no fitness run.
+func stopBlocked(file, session string) bool {
+	lines, _ := sessionLines(file, session)
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i].Event == "Stop" {
+			return lines[i].Blocked
+		}
+	}
+	return false
 }
 
 // estimatedTokens is about how many tokens a text of chars characters
@@ -437,6 +449,6 @@ func (t hookTally) add(line hookLogLine) hookTally {
 
 // logsRun reports whether the event gets its own line, as a judged or
 // failed event or a stop run again does.
-func logsRun(in claudeHookInput, result hookResult, judgeErr error) bool {
-	return result.ran || judgeErr != nil || stopsAgain(in)
+func logsRun(file string, in claudeHookInput, result hookResult, judgeErr error) bool {
+	return result.ran || judgeErr != nil || stopsAgain(in) && stopBlocked(file, in.Session)
 }

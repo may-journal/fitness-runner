@@ -28,6 +28,17 @@ func Test0018_1(t *testing.T) {
 			t.Errorf("an unreadable transcript must leave out the transcript's fields and keep the hook's:\n%s", total)
 		}
 	})
+	t.Run("0018.1.3 a fitness repo, and a stop another hook blocked", func(t *testing.T) {
+		t.Parallel()
+		repo, cache := example(t, "happyRepo", nil), t.TempDir()
+		write(t, repo, map[string]string{"notes.md": "A short note.\n"})
+		sessionHook(t, repo, cache, editEvent(repo, "notes.md"), "s3", "")
+		out, code := sessionHook(t, repo, cache, stopEvent(true), "s3", "")
+		silentPass(t, out, code)
+		if log := fiFile(t, filepath.Join(cache, "claude-hooks.jsonl")); strings.Contains(log, `"event":"Stop"`) {
+			t.Errorf("a stop fitness never blocked must log no run when it comes again:\n%s", log)
+		}
+	})
 }
 
 // blockedSession runs a session with a wait, a red note and its fix, and
