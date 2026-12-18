@@ -1,0 +1,18 @@
+#!/bin/sh
+# Builds a bug set from a repo's merged fix and revert PRs, and scores a
+# fitness build against it.
+
+# Usage: sh scripts/bug-set.sh build [--root=<repo>] [--set=<file>] [--ref=<branch>]
+#        sh scripts/bug-set.sh mark [--root=<repo>] [--set=<file>] < verdicts
+#        sh scripts/bug-set.sh score [--root=<repo>] [--fitness=<binary>] [--label=<version>]
+#                                    [--out=<file>] [--test=<command>] [--timeout=<duration>]
+#                                    [-- <fitness args>]
+
+# `fitness docs bug-set` documents each subcommand and both files they write.
+
+# It builds go/cmd/fitness-bugs from this checkout into go/bin and runs it in
+# the folder it was started in, so it needs Go.
+set -eu
+here="$(cd "$(dirname "$0")/.." && pwd)"
+go -C "$here/go" build -o bin/fitness-bugs ./cmd/fitness-bugs
+exec "$here/go/bin/fitness-bugs" "$@"

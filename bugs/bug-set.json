@@ -1,0 +1,1026 @@
+{
+  "version": 1,
+  "bugs": [
+    {
+      "fix": 1314,
+      "fixCommit": "c6974b9de8ad5b9efd250b3f5ce6c85519c10492",
+      "kind": "fix",
+      "cause": 1074,
+      "causeCommit": "52dbb72e514adb3ec102b7665a0578390bb4313e",
+      "blamedLines": 9,
+      "status": "verified",
+      "note": "cause added the probe steps that logged false errors on passing runs"
+    },
+    {
+      "fix": 1310,
+      "fixCommit": "eefe6f5bc53d37e2275f9e9c10b9a2f176c9a765",
+      "kind": "fix",
+      "cause": 963,
+      "causeCommit": "4e6a7c702f7a065cbb40b58adea6f6b463690015",
+      "status": "verified",
+      "note": "cause refused all downloads after a timed-out lookup, outside prefetch too"
+    },
+    {
+      "fix": 1306,
+      "fixCommit": "028829af4b6a6d62332e8b8a1c00cc7b0604fe9a",
+      "kind": "fix",
+      "cause": 963,
+      "causeCommit": "4e6a7c702f7a065cbb40b58adea6f6b463690015",
+      "blamedLines": 6,
+      "status": "verified",
+      "note": "cause added the refusal of every download after an unanswered lookup"
+    },
+    {
+      "fix": 1295,
+      "fixCommit": "21876abd98e1c8d86754e3662cff2d53c5cae521",
+      "kind": "fix",
+      "cause": 1293,
+      "causeCommit": "ffd6047d20817b43ec12adb873c97507ffdf3c03",
+      "blamedLines": 4,
+      "status": "verified",
+      "note": "cause added a parent lookup that failed the whole job when unreadable"
+    },
+    {
+      "fix": 1293,
+      "fixCommit": "ffd6047d20817b43ec12adb873c97507ffdf3c03",
+      "kind": "fix",
+      "cause": 821,
+      "causeCommit": "16954f821ac3c1f588da57837f7c755b6940f9d0",
+      "blamedLines": 3,
+      "status": "dropped",
+      "note": "new rejudge-parent behavior, a feature; blamed PR only shared composite actions"
+    },
+    {
+      "fix": 1273,
+      "fixCommit": "6e384d5430c28839cc78e7ad841750c6386d10e1",
+      "kind": "fix",
+      "cause": 1272,
+      "causeCommit": "087ef8c9837626dd626117893b0dbadd157365ba",
+      "blamedLines": 3,
+      "status": "dropped",
+      "note": "cache keying on the embedded index is an improvement, not a defect"
+    },
+    {
+      "fix": 1271,
+      "fixCommit": "8ca06453a8e70d50b714ee0f1d3a92f49a56e8d9",
+      "kind": "fix",
+      "cause": 222,
+      "causeCommit": "01c64e6603872b9fbfe23cafd4897f5b71971f80",
+      "blamedLines": 13,
+      "status": "dropped",
+      "note": "new not-run message, a feature; blamed PR was a refactor"
+    },
+    {
+      "fix": 1270,
+      "fixCommit": "b3d162dcb3c32844b5d66d1df9f3c4ca95b7a1fc",
+      "kind": "fix",
+      "cause": 963,
+      "causeCommit": "4e6a7c702f7a065cbb40b58adea6f6b463690015",
+      "blamedLines": 6,
+      "status": "verified",
+      "note": "cause added index and download reads with no retry on GitHub failures"
+    },
+    {
+      "fix": 1252,
+      "fixCommit": "bb988fbf4ca01571bf8fefdf90b9ec5a94b3ed38",
+      "kind": "fix",
+      "cause": 311,
+      "causeCommit": "63b2bff955c53b598b3cc3b46bf524dd5aa56037",
+      "status": "verified",
+      "note": "unique lookup returned nothing for overloads since first written"
+    },
+    {
+      "fix": 1251,
+      "fixCommit": "2191b7600e3df083c4415592b313181b9422cc59",
+      "kind": "fix",
+      "cause": 376,
+      "causeCommit": "a196ee7e7099c0cd52b70d6fbc680409a2861de8",
+      "status": "verified",
+      "note": "bare names resolved only at top level since member keys came in"
+    },
+    {
+      "fix": 1246,
+      "fixCommit": "7ce769c34d93a5d26ac92ec2543d3e35841395d3",
+      "kind": "fix",
+      "cause": 1177,
+      "causeCommit": "9ff4c10995a17b07753b6c220153a28170b7ddc1",
+      "blamedLines": 7,
+      "status": "verified",
+      "note": "cause added the run budget that counted test runner time"
+    },
+    {
+      "fix": 1245,
+      "fixCommit": "37f6a9819ef5056226ec1d95bb640239326c12cc",
+      "kind": "fix",
+      "cause": 1238,
+      "causeCommit": "720a7a8d0f80b3dae4d14049041c0c12d6e68691",
+      "blamedLines": 4,
+      "status": "dropped",
+      "note": "adapts to a GitHub API change, not a flaw in the blamed PR"
+    },
+    {
+      "fix": 1240,
+      "fixCommit": "b4fe851d0cfeed5346327e8109596d9c978a8ef0",
+      "kind": "fix",
+      "cause": 202,
+      "causeCommit": "2dff043d15678652e0efac0e3fb8db57843f6045",
+      "status": "verified",
+      "note": "cause added the Swift file hashing that timed out on large checkouts"
+    },
+    {
+      "fix": 1238,
+      "fixCommit": "720a7a8d0f80b3dae4d14049041c0c12d6e68691",
+      "kind": "fix",
+      "cause": 1210,
+      "causeCommit": "c3632630650a14af66bec024a5809163620bf42b",
+      "blamedLines": 18,
+      "status": "verified",
+      "note": "cause added the running-check and own-job handling that stalled merges"
+    },
+    {
+      "fix": 1235,
+      "fixCommit": "07355606993a16cb3cc879ad9256c969db99e9e6",
+      "kind": "fix",
+      "cause": 640,
+      "causeCommit": "362d6742e7d9b951e5c19d62e22d3758d9db00e3",
+      "blamedLines": 11,
+      "status": "verified",
+      "note": "cause made an unanswered Plan gate pass the push as info"
+    },
+    {
+      "fix": 1234,
+      "fixCommit": "151ff8a47b182fe80a71a63e1ec04bac0b4c7bbe",
+      "kind": "fix",
+      "cause": 376,
+      "causeCommit": "a196ee7e7099c0cd52b70d6fbc680409a2861de8",
+      "status": "verified",
+      "note": "base choice ignored rewritten bases after stack rebases from the start"
+    },
+    {
+      "fix": 1227,
+      "fixCommit": "30f1bd94dc271e1d6ecf6fb7f59552967aab2660",
+      "kind": "fix",
+      "cause": 376,
+      "causeCommit": "a196ee7e7099c0cd52b70d6fbc680409a2861de8",
+      "status": "verified",
+      "note": "cause added member keys using only the last owner name"
+    },
+    {
+      "fix": 1225,
+      "fixCommit": "6a7f9a59451b4b510ab28751d79c715230108d34",
+      "kind": "fix",
+      "cause": 62,
+      "causeCommit": "630329ca2f29100d0d75ebb88c1f711cd222afe0",
+      "status": "verified",
+      "note": "cause wrote the section error with a hard-coded article"
+    },
+    {
+      "fix": 1224,
+      "fixCommit": "486760775920fffcffa7e7dc64e4ad8e37dfc5b7",
+      "kind": "fix",
+      "cause": 1050,
+      "causeCommit": "b9dd6444d91003ec457729300c584d07c0465d8b",
+      "status": "verified",
+      "note": "cause added on-demand fetch state that side-by-side checks used unguarded"
+    },
+    {
+      "fix": 1216,
+      "fixCommit": "cd016d7d6e79c46046951cd31bfb1d77cc0d1d74",
+      "kind": "fix",
+      "cause": 1162,
+      "causeCommit": "4b147a6be92f85a110fbb45a565a02f608d8d93a",
+      "blamedLines": 14,
+      "status": "dropped",
+      "note": "lets approved Bugs pass and adds refusal reasons, a rule change"
+    },
+    {
+      "fix": 1210,
+      "fixCommit": "c3632630650a14af66bec024a5809163620bf42b",
+      "kind": "fix",
+      "cause": 550,
+      "causeCommit": "04b8d741b6e3fbaad6cf128dc0992d55cb6d121a",
+      "status": "verified",
+      "note": "cause counted cancelled duplicate runs as failures in stack merges"
+    },
+    {
+      "fix": 1206,
+      "fixCommit": "1f657b9a1a0aff8334175a0f33f4dc57250c04a7",
+      "kind": "fix",
+      "cause": 376,
+      "causeCommit": "a196ee7e7099c0cd52b70d6fbc680409a2861de8",
+      "status": "verified",
+      "note": "base choice logic began there; blamed PR only condensed comments"
+    },
+    {
+      "fix": 1199,
+      "fixCommit": "1912e4b9e1d17deb23e53db5f5a03b9020efe0e3",
+      "kind": "fix",
+      "cause": 829,
+      "causeCommit": "bd355490939ace9bfab8a607fb79c94aacc01100",
+      "blamedLines": 3,
+      "status": "dropped",
+      "note": "new runner-label setting, a feature rather than a defect"
+    },
+    {
+      "fix": 1195,
+      "fixCommit": "2e3484c378516bb41b31ac43dfcb69052909aa12",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 1190,
+      "fixCommit": "90878ee624037e98740a253fd08a8530f27da620",
+      "kind": "fix",
+      "cause": 475,
+      "causeCommit": "e2c88c129837ca02b21bc363d375ee77c129a8b0",
+      "blamedLines": 1,
+      "status": "verified",
+      "note": "cause wrote the issue listing query without titles"
+    },
+    {
+      "fix": 1162,
+      "fixCommit": "4b147a6be92f85a110fbb45a565a02f608d8d93a",
+      "kind": "fix",
+      "cause": 920,
+      "causeCommit": "d8dec0121d7d7d939d5f7bc586902461d4d0a4d6",
+      "blamedLines": 3,
+      "status": "dropped",
+      "note": "refusing an agent's own approval is a policy change"
+    },
+    {
+      "fix": 1131,
+      "fixCommit": "375e856c84fc0034a24f3695204bf32d8c8626c1",
+      "kind": "fix",
+      "cause": 448,
+      "causeCommit": "bc27bf561578dfdc8a8b337023ba1101286b95a7",
+      "blamedLines": 3,
+      "status": "dropped",
+      "note": "retry on outages is new resilience; blamed PR is unrelated"
+    },
+    {
+      "fix": 1086,
+      "fixCommit": "ac49fff0c820673ee130a6163ce3652a4286d2fa",
+      "kind": "fix",
+      "cause": 358,
+      "causeCommit": "33b2718bb4ec2aee7b4054157e5caebfbca69c02",
+      "status": "verified",
+      "note": "cause added a one-entry count that failed stacked PRs"
+    },
+    {
+      "fix": 1062,
+      "fixCommit": "33ffa6e023de63ae6e98e5aa4b470aa9fa76f6a5",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 1029,
+      "fixCommit": "fdb22b2b66f7528076e786f6480c647933b97a13",
+      "kind": "fix",
+      "cause": 1010,
+      "causeCommit": "8fb45b93c800faec4082c2eb829ee707c21a1813",
+      "blamedLines": 3,
+      "status": "verified",
+      "note": "cause's fetch list left out the GitHub commands"
+    },
+    {
+      "fix": 1024,
+      "fixCommit": "75fc1444b43ed58e726d8a28b1992a894128b432",
+      "kind": "fix",
+      "cause": 1010,
+      "causeCommit": "8fb45b93c800faec4082c2eb829ee707c21a1813",
+      "blamedLines": 3,
+      "status": "verified",
+      "note": "cause fetched checks but never handed the folder to the child process"
+    },
+    {
+      "fix": 1012,
+      "fixCommit": "db1a2e033e30a86265b013f0e176f128c277b9f9",
+      "kind": "fix",
+      "cause": 985,
+      "causeCommit": "8ff13aff634824b1fced2dd5609d7b5fe36af634",
+      "status": "verified",
+      "note": "removing built-in checks made the dropped checks-folder variable matter"
+    },
+    {
+      "fix": 1010,
+      "fixCommit": "8fb45b93c800faec4082c2eb829ee707c21a1813",
+      "kind": "fix",
+      "cause": 176,
+      "causeCommit": "a55ad3014aba159bbe380b180348c34641142275",
+      "blamedLines": 5,
+      "status": "dropped",
+      "note": "new fetch capability; blamed PR only touched version lines"
+    },
+    {
+      "fix": 1004,
+      "fixCommit": "32c488d32a1ec7dd10f8d0405120ba0d9235382d",
+      "kind": "fix",
+      "cause": 985,
+      "causeCommit": "8ff13aff634824b1fced2dd5609d7b5fe36af634",
+      "status": "verified",
+      "note": "built-in checks removal broke the release download check"
+    },
+    {
+      "fix": 1000,
+      "fixCommit": "908724ce47012489486a6f38122a7aa5279ffe45",
+      "kind": "fix",
+      "cause": 985,
+      "causeCommit": "8ff13aff634824b1fced2dd5609d7b5fe36af634",
+      "status": "verified",
+      "note": "built-in removal left checks uninstalled without a checkout"
+    },
+    {
+      "fix": 984,
+      "fixCommit": "1f6f6c2eeb3ddcaefc499e0f02bc955e9ebb3f48",
+      "kind": "fix",
+      "cause": 969,
+      "causeCommit": "12ffa820b0a961a654d1d762fd73cbddd88ade08",
+      "status": "verified",
+      "note": "hooks started installing checks everywhere, slowing commits behind a slow proxy"
+    },
+    {
+      "fix": 982,
+      "fixCommit": "2ef6d106d25add7304202b4da5bc1b58d3dff9e0",
+      "kind": "fix",
+      "cause": 823,
+      "causeCommit": "ec170f44d8188807c74a52542eb8c5b9c9cbcf95",
+      "status": "verified",
+      "note": "cause built the PR head commit, which vanishes after merge"
+    },
+    {
+      "fix": 973,
+      "fixCommit": "68c6869c01f6f010fcb46230cd68eb5f2292ae2b",
+      "kind": "fix",
+      "cause": 966,
+      "causeCommit": "40d4b56e76a244be1f5eac6e3f4ddab00ee3092b",
+      "blamedLines": 5,
+      "status": "verified",
+      "note": "cause judged silently beside an installed copy"
+    },
+    {
+      "fix": 934,
+      "fixCommit": "581fa7c351f155aa5c029179076a242dd8d1c166",
+      "kind": "fix",
+      "cause": 931,
+      "causeCommit": "eb0488a2c9dd744d8473d9593041db8b6293e53f",
+      "blamedLines": 5,
+      "status": "verified",
+      "note": "cause's engine-less stub failed instead of saying it could not judge"
+    },
+    {
+      "fix": 920,
+      "fixCommit": "d8dec0121d7d7d939d5f7bc586902461d4d0a4d6",
+      "kind": "fix",
+      "cause": 654,
+      "causeCommit": "5b15c4bbf1326e5564e5fd90934c6c79567e5452",
+      "blamedLines": 5,
+      "status": "dropped",
+      "note": "approval wording rule change, not a defect"
+    },
+    {
+      "fix": 904,
+      "fixCommit": "f9266a0a18894ef80ae8f70e3c5f6b76e2a3aca2",
+      "kind": "fix",
+      "cause": 903,
+      "causeCommit": "3941df569e527b650e9a3bb40b57bff2bc2c51c0",
+      "blamedLines": 17,
+      "status": "verified",
+      "note": "cause restamped the mark and skipped a real repeat Stop"
+    },
+    {
+      "fix": 898,
+      "fixCommit": "9bb93e66a7e0cf3d9aa606460ce78a65376fef49",
+      "kind": "fix",
+      "cause": 852,
+      "causeCommit": "ed2fee974fbde5fa7368695f2e1b2d2961b301c9",
+      "blamedLines": 14,
+      "status": "verified",
+      "note": "the shared total clock starved the second stage's fast checks"
+    },
+    {
+      "fix": 887,
+      "fixCommit": "33e634f3df2cf5544a6b8ccafde4e4e994d67cf4",
+      "kind": "fix",
+      "cause": 852,
+      "causeCommit": "ed2fee974fbde5fa7368695f2e1b2d2961b301c9",
+      "status": "verified",
+      "note": "a stopped late-start check reported less than the shared total"
+    },
+    {
+      "fix": 883,
+      "fixCommit": "174e6afebd18c4e6eb5b1df7f9effaf0eac72cbe",
+      "kind": "fix",
+      "cause": 518,
+      "causeCommit": "6cb5ffecae7030a371cfe59ff432142155e422bf",
+      "status": "verified",
+      "note": "the shared workflow shipped without the compare-link rewrite"
+    },
+    {
+      "fix": 838,
+      "fixCommit": "d5bf3e6218d2dcae382c113e5415113ce6b09010",
+      "kind": "fix",
+      "cause": 651,
+      "causeCommit": "554f2d900091ccc95d6a6f7f88c529a7250d146d",
+      "blamedLines": 33,
+      "status": "dropped",
+      "note": "adds new YAML validation to the check, a feature"
+    },
+    {
+      "fix": 829,
+      "fixCommit": "bd355490939ace9bfab8a607fb79c94aacc01100",
+      "kind": "fix",
+      "cause": 827,
+      "causeCommit": "46080fb212ec74af97069ee8e98ca6d77d323db5",
+      "blamedLines": 3,
+      "status": "verified",
+      "note": "cause wrote runs-on JSON with colon-space, invalid YAML"
+    },
+    {
+      "fix": 823,
+      "fixCommit": "ec170f44d8188807c74a52542eb8c5b9c9cbcf95",
+      "kind": "fix",
+      "cause": 821,
+      "causeCommit": "16954f821ac3c1f588da57837f7c755b6940f9d0",
+      "blamedLines": 1,
+      "status": "verified",
+      "note": "composite actions made review events build a merge commit it could not fetch"
+    },
+    {
+      "fix": 789,
+      "fixCommit": "6771e11bcd602752cc4bfe9b85097b5f9ff5d5e2",
+      "kind": "fix",
+      "cause": 376,
+      "causeCommit": "a196ee7e7099c0cd52b70d6fbc680409a2861de8",
+      "blamedLines": 13,
+      "status": "dropped",
+      "note": "blamed PR unrelated; true cause not quickly found"
+    },
+    {
+      "fix": 786,
+      "fixCommit": "88ba47e2bbc3b4b8b8a1967b980515e701d490ea",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 778,
+      "fixCommit": "31f64f593ea90b1a29ea6ed8cd73282f56f4f3b8",
+      "kind": "fix",
+      "cause": 744,
+      "causeCommit": "fb9c213f8b32a9604ecb741fc26c131b5b885b9f",
+      "blamedLines": 9,
+      "status": "dropped",
+      "note": "performance tuning across many causes, not one introducing PR"
+    },
+    {
+      "fix": 777,
+      "fixCommit": "993d03c858d543a1502e26a0fac0b6a90afe5357",
+      "kind": "fix",
+      "cause": 754,
+      "causeCommit": "16f0f885f7b456c311a555c5265efd9873087720",
+      "blamedLines": 4,
+      "status": "verified",
+      "note": "fragment rule wrongly failed comments that were only a link or quote"
+    },
+    {
+      "fix": 766,
+      "fixCommit": "f366b68649cd17f514400ab08c7e8c1c758149f9",
+      "kind": "fix",
+      "cause": 730,
+      "causeCommit": "55d95b95a43a825f711e4f6daa1c90219ace4451",
+      "blamedLines": 5,
+      "status": "verified",
+      "note": "cause added a lowercased directive match that skipped prose"
+    },
+    {
+      "fix": 718,
+      "fixCommit": "160cdacd5d23c62aefa377092433d03c672e15c0",
+      "kind": "fix",
+      "cause": 700,
+      "causeCommit": "2d76275d2ebbad08f62758e74bf5330e6837ffe6",
+      "blamedLines": 2,
+      "status": "dropped",
+      "note": "gap predates the blamed PR; its origin has no PR number"
+    },
+    {
+      "fix": 714,
+      "fixCommit": "acddfa680cd5d1d3f86f4a6e87af6baf0977ede5",
+      "kind": "fix",
+      "cause": 600,
+      "causeCommit": "1c793afa9491edf1bf3c50e6a9596911e75248a6",
+      "blamedLines": 8,
+      "status": "dropped",
+      "note": "the count of 0 predates the cause, which only reshaped lines"
+    },
+    {
+      "fix": 703,
+      "fixCommit": "6d9f39febba4803e777ab9ad6e3a5458893ca985",
+      "kind": "fix",
+      "cause": 167,
+      "causeCommit": "2aa78e27694fcb36f044637592283f62e5c558ee",
+      "blamedLines": 5,
+      "status": "verified",
+      "note": "cause made every tracked file reach Prettier, symlinks included"
+    },
+    {
+      "fix": 685,
+      "fixCommit": "a36ed31a45b3e50befd74e512ad42019cb261dd3",
+      "kind": "fix",
+      "cause": 454,
+      "causeCommit": "f7adb30c85e5acf1e5e42f37fc1cca49a17d6826",
+      "blamedLines": 1,
+      "status": "dropped",
+      "note": "missing dictionary words, unrelated to the blamed PR"
+    },
+    {
+      "fix": 675,
+      "fixCommit": "b6fe0e3f9fc1f7f1ddafaee8f24b1cdd0d80b543",
+      "kind": "fix",
+      "cause": 155,
+      "causeCommit": "42b18f8a1997ae78e77100900eeda77d2355b872",
+      "status": "verified",
+      "note": "cause added the open PR read that hangs behind a silent proxy"
+    },
+    {
+      "fix": 654,
+      "fixCommit": "5b15c4bbf1326e5564e5fd90934c6c79567e5452",
+      "kind": "fix",
+      "cause": 639,
+      "causeCommit": "62aed2451d1eadefac631e0b3c00d3c2c469ae33",
+      "blamedLines": 11,
+      "status": "dropped",
+      "note": "tightening the approver rule is a policy change"
+    },
+    {
+      "fix": 631,
+      "fixCommit": "b29fcefc5bd8bf081e587a9c0185dc15a268083b",
+      "kind": "fix",
+      "cause": 222,
+      "causeCommit": "01c64e6603872b9fbfe23cafd4897f5b71971f80",
+      "blamedLines": 3,
+      "status": "verified",
+      "note": "cause made pr-check judge the replayed event payload"
+    },
+    {
+      "fix": 605,
+      "fixCommit": "e0f10050b266a22698522ef4188de16d683d1713",
+      "kind": "fix",
+      "cause": 110,
+      "causeCommit": "4ffeb7fdd6a263abf8ff9eb7cd48ec8622af82d3",
+      "blamedLines": 3,
+      "status": "verified",
+      "note": "cause wrote hooks that run a bare fitness"
+    },
+    {
+      "fix": 592,
+      "fixCommit": "e5e3ade3b890c13b7c82e89cf922ff5483962484",
+      "kind": "fix",
+      "cause": 64,
+      "causeCommit": "44abaa3686a883e8e5927998f8845073ea84d24b",
+      "blamedLines": 6,
+      "status": "dropped",
+      "note": "adapts to a new formatter version; cause unclear"
+    },
+    {
+      "fix": 564,
+      "fixCommit": "2e3b8be08e52fd9e1f894a6430fc780cf24fde37",
+      "kind": "fix",
+      "cause": 558,
+      "causeCommit": "b8a3cc335a3231358d9d8e6901212d4147362198",
+      "blamedLines": 12,
+      "status": "verified",
+      "note": "cause's check missed ternary and interpolation literals"
+    },
+    {
+      "fix": 555,
+      "fixCommit": "7ea9ca2e094321809089f62f25f738e303f97886",
+      "kind": "fix",
+      "cause": 552,
+      "causeCommit": "676c1a285262e991b420a281a21b7c141cd00aef",
+      "blamedLines": 4,
+      "status": "verified",
+      "note": "cause used the approver token with no early check"
+    },
+    {
+      "fix": 554,
+      "fixCommit": "a571538f19ca34bb6065a6fdccfe2308ef274223",
+      "kind": "fix",
+      "cause": 390,
+      "causeCommit": "1e628ae5f20aa0a17b748007e398e135c2628b49",
+      "blamedLines": 13,
+      "status": "verified",
+      "note": "cause linked release PR changes to a tag that did not exist yet"
+    },
+    {
+      "fix": 552,
+      "fixCommit": "676c1a285262e991b420a281a21b7c141cd00aef",
+      "kind": "fix",
+      "cause": 542,
+      "causeCommit": "0340dea3b4becb65a038109051004443d9b1d630",
+      "blamedLines": 36,
+      "status": "verified",
+      "note": "cause approved with an App whose approval does not count"
+    },
+    {
+      "fix": 540,
+      "fixCommit": "7ec79523277637b2d4f18a86bf5240358d387a5a",
+      "kind": "fix",
+      "cause": 512,
+      "causeCommit": "44615aa7e247fa671641468cc9ce6cb7cdccb88c",
+      "blamedLines": 13,
+      "status": "dropped",
+      "note": "mixed reliability and feature work; blamed PR not the source"
+    },
+    {
+      "fix": 522,
+      "fixCommit": "ab6bdeda7fb00d5c38af98c36b1270f0d02886e5",
+      "kind": "fix",
+      "cause": 512,
+      "causeCommit": "44615aa7e247fa671641468cc9ce6cb7cdccb88c",
+      "blamedLines": 2,
+      "status": "verified",
+      "note": "cause skipped only by base branch, still failing moved stacked PRs"
+    },
+    {
+      "fix": 516,
+      "fixCommit": "469c85d55fcc70d4db356980d702a32ab85f80db",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 512,
+      "fixCommit": "44615aa7e247fa671641468cc9ce6cb7cdccb88c",
+      "kind": "fix",
+      "cause": 131,
+      "causeCommit": "7d8baafe01a8ea724156990ea008d37a65e85cdd",
+      "status": "verified",
+      "note": "the workflow hosted here ran auto-merge on stacked PRs and failed"
+    },
+    {
+      "fix": 503,
+      "fixCommit": "10b40b7fd739bcc6e17acac4afd144dfab3446ff",
+      "kind": "fix",
+      "cause": 176,
+      "causeCommit": "a55ad3014aba159bbe380b180348c34641142275",
+      "blamedLines": 15,
+      "status": "verified",
+      "note": "cause added the unauthenticated latest release lookup that hit limits"
+    },
+    {
+      "fix": 494,
+      "fixCommit": "a4ec96beb80cd704ee251edb2e6edec534a055e6",
+      "kind": "fix",
+      "cause": 222,
+      "causeCommit": "01c64e6603872b9fbfe23cafd4897f5b71971f80",
+      "blamedLines": 8,
+      "status": "verified",
+      "note": "cause counted verdict markers from any commenter"
+    },
+    {
+      "fix": 491,
+      "fixCommit": "7c10d7483465376f02da287c725f628de1367f82",
+      "kind": "fix",
+      "cause": 481,
+      "causeCommit": "c9bfaa7bf952d0d1bc14bad8a373cfcebf29e018",
+      "blamedLines": 20,
+      "status": "verified",
+      "note": "cause skipped any comment carrying a fitness marker"
+    },
+    {
+      "fix": 489,
+      "fixCommit": "e5edf000862ceb764ce1113f0e0ac56cd2f6ce13",
+      "kind": "fix",
+      "cause": 478,
+      "causeCommit": "074aa1560d3fed5fec34b1ac0e48b8db71600bc4",
+      "blamedLines": 21,
+      "status": "verified",
+      "note": "cause added Go caches with colliding keys saved everywhere"
+    },
+    {
+      "fix": 483,
+      "fixCommit": "d7d9e587a7a5043c59d61865a65dd371a50ba90e",
+      "kind": "fix",
+      "cause": 474,
+      "causeCommit": "393ffa08454ae27c6fb41d68ac6f90a58a579a5e",
+      "blamedLines": 4,
+      "status": "verified",
+      "note": "cause removed the exemption, leaving no way to fix a failing test"
+    },
+    {
+      "fix": 474,
+      "fixCommit": "393ffa08454ae27c6fb41d68ac6f90a58a579a5e",
+      "kind": "fix",
+      "cause": 298,
+      "causeCommit": "2e7e45f0760995e674c4abe250dcdfbea8a7fdca",
+      "blamedLines": 185,
+      "status": "dropped",
+      "note": "removing an exemption trailer is a policy change"
+    },
+    {
+      "fix": 450,
+      "fixCommit": "20e4165510e1f5d2f2419a45ce383ca79126df2b",
+      "kind": "fix",
+      "cause": 447,
+      "causeCommit": "396e163ad21b7e4d82ee2eda15eb7839d535507c",
+      "blamedLines": 68,
+      "status": "verified",
+      "note": "cause added the slow Gradle compile plan with a long timeout"
+    },
+    {
+      "fix": 448,
+      "fixCommit": "bc27bf561578dfdc8a8b337023ba1101286b95a7",
+      "kind": "fix",
+      "cause": 222,
+      "causeCommit": "01c64e6603872b9fbfe23cafd4897f5b71971f80",
+      "blamedLines": 7,
+      "status": "verified",
+      "note": "cause's Plan lookup failed when the Plan moved repos"
+    },
+    {
+      "fix": 447,
+      "fixCommit": "396e163ad21b7e4d82ee2eda15eb7839d535507c",
+      "kind": "fix",
+      "cause": 426,
+      "causeCommit": "4c06e509e05030efb83ad120373849e17887cbab",
+      "blamedLines": 85,
+      "status": "verified",
+      "note": "cause shipped the Java module with the bugs the trial found"
+    },
+    {
+      "fix": 436,
+      "fixCommit": "3511b4ca03d9be2a11ac28211273a1743539f841",
+      "kind": "fix",
+      "cause": 434,
+      "causeCommit": "cfc7d217c4b12a4a9a9e356714fd46f6f5558e8b",
+      "blamedLines": 58,
+      "status": "verified",
+      "note": "cause added aggregate coverage matching that mismatched modules"
+    },
+    {
+      "fix": 434,
+      "fixCommit": "cfc7d217c4b12a4a9a9e356714fd46f6f5558e8b",
+      "kind": "fix",
+      "cause": 429,
+      "causeCommit": "b2c12b6c001633951de475028d9d6b8da9b853d1",
+      "blamedLines": 13,
+      "status": "verified",
+      "note": "cause judged coverage ignoring modules aggregate reports miss"
+    },
+    {
+      "fix": 433,
+      "fixCommit": "09ac57959cadad14e5699375d6a8ac503384599a",
+      "kind": "fix",
+      "cause": 431,
+      "causeCommit": "95a764a6615f3a299f7be501cd0e72fd33570055",
+      "blamedLines": 63,
+      "status": "verified",
+      "note": "cause's Java reader misread nested types, main methods and hex"
+    },
+    {
+      "fix": 412,
+      "fixCommit": "7b4b6b056ed89c6b6eab2b4528ad4c5e5a1a6b9f",
+      "kind": "fix",
+      "cause": 396,
+      "causeCommit": "1dc268c3d9c620dc7cc3a3c54db5bc282bfd9731",
+      "blamedLines": 22,
+      "status": "verified",
+      "note": "cause added a --blob run whose default always failed"
+    },
+    {
+      "fix": 389,
+      "fixCommit": "06c8cef2d27b70aa69948fee7973958742336ee8",
+      "kind": "fix",
+      "cause": 376,
+      "causeCommit": "a196ee7e7099c0cd52b70d6fbc680409a2861de8",
+      "blamedLines": 10,
+      "status": "dropped",
+      "note": "blamed PR did not touch the commit check; origin not found"
+    },
+    {
+      "fix": 383,
+      "fixCommit": "8267a706cedfe813bf53e452750c5dd9978e03df",
+      "kind": "fix",
+      "cause": 99,
+      "causeCommit": "663490881a0ae63e1616e5904eddaaed2c4d4923",
+      "blamedLines": 20,
+      "status": "dropped",
+      "note": "blamed PR only defined template helpers later moved"
+    },
+    {
+      "fix": 339,
+      "fixCommit": "224a7d48a26d54c3d50ed4ca59104edb82a1a496",
+      "kind": "fix",
+      "cause": 311,
+      "causeCommit": "63b2bff955c53b598b3cc3b46bf524dd5aa56037",
+      "blamedLines": 3,
+      "status": "verified",
+      "note": "cause's product filter dropped generated-marked manifests"
+    },
+    {
+      "fix": 276,
+      "fixCommit": "f801ac60d2cb6cea9ddfb4b28dd24731cb067c1e",
+      "kind": "fix",
+      "cause": 204,
+      "causeCommit": "c6ba991cd1e6376aa7644ba3f6b46ea2c5c5c0df",
+      "blamedLines": 30,
+      "status": "verified",
+      "note": "cause's ownership check looked only at changed files"
+    },
+    {
+      "fix": 254,
+      "fixCommit": "e171b86da0b0346f5fe9feb7f15b8e68bec11c99",
+      "kind": "fix",
+      "cause": 152,
+      "causeCommit": "020cded2c875d547f3401c536244a34363da511b",
+      "blamedLines": 1,
+      "status": "dropped",
+      "note": "pinning callers to a release line is policy, not a defect"
+    },
+    {
+      "fix": 246,
+      "fixCommit": "4b7b2d8c8e81163717425a5c0cfe12e442b95d2c",
+      "kind": "fix",
+      "cause": 188,
+      "causeCommit": "43933bb12805f8b7a22ffbfd6ea786916c4798fa",
+      "blamedLines": 1,
+      "status": "verified",
+      "note": "cause's heading pattern rejected linked version headings"
+    },
+    {
+      "fix": 235,
+      "fixCommit": "6d8db95a29f5f7699fcdf73f2be785e38879b5ff",
+      "kind": "fix",
+      "cause": 222,
+      "causeCommit": "01c64e6603872b9fbfe23cafd4897f5b71971f80",
+      "status": "verified",
+      "note": "cause made smoke jobs need a token the release never passed"
+    },
+    {
+      "fix": 193,
+      "fixCommit": "fc22abc5ef7cdba5cde213ca1a3a3dca1f54e1ac",
+      "kind": "fix",
+      "cause": 176,
+      "causeCommit": "a55ad3014aba159bbe380b180348c34641142275",
+      "blamedLines": 12,
+      "status": "verified",
+      "note": "cause's installer ran the runner without bundle tools on PATH"
+    },
+    {
+      "fix": 170,
+      "fixCommit": "a9b9b5e8bb936b626b3d72080f5af905af16533e",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 163,
+      "fixCommit": "9a468b33289cadfc8f3cb629e6e77812f4df866c",
+      "kind": "fix",
+      "cause": 29,
+      "causeCommit": "4c75901f2f86f2c60f87bea06d5f4521b288f772",
+      "blamedLines": 1,
+      "status": "dropped",
+      "note": "blamed line unrelated; plugin lookup origin not found"
+    },
+    {
+      "fix": 150,
+      "fixCommit": "4e025275b19cb75fbdcbb49f80a590344353b973",
+      "kind": "fix",
+      "cause": 131,
+      "causeCommit": "7d8baafe01a8ea724156990ea008d37a65e85cdd",
+      "blamedLines": 2,
+      "status": "verified",
+      "note": "cause relied on a ready event the org ruleset never starts"
+    },
+    {
+      "fix": 146,
+      "fixCommit": "f53a31dd9b0368713609fc45d8db750aa317a717",
+      "kind": "fix",
+      "cause": 107,
+      "causeCommit": "30d745bd62afc2c5a585b63a401ecf8ac35e984c",
+      "blamedLines": 5,
+      "status": "dropped",
+      "note": "installing a linter on Linux is a capability change"
+    },
+    {
+      "fix": 142,
+      "fixCommit": "d2d9937f75020fb96410fe9933d407dd0419a077",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 133,
+      "fixCommit": "913ff260da871d4d037090c1d9ed81f73c1afa59",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 127,
+      "fixCommit": "15a68f8c9eea6184ee5d45f6ae9d2ccfa56fdaee",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 122,
+      "fixCommit": "06a7eff88c303da816c0f1e0a55c3cc3d45c23f7",
+      "kind": "fix",
+      "cause": 116,
+      "causeCommit": "824477f941f5048f64ef6022d823b17d6265a077",
+      "blamedLines": 4,
+      "status": "verified",
+      "note": "cause read comment bodies in a form that could not decode"
+    },
+    {
+      "fix": 119,
+      "fixCommit": "07011d2126c0e2f6859c8d53a68edbdf711262e8",
+      "kind": "fix",
+      "cause": 89,
+      "causeCommit": "9b899af15aa09f59efab0a068d9571daa78cc8ee",
+      "status": "verified",
+      "note": "switching the default to main exposed stale proxy-cached builds"
+    },
+    {
+      "fix": 112,
+      "fixCommit": "77042059a6cb9effe9b893e5c4c94e5494f3e47a",
+      "kind": "fix",
+      "cause": 110,
+      "causeCommit": "4ffeb7fdd6a263abf8ff9eb7cd48ec8622af82d3",
+      "blamedLines": 7,
+      "status": "verified",
+      "note": "cause gated every commit in pre-push, not only those not yet pushed"
+    },
+    {
+      "fix": 89,
+      "fixCommit": "9b899af15aa09f59efab0a068d9571daa78cc8ee",
+      "kind": "fix",
+      "cause": 84,
+      "causeCommit": "cb2e61209d240d12caba353b93bc07b7bdccf7a1",
+      "blamedLines": 4,
+      "status": "verified",
+      "note": "cause installed the latest tag, which resolved to a stale release"
+    },
+    {
+      "fix": 86,
+      "fixCommit": "5ab3e9c410d99a3e75aaf2bca0877b19a361792a",
+      "kind": "fix",
+      "cause": 84,
+      "causeCommit": "cb2e61209d240d12caba353b93bc07b7bdccf7a1",
+      "blamedLines": 4,
+      "status": "dropped",
+      "note": "makes the workflow usable as a required workflow, a feature"
+    },
+    {
+      "fix": 76,
+      "fixCommit": "a16e7119b94779ad5fa018228bcdde2a4babb83a",
+      "kind": "fix",
+      "status": "dropped",
+      "note": "no causing PR found"
+    },
+    {
+      "fix": 45,
+      "fixCommit": "2dd515cd1d46e73383b753846af01b1b1721a85e",
+      "kind": "fix",
+      "cause": 12,
+      "causeCommit": "301752dfa9a435a2df8b427d9ff9b0d2dca4dde6",
+      "blamedLines": 52,
+      "status": "dropped",
+      "note": "a speed fix; blamed PR only split the packages"
+    },
+    {
+      "fix": 32,
+      "fixCommit": "eb68bc7547ca457f71b88359879d24e440724d8c",
+      "kind": "fix",
+      "cause": 31,
+      "causeCommit": "fb3ffbffa01aac02eac2204fca0d7c77dc5e9491",
+      "blamedLines": 25,
+      "status": "verified",
+      "note": "cause added a registry check that ran past the default timeout"
+    },
+    {
+      "fix": 18,
+      "fixCommit": "a4e71062f2f417573a4896b6c380037bd589aa0c",
+      "kind": "fix",
+      "cause": 16,
+      "causeCommit": "0db12e4fd8bf5499b9d0f085fe3de8dfd518e320",
+      "blamedLines": 16,
+      "status": "dropped",
+      "note": "blamed PR only bumped versions; origin not found"
+    },
+    {
+      "fix": 16,
+      "fixCommit": "0db12e4fd8bf5499b9d0f085fe3de8dfd518e320",
+      "kind": "fix",
+      "cause": 15,
+      "causeCommit": "db745229875495eba66eaa6ef4cd9234a3044692",
+      "blamedLines": 16,
+      "status": "dropped",
+      "note": "blamed PR only bumped versions; origin not found"
+    }
+  ]
+}
