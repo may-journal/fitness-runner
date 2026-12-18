@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // setVersion is the bug set format's version; a change that breaks readers
@@ -66,6 +67,25 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	return writeFile(path, data)
+}
+
+// listed puts each object in a compact JSON array on its own line. A long
+// score file then reads as one line per check or pair.
+var listed = strings.NewReplacer("[{", "[\n  {", "},{", "},\n  {", "}]", "}\n]")
+
+// writeListed writes v to path as compact JSON with one array entry per
+// line, making its folder.
+func writeListed(path string, v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return writeFile(path, []byte(listed.Replace(string(data))))
+}
+
+// writeFile writes data and a final newline to path, making its folder.
+func writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
