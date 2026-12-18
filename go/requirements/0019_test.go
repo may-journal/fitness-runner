@@ -40,28 +40,43 @@ func Test0019_1(t *testing.T) {
 }
 
 func Test0019_2(t *testing.T) {
-	cases{
-		{"a verified bug set with a fitness build", func(t *testing.T) {
-			t.Parallel()
-			repo := bugHistory(t)
-			bugSet(t, repo, nil, "", "build")
-			bugSet(t, repo, nil, markVerified, "mark")
-			rp := standIn(t, map[string][]response{"fitness": {
-				{Match: []string{"--file=calc.go"}, Times: 1, Stdout: fitnessReport("failed", "failed"), Exit: 1},
-				{Match: []string{"--file=calc.go"}, Stdout: fitnessReport("passed", "failed"), Exit: 1},
-			}})
-			out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test")
-			sees(t, out, code, 0, "1 bugs: checks caught 1, fix tests caught 1, 0 not scored.")
-			hasScore(t, repo, bugScore{
-				Fitness: "test", Bugs: 1, Caught: 1, TestsCaught: 1,
-				Checks: []checkScore{
-					{Check: "new-check", Caught: 1, Failed: 1, Fixes: []int{3}},
-					{Check: "old-check", Caught: 0, Failed: 1, Fixes: []int{}},
-				},
-				Results: []pairScore{{Fix: 3, Cause: 2, Failed: []string{"new-check", "old-check"}, Caught: []string{"new-check"}, FixTests: "fail"}},
-			})
-		}},
-	}.run(t)
+	t.Run("0019.2.1 a verified bug set with a fitness build", func(t *testing.T) {
+		t.Parallel()
+		repo := bugHistory(t)
+		bugSet(t, repo, nil, "", "build")
+		bugSet(t, repo, nil, markVerified, "mark")
+		rp := standIn(t, map[string][]response{"fitness": {
+			{Match: []string{"--file=calc.go"}, Times: 1, Stdout: fitnessReport("failed", "failed"), Exit: 1},
+			{Match: []string{"--file=calc.go"}, Stdout: fitnessReport("passed", "failed"), Exit: 1},
+		}})
+		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test")
+		sees(t, out, code, 0, "1 bugs: checks caught 1, fix tests caught 1, 0 not scored.")
+		hasScore(t, repo, bugScore{
+			Fitness: "test", Bugs: 1, Caught: 1, TestsCaught: 1,
+			Checks: []checkScore{
+				{Check: "new-check", Caught: 1, Failed: 1, Fixes: []int{3}},
+				{Check: "old-check", Caught: 0, Failed: 1, Fixes: []int{}},
+			},
+			Results: []pairScore{{Fix: 3, Cause: 2, Failed: []string{"new-check", "old-check"}, Caught: []string{"new-check"}, FixTests: "fail"}},
+		})
+	})
+	t.Run("0019.2.2 the same set with a fitness that cannot judge the pair", func(t *testing.T) {
+		t.Parallel()
+		repo := bugHistory(t)
+		bugSet(t, repo, nil, "", "build")
+		bugSet(t, repo, nil, markVerified, "mark")
+		why := `fitness setup: unknown check "odd[{name},{more}]"`
+		rp := standIn(t, map[string][]response{"fitness": {{Match: []string{"--file=calc.go"}, Stderr: why + "\n", Exit: 2}}})
+		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test")
+		sees(t, out, code, 0, "0 bugs: checks caught 0, fix tests caught 0, 1 not scored.")
+		hasScore(t, repo, bugScore{
+			Fitness: "test", NotScored: 1, Checks: []checkScore{},
+			Results: []pairScore{{Fix: 3, Cause: 2, Failed: []string{}, Caught: []string{}}},
+		})
+		if file := fiFile(t, filepath.Join(repo, "bugs", "bug-score.json")); !strings.Contains(file, strings.ReplaceAll(why, `"`, `\"`)+`"}`) {
+			t.Errorf("want the pair's result to keep why fitness failed, whole:\n%s", file)
+		}
+	})
 }
 
 // markVerified marks fix 3 verified with its blamed cause and a note.
@@ -140,12 +155,21 @@ func hasScore(t *testing.T, repo string, want bugScore) {
 	var got bugScore
 	file := fiFile(t, filepath.Join(repo, "bugs", "bug-score.json"))
 	mustDo(t, json.Unmarshal([]byte(file), &got))
-	if lines := strings.Count(file, "\n"); lines != 3+len(want.Checks)+len(want.Results) {
+	if lines := strings.Count(file, "\n"); lines != 1+listLines(want.Checks)+listLines(want.Results) {
 		t.Errorf("want a line per check and per pair, got %d lines:\n%s", lines, file)
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("want the score\n%+v\ngot\n%+v", want, got)
 	}
+}
+
+// listLines is how many line ends a list adds to a score file. It adds one
+// per entry and one to open it, or none when it is empty.
+func listLines[T any](entries []T) int {
+	if len(entries) == 0 {
+		return 0
+	}
+	return len(entries) + 1
 }
 
 // fitnessReport is a fitness JSON report where new-check and old-check end

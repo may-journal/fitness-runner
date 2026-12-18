@@ -84,5 +84,5 @@ Each `results` entry is one pair's score:
 | `pass`        | They pass at the cause, so they miss the bug there.     |
 | `fail`        | They fail at the cause and pass at the fix.             |
 | `broken`      | They fail at the cause and at the fix too.              |
-| `build-error` | They do not build at the cause.                         |
-| `timeout`     | They ran past `--timeout`.                              |
+| `build-error` | They do not build at the cause or at the fix.           |
+| `timeout`     | They ran past `--timeout` at the cause or at the fix.   |

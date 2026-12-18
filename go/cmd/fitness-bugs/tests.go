@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -29,9 +30,9 @@ const (
 	testFail = "fail"
 	// testBroken: they fail on the cause and on the fix too.
 	testBroken = "broken"
-	// testBuildError: they do not build on the cause.
+	// testBuildError: they do not build on the cause, or on the fix.
 	testBuildError = "build-error"
-	// testTimeout: they ran past --timeout.
+	// testTimeout: they ran past --timeout on the cause, or on the fix.
 	testTimeout = "timeout"
 )
 
@@ -53,13 +54,18 @@ func fixTests(o options, b bug) (string, error) {
 }
 
 // passAtFix tells a test failure at the cause from tests that fail at the
-// fix too.
+// fix too. Tests that time out or do not build at the fix say so.
 func passAtFix(o options, b bug, tests []string) (string, error) {
 	onFix, err := runTests(o, b.FixCommit, b.FixCommit, tests)
-	if err != nil || onFix != testPass {
+	switch {
+	case err != nil:
 		return testBroken, err
+	case onFix == testPass:
+		return testFail, nil
+	case onFix == testTimeout || onFix == testBuildError:
+		return onFix, nil
 	}
-	return testFail, nil
+	return testBroken, nil
 }
 
 // testFiles lists the tests and test data the fix added or changed.
@@ -150,7 +156,7 @@ func goTestArgs(names []string) []string {
 
 // testNames lists the Go tests the fix added or changed in file.
 func testNames(root, fix, file string) []string {
-	diff, _ := git(root, "diff", "-U0", fix+"^", fix, "--", file)
+	diff, _ := git(root, "diff", "-U0", "--no-color", "--no-ext-diff", fix+"^", fix, "--", file)
 	var names []string
 	for _, m := range testFunc.FindAllStringSubmatch(diff, -1) {
 		names = append(names, m[1])
@@ -158,10 +164,11 @@ func testNames(root, fix, file string) []string {
 	return names
 }
 
-// changedFiles lists the files sha added or modified.
+// changedFiles lists the files sha added or modified, read as NUL ended
+// names so a name with a space or quote stays whole.
 func changedFiles(root, sha string) ([]string, error) {
-	out, err := git(root, "diff", "--name-only", "--no-renames", "--diff-filter=AM", sha+"^", sha)
-	return strings.Fields(out), err
+	out, err := git(root, "-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-color", "--no-ext-diff", "--no-renames", "--diff-filter=AM", sha+"^", sha)
+	return slices.DeleteFunc(strings.Split(out, "\x00"), func(f string) bool { return f == "" }), err
 }
 
 // existing keeps the files that exist at rev.
@@ -217,10 +224,11 @@ func runIn(parent context.Context, dir string, timeout time.Duration, env []stri
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, append(os.Environ(), env...), 10*time.Second
-	var stdout, output bytes.Buffer
+	var stdout bytes.Buffer
+	var output lockedBuffer
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, &output), &output
 	err := cmd.Run()
-	r := result{stdout: stdout.Bytes(), output: output.Bytes(), timedOut: ctx.Err() != nil}
+	r := result{stdout: stdout.Bytes(), output: output.buf.Bytes(), timedOut: ctx.Err() != nil}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		r.code = exit.ExitCode()
@@ -230,4 +238,18 @@ func runIn(parent context.Context, dir string, timeout time.Duration, env []stri
 		return r, nil
 	}
 	return r, err
+}
+
+// lockedBuffer is a buffer two goroutines may write at once. Exec does that
+// when stdout and stderr go to two writers that share it.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+// Write appends p under the lock.
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
 }

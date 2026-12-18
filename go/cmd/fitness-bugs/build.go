@@ -194,7 +194,7 @@ func lookup(root, sha string) commit {
 // removed or changed in code files.
 func blamed(root, sha string) map[string]int {
 	lines := map[string]int{}
-	diff, err := git(root, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", sha+"^", sha)
+	diff, err := git(root, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", sha+"^", sha)
 	if err != nil {
 		return lines
 	}
