@@ -37,7 +37,7 @@ Tests that fail at the cause run at the fix too. Each run stops after `--timeout
 
 ## The score file
 
-`bugs/bug-score.json`, or the file `--out` names, is one object:
+`bugs/bug-score.json`, or the file `--out` names, is one JSON object. Each entry of its arrays sits on a line of its own, so a diff shows one line per changed check or pair:
 
 | Field         | Meaning                                                                       |
 | ------------- | ----------------------------------------------------------------------------- |
@@ -66,14 +66,14 @@ Each `checks` entry is one check's score:
 
 Each `results` entry is one pair's score:
 
-| Field      | Meaning                                                    |
-| ---------- | ---------------------------------------------------------- |
-| `fix`      | The fix PR's number.                                       |
-| `cause`    | The causing PR's number.                                   |
-| `failed`   | The checks that failed at the cause.                       |
-| `caught`   | Those of them that passed at the cause's parent.           |
-| `fixTests` | What the fix's own tests did at the cause, as listed next. |
-| `error`    | Why the pair could not be scored; absent when it was.      |
+| Field      | Meaning                                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `fix`      | The fix PR's number.                                                                                                                    |
+| `cause`    | The causing PR's number.                                                                                                                |
+| `failed`   | The checks that failed at the cause.                                                                                                    |
+| `caught`   | Those of them that passed at the cause's parent.                                                                                        |
+| `fixTests` | What the fix's own tests did at the cause, as listed next.                                                                              |
+| `error`    | The last line fitness, git or a test printed when the pair could not be scored, which leaves its other results empty; absent otherwise. |
 
 `fixTests` is one of these:
 

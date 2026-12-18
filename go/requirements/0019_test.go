@@ -124,11 +124,16 @@ func hasPair(t *testing.T, repo string, want bugPair) {
 	}
 }
 
-// hasScore fails unless repo's score file holds want.
+// hasScore fails unless repo's score file holds want, with each check and
+// each pair on a line of its own.
 func hasScore(t *testing.T, repo string, want bugScore) {
 	t.Helper()
 	var got bugScore
-	mustDo(t, json.Unmarshal([]byte(fiFile(t, filepath.Join(repo, "bugs", "bug-score.json"))), &got))
+	file := fiFile(t, filepath.Join(repo, "bugs", "bug-score.json"))
+	mustDo(t, json.Unmarshal([]byte(file), &got))
+	if lines := strings.Count(file, "\n"); lines != 3+len(want.Checks)+len(want.Results) {
+		t.Errorf("want a line per check and per pair, got %d lines:\n%s", lines, file)
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("want the score\n%+v\ngot\n%+v", want, got)
 	}

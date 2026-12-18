@@ -72,7 +72,7 @@ func score(o options) error {
 	}
 	result := scoreFile{Version: scoreVersion, Fitness: label, Generated: time.Now().UTC().Format(time.RFC3339)}
 	result.scoreAll(o, set)
-	if err := writeJSON(o.out, result); err != nil {
+	if err := writeListed(o.out, result); err != nil {
 		return err
 	}
 	fmt.Printf("%d bugs: checks caught %d, fix tests caught %d, %d not scored. Wrote %s\n", result.Bugs, result.Caught, result.TestsCaught, result.NotScored, o.out)
@@ -113,7 +113,7 @@ func scorePair(o options, b bug) scoredPair {
 	fmt.Fprintf(os.Stderr, "scoring #%d, caused by #%d\n", b.Fix, b.Cause)
 	r, ran, err := scoreBug(o, b)
 	if err != nil {
-		r.Error = err.Error()
+		r.Error = lastLines([]byte(err.Error()), 1)
 		fmt.Fprintf(os.Stderr, "fix #%d: %v\n", b.Fix, err)
 	}
 	return scoredPair{r, ran}

@@ -26,3 +26,4 @@ verified past bugs
          1. THEN the result lists each check that failed at the cause
          2. THEN it counts as caught only such a check that passed at the cause's parent
          3. THEN it records that the fix's own tests fail at the cause
+         4. THEN its file holds each check score on a line of its own
