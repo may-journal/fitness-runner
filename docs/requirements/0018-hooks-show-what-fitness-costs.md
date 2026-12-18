@@ -36,3 +36,11 @@ fitness blocks
          4. THEN it counts a session with no prices as unknown
       2. WHEN I run it with `--days=30 --json`
          1. THEN it prints the same rows for 30 days as JSON
+3. Keeps each block under its budget
+   1. GIVEN Developer works with Claude Code in a fitness repo
+      1. WHEN Claude stops on any check's failing example
+         1. THEN the block stays within the default `blockBudgetTokens`
+      2. WHEN a block runs past the repo's `blockBudgetTokens`
+         1. THEN the block keeps its first findings
+         2. THEN the block keeps its closing line
+         3. THEN the block says how many lines it left out

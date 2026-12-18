@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
 func Test0018_1(t *testing.T) {
@@ -55,6 +57,37 @@ func Test0018_1(t *testing.T) {
 		silentPass(t, out, code)
 		lines := strings.Split(strings.TrimSpace(fiFile(t, filepath.Join(cache, "claude-hooks.jsonl"))), "\n")
 		splitFixes(t, lines[len(lines)-1], tokens{3, 0, 0, 3}, tokens{7, 0, 0, 7})
+	})
+}
+
+func Test0018_3(t *testing.T) {
+	t.Run("0018.3.1 each installed check's failing example from fitness-checks", func(t *testing.T) {
+		t.Parallel()
+		examples := failingExamples(t)
+		if len(examples) == 0 {
+			t.Fatalf("no installed check has a failing example in %s@%s", checksModule, checksRef)
+		}
+		for name, path := range examples {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				repo := failingRepo(t, path)
+				out, _ := sessionHook(t, repo, t.TempDir(), stopEvent(false), "s-"+name, "")
+				if reason := blockReason(t, out); blockTokens(reason) > conf.Defaults.BlockBudgetTokens {
+					t.Errorf("a block of %d tokens passes the %d-token budget:\n%s", blockTokens(reason), conf.Defaults.BlockBudgetTokens, reason)
+				}
+			})
+		}
+	})
+	t.Run("0018.3.2 a repo with a 90-token budget, and a note of many misspelled lines", func(t *testing.T) {
+		t.Parallel()
+		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"blockBudgetTokens": 90}`})
+		write(t, repo, map[string]string{"notes.md": strings.Repeat(misspelledNote, 30)})
+		out, code := sessionHook(t, repo, t.TempDir(), stopEvent(false), "s-cut", "")
+		reason := blockReason(t, out)
+		sees(t, reason, code, 0, "fitness: ", "[cspell] ", " more lines, past blockBudgetTokens; run `fitness` to see them all.")
+		if !strings.HasSuffix(reason, "\nFix what they name, never the check; `fitness explain <check>` says why each exists.") || blockTokens(reason) > 90 {
+			t.Errorf("a cut block must keep its closing line within 90 tokens, got %d:\n%s", blockTokens(reason), reason)
+		}
 	})
 }
 

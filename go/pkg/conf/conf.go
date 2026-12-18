@@ -51,6 +51,10 @@ type Config struct {
 	// PerfRuns is how many runs each side of the pull request speed job
 	// takes, by turns, for the perf-vs-main check to compare.
 	PerfRuns int `json:"perfRuns"`
+	// BlockBudgetTokens is the most tokens, at four characters each, one
+	// Claude Code hook block may hand Claude. A longer block keeps its first
+	// findings and says how many lines it left out.
+	BlockBudgetTokens int `json:"blockBudgetTokens"`
 }
 
 // FileName is the config file the runner reads at the repo root.
@@ -68,6 +72,7 @@ var Defaults = func() Config {
 	c.Policy = "org"
 	c.RunBudgetMs = 1000
 	c.PerfRuns = 5
+	c.BlockBudgetTokens = 400
 	return c
 }()
 
@@ -156,6 +161,7 @@ func Speed(root string) (Config, error) {
 	}
 	speed.RunBudgetMs = positive(cfg.RunBudgetMs, speed.RunBudgetMs)
 	speed.PerfRuns = positive(cfg.PerfRuns, speed.PerfRuns)
+	speed.BlockBudgetTokens = positive(cfg.BlockBudgetTokens, speed.BlockBudgetTokens)
 	return speed, nil
 }
 

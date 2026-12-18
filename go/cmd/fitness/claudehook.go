@@ -71,9 +71,6 @@ type hookJob struct {
 // editTools are the Claude tools whose edit the PostToolUse hook judges.
 var editTools = []string{"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
-// findingLines caps the finding lines one verdict hands Claude.
-const findingLines = 40
-
 // duplicateWindow is how long an identical hook input counts as the same
 // event, which the skill's hooks and the installed settings both received.
 const duplicateWindow = 5 * time.Second
@@ -141,6 +138,7 @@ func judgeHookEvent(in claudeHookInput) (hookResult, error) {
 		return hookResult{}, err
 	}
 	result, err := job.judge()
+	result.reason = cutToBudget(result.reason, blockBudget(job.root))
 	return job.blockOnce(result), err
 }
 
@@ -592,15 +590,12 @@ func (v verdict) text(subject string) string {
 	return strings.Join(parts, "\n")
 }
 
-// findings renders the failed checks and their error lines.
+// findings renders the failed checks and their error lines. The hook cuts
+// them to the repo's blockBudgetTokens.
 func (v verdict) findings(subject string) string {
-	lines := v.lines
-	if len(lines) > findingLines {
-		lines = append(lines[:findingLines:findingLines], fmt.Sprintf("… and %d more", len(lines)-findingLines))
-	}
 	head := fmt.Sprintf("fitness: %s failed on %s.", strings.Join(v.failed, ", "), subject)
 	tail := "Fix what they name, never the check; `fitness explain <check>` says why each exists."
-	return head + "\n" + strings.Join(lines, "\n") + "\n" + tail
+	return head + "\n" + strings.Join(v.lines, "\n") + "\n" + tail
 }
 
 // writeBlock prints the JSON that blocks event with reason, in the shape
