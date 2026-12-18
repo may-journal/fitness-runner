@@ -20,6 +20,8 @@ verified past bugs
          1. THEN the set pairs the fix with its causing PR as a candidate
       2. WHEN I run it again after I mark the pair verified
          1. THEN the set keeps the pair verified with its note
+      3. WHEN I mark verified a pair whose cause the build did not find
+         1. THEN it refuses the verdict until I name the causing commit
 2. Scores fitness against the set
    1. GIVEN Developer has a verified bug set with a fitness build
       1. WHEN I run `sh scripts/bug-set.sh score`

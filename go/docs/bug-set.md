@@ -29,11 +29,11 @@ A person checks each candidate once, reading both PRs. `sh scripts/bug-set.sh ma
 
 ## Score
 
-`sh scripts/bug-set.sh score --root=<repo> --fitness=<binary> --label=<version>` scores each verified pair in a detached work tree. It runs `fitness --format=json` on the files the causing PR added or changed, at the cause and at its parent. Arguments after `--` go to fitness. A check caught the bug when it fails at the cause but passes at its parent.
+`sh scripts/bug-set.sh score --root=<repo> --fitness=<binary> --label=<version>` scores each verified pair in a detached work tree. It runs `fitness --format=json` on the files the causing PR added or changed, at the cause and at its parent. A check caught the bug when it fails at the cause but passes at its parent. When the cause only added files, the parent has none to judge, so every check that fails at the cause counts.
 
 Then it writes the fix's version of each test file it changed into the cause and runs them. Go tests run with `go test`: the tests the fix added or changed in each folder, else the whole package. `--test=<command>` runs a shell command in the tree instead, with the test files in `FIX_TEST_FILES`, one per line.
 
-Tests that fail at the cause run at the fix too. Each run stops after `--timeout`, 10 minutes unless set, and `--jobs` pairs, 4 unless set, score at once.
+Arguments after `--` go to fitness. Tests that fail at the cause run at the fix too. Each run stops after `--timeout`, 10 minutes unless set, and `--jobs` pairs, 4 unless set, score at once. An interrupt removes the work trees and writes no score.
 
 ## The score file
 

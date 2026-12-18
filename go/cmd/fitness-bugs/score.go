@@ -1,17 +1,21 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -62,6 +66,9 @@ type fitnessReport struct {
 // score runs fitness and the fix's tests on each verified causing PR and
 // writes the result per check.
 func score(o options) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	o.ctx = ctx
 	set, err := readSet(o.set)
 	if err != nil {
 		return err
@@ -72,6 +79,9 @@ func score(o options) error {
 	}
 	result := scoreFile{Version: scoreVersion, Fitness: label, Generated: time.Now().UTC().Format(time.RFC3339)}
 	result.scoreAll(o, set)
+	if ctx.Err() != nil {
+		return errors.New("interrupted: wrote no score and removed its work trees")
+	}
 	if err := writeListed(o.out, result); err != nil {
 		return err
 	}
@@ -96,7 +106,9 @@ func (s *scoreFile) scoreAll(o options, set bugSet) {
 	checks := map[string]*checkScore{}
 	for _, p := range scored {
 		s.count(p.result)
-		tally(checks, p.result, p.ran)
+		if p.result.Error == "" {
+			tally(checks, p.result, p.ran)
+		}
 	}
 	s.Checks = sorted(checks)
 }
@@ -113,7 +125,7 @@ func scorePair(o options, b bug) scoredPair {
 	fmt.Fprintf(os.Stderr, "scoring #%d, caused by #%d\n", b.Fix, b.Cause)
 	r, ran, err := scoreBug(o, b)
 	if err != nil {
-		r.Error = lastLines([]byte(err.Error()), 1)
+		r.Error = reason(err)
 		fmt.Fprintf(os.Stderr, "fix #%d: %v\n", b.Fix, err)
 	}
 	return scoredPair{r, ran}
@@ -228,7 +240,7 @@ func runFitness(o options, tree, rev string, files []string) (fitnessReport, err
 	for _, f := range files {
 		args = append(args, "--file="+f)
 	}
-	r, err := runIn(tree, o.timeout, nil, o.fitness, args...)
+	r, err := runIn(o.ctx, tree, o.timeout, nil, o.fitness, args...)
 	if err != nil || r.timedOut {
 		return report, fmt.Errorf("fitness at %s: ran past %s or did not start: %v", rev, o.timeout, err)
 	}
@@ -267,4 +279,13 @@ func without(list, drop []string) []string {
 func lastLines(output []byte, n int) string {
 	lines := strings.Split(strings.TrimRight(string(output), "\n"), "\n")
 	return strings.Join(lines[max(0, len(lines)-n):], "\n")
+}
+
+// reason is the first and last line of err, which say what failed and why.
+func reason(err error) string {
+	lines := strings.Split(strings.TrimSpace(err.Error()), "\n")
+	if len(lines) == 1 {
+		return lines[0]
+	}
+	return lines[0] + ": " + lines[len(lines)-1]
 }

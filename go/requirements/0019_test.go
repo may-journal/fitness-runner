@@ -28,6 +28,15 @@ func Test0019_1(t *testing.T) {
 		sees(t, out, code, 0, "1 fix and revert PRs: 0 candidate, 1 verified, 0 dropped.")
 		hasPair(t, repo, bugPair{Fix: 3, Cause: 2, Kind: "fix", Status: "verified", Note: "cause tripled instead of doubling"})
 	})
+	t.Run("0019.1.3 the same repo with a fix whose cause the build did not find", func(t *testing.T) {
+		t.Parallel()
+		repo := bugHistory(t)
+		commit(t, repo, map[string]string{"half.go": "package calc\n\n// Half halves a.\nfunc Half(a int) int { return a / 2 }\n"}, "fix(calc): halve numbers (#4)")
+		out, code := bugSet(t, repo, nil, "", "build")
+		sees(t, out, code, 0, "2 fix and revert PRs: 1 candidate, 0 verified, 1 dropped.")
+		out, code = bugSet(t, repo, nil, "4\tverified\t\tlooks right\n", "mark")
+		sees(t, out, code, 1, "fix 4: a verified pair needs the causing commit in its third field")
+	})
 }
 
 func Test0019_2(t *testing.T) {

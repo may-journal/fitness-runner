@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path"
@@ -193,7 +194,7 @@ func lookup(root, sha string) commit {
 // removed or changed in code files.
 func blamed(root, sha string) map[string]int {
 	lines := map[string]int{}
-	diff, err := git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", sha+"^", sha)
+	diff, err := git(root, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", sha+"^", sha)
 	if err != nil {
 		return lines
 	}
@@ -223,25 +224,52 @@ func blameFile(root, rev, file string, ranges []string, lines map[string]int) {
 // hunks maps each code file the diff changed to the old line ranges its
 // hunks touch, as git blame -L takes them.
 func hunks(diff string) map[string][]string {
-	ranges := map[string][]string{}
-	file := ""
+	h := hunkReader{ranges: map[string][]string{}}
 	scanner := bufio.NewScanner(strings.NewReader(diff))
 	scanner.Buffer(make([]byte, 1<<20), 1<<26)
 	for scanner.Scan() {
-		line := scanner.Text()
-		if name, ok := strings.CutPrefix(line, "--- "); ok {
-			file = codeFile(name)
-		}
-		if r := oldRange(line); file != "" && r != "" {
-			ranges[file] = append(ranges[file], r)
-		}
+		h.read(scanner.Text())
 	}
-	return ranges
+	return h.ranges
+}
+
+// hunkReader reads a -U0 diff line by line. It reads a file name only in
+// the header before a file's first hunk, where a removed line can't pass
+// for one.
+type hunkReader struct {
+	header bool
+	file   string
+	ranges map[string][]string
+}
+
+// read takes one diff line.
+func (h *hunkReader) read(line string) {
+	switch {
+	case strings.HasPrefix(line, "diff --git "):
+		h.header, h.file = true, ""
+	case h.header && strings.HasPrefix(line, "--- "):
+		h.file = codeFile(line[len("--- "):])
+	case strings.HasPrefix(line, "@@"):
+		h.header = false
+		h.add(oldRange(line))
+	}
+}
+
+// add files one hunk's old range under the current code file.
+func (h *hunkReader) add(r string) {
+	if h.file != "" && r != "" {
+		h.ranges[h.file] = append(h.ranges[h.file], r)
+	}
 }
 
 // codeFile is the path a diff's old file line names, or "" when it is new
-// or no code file.
+// or no code file. Git ends a name holding a space with a tab, and quotes
+// one holding other unusual characters.
 func codeFile(name string) string {
+	name = strings.TrimSuffix(name, "\t")
+	if unquoted, err := strconv.Unquote(name); err == nil {
+		name = unquoted
+	}
 	file := strings.TrimPrefix(name, "a/")
 	if name == "/dev/null" || !isCode(file) {
 		return ""
@@ -288,6 +316,10 @@ func isTest(file string) bool {
 // git runs git in root and returns its output.
 func git(root string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(exit.Stderr)))
+	}
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}

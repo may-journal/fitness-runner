@@ -68,7 +68,19 @@ func (s *bugSet) verdict(root string, index map[int]int, line string) error {
 	}
 	b := &s.Bugs[i]
 	b.Status, b.Note = v.status, v.note
-	return b.setCause(root, v.cause)
+	if err := b.setCause(root, v.cause); err != nil {
+		return err
+	}
+	return b.causeKnown()
+}
+
+// causeKnown fails a verified pair that names no causing commit, which
+// score could not check out.
+func (b *bug) causeKnown() error {
+	if b.Status == statusVerified && b.CauseCommit == "" {
+		return fmt.Errorf("fix %d: a verified pair needs the causing commit in its third field", b.Fix)
+	}
+	return nil
 }
 
 // verdictLine is one parsed line of mark's input.
