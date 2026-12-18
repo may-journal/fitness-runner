@@ -119,33 +119,41 @@ func Test0019_5(t *testing.T) {
 }
 
 func Test0019_6(t *testing.T) {
-	cases{
-		{"the scores of two repos' bug sets", func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			first := scoreOf(t, dir, "first", bugScore{Bugs: 2, Caught: 1, TestsCaught: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 2, Fixes: []int{41}}}})
-			second := scoreOf(t, dir, "second", bugScore{Bugs: 3, Caught: 2, NotScored: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 1, Fixes: []int{7}}, {Check: "go-vet", Caught: 1, Failed: 1, Fixes: []int{9}}}})
-			out, code := bugSet(t, dir, nil, "", "rollup", first, second)
-			sees(t, out, code, 0)
-			var got rolledUp
-			mustDo(t, json.Unmarshal([]byte(out), &got))
-			want := rolledUp{Version: 1, Sets: 2, Bugs: 5, Caught: 3, TestsCaught: 1, NotScored: 1, Checks: []rolledCheck{{"cspell", 2, 2, 3}, {"go-vet", 1, 1, 1}}}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("want the rollup\n%+v\ngot\n%+v", want, got)
+	t.Run("0019.6.1 the scores of two repos' bug sets", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		first := scoreOf(t, dir, "first", bugScore{Fitness: "v1", Bugs: 2, Caught: 1, TestsCaught: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 2, Fixes: []int{41}}}})
+		second := scoreOf(t, dir, "second", bugScore{Fitness: "v1", Bugs: 3, Caught: 2, NotScored: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 1, Fixes: []int{7}}, {Check: "go-vet", Caught: 1, Failed: 1, Fixes: []int{9}}}})
+		out, code := bugSet(t, dir, nil, "", "rollup", first, second)
+		sees(t, out, code, 0)
+		var got rolledUp
+		mustDo(t, json.Unmarshal([]byte(out), &got))
+		want := rolledUp{Version: 1, Fitness: "v1", Sets: 2, Bugs: 5, Caught: 3, TestsCaught: 1, NotScored: 1, Checks: []rolledCheck{{"cspell", 2, 2, 3}, {"go-vet", 1, 1, 1}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("want the rollup\n%+v\ngot\n%+v", want, got)
+		}
+		for _, private := range []string{"41", "first", "second", "fixes", "results"} {
+			if strings.Contains(out, private) {
+				t.Errorf("a rollup must name no repo, PR or commit, but it holds %q:\n%s", private, out)
 			}
-			for _, private := range []string{"41", "first", "second", "fixes", "results"} {
-				if strings.Contains(out, private) {
-					t.Errorf("a rollup must name no repo, PR or commit, but it holds %q:\n%s", private, out)
-				}
-			}
-		}},
-	}.run(t)
+		}
+	})
+	t.Run("0019.6.2 the scores of two fitness builds", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		first := scoreOf(t, dir, "first", bugScore{Fitness: "v1", Bugs: 1})
+		second := scoreOf(t, dir, "second", bugScore{Fitness: "v2", Bugs: 1})
+		out, code := bugSet(t, dir, nil, "", "rollup", first, second)
+		sees(t, out, code, 1, "scores fitness v2, but "+first+" scores v1; roll up one build at a time")
+	})
 }
 
 // rolledUp is the rollup's JSON.
 type rolledUp struct {
-	Version, Sets, Bugs, Caught, TestsCaught, NotScored int
-	Checks                                              []rolledCheck
+	Version                                    int
+	Fitness                                    string
+	Sets, Bugs, Caught, TestsCaught, NotScored int
+	Checks                                     []rolledCheck
 }
 
 // rolledCheck is one check in the rollup.
@@ -175,7 +183,10 @@ func fixHistory(t *testing.T, n int) string {
 func scoreOf(t *testing.T, dir, name string, score bugScore) string {
 	t.Helper()
 	path := filepath.Join(dir, name+".json")
-	data, err := json.Marshal(score)
+	data, err := json.Marshal(struct {
+		Version int
+		bugScore
+	}{1, score})
 	mustDo(t, err)
 	mustDo(t, os.WriteFile(path, data, 0o644))
 	return path

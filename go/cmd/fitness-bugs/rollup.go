@@ -10,6 +10,7 @@ import (
 // commit. go/docs/bug-set.md has its fields.
 type rollupFile struct {
 	Version     int           `json:"version"`
+	Fitness     string        `json:"fitness"`
 	Sets        int           `json:"sets"`
 	Bugs        int           `json:"bugs"`
 	Caught      int           `json:"caught"`
@@ -35,7 +36,7 @@ func rollup(o options) error {
 	total := rollupFile{Version: scoreVersion}
 	checks := map[string]*checkRollup{}
 	for _, path := range o.args {
-		if err := total.add(path, checks); err != nil {
+		if err := total.add(path, o.args[0], checks); err != nil {
 			return err
 		}
 	}
@@ -45,15 +46,15 @@ func rollup(o options) error {
 	return err
 }
 
-// add sums one score file into the totals and each check.
-func (r *rollupFile) add(path string, checks map[string]*checkRollup) error {
-	data, err := os.ReadFile(path)
+// add sums one score file into the totals and each check. Every file must
+// score the same fitness build as first, in this format's version.
+func (r *rollupFile) add(path, first string, checks map[string]*checkRollup) error {
+	s, err := readScore(path)
 	if err != nil {
 		return err
 	}
-	var s scoreFile
-	if err := json.Unmarshal(data, &s); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	if err := r.sameBuild(s, path, first); err != nil {
+		return err
 	}
 	r.Sets++
 	r.Bugs, r.Caught, r.TestsCaught, r.NotScored = r.Bugs+s.Bugs, r.Caught+s.Caught, r.TestsCaught+s.TestsCaught, r.NotScored+s.NotScored
@@ -63,6 +64,34 @@ func (r *rollupFile) add(path string, checks map[string]*checkRollup) error {
 		}
 		sum := checks[c.Check]
 		sum.Sets, sum.Caught, sum.Failed = sum.Sets+1, sum.Caught+c.Caught, sum.Failed+c.Failed
+	}
+	return nil
+}
+
+// readScore reads a score file in this format's version.
+func readScore(path string) (scoreFile, error) {
+	var s scoreFile
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return s, err
+	}
+	if err := json.Unmarshal(data, &s); err != nil {
+		return s, fmt.Errorf("%s: %w", path, err)
+	}
+	if s.Version != scoreVersion {
+		return s, fmt.Errorf("%s is score version %d, but rollup reads version %d", path, s.Version, scoreVersion)
+	}
+	return s, nil
+}
+
+// sameBuild takes the first file's fitness build, and refuses a file that
+// scores another.
+func (r *rollupFile) sameBuild(s scoreFile, path, first string) error {
+	if r.Sets == 0 {
+		r.Fitness = s.Fitness
+	}
+	if s.Fitness != r.Fitness {
+		return fmt.Errorf("%s scores fitness %s, but %s scores %s; roll up one build at a time", path, s.Fitness, first, r.Fitness)
 	}
 	return nil
 }

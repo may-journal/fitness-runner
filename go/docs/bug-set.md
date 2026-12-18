@@ -97,11 +97,12 @@ Each `results` entry is one pair's score:
 
 ## Rollup
 
-`rollup` prints one JSON object summed over the score files it names:
+`rollup` prints one JSON object summed over the score files it names. It refuses files of another version, or of more than one fitness build:
 
 | Field     | Meaning                                                              |
 | --------- | -------------------------------------------------------------------- |
 | `version` | The format's version, now 1.                                         |
+| `fitness` | The fitness build every score file scored.                           |
 | `sets`    | How many score files it summed.                                      |
 | `bugs`    | Their `bugs`, summed; `caught`, `testsCaught` and `notScored` too.   |
 | `checks`  | One entry per check in any of them, most caught first, then by name. |
