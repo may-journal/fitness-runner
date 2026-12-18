@@ -81,7 +81,7 @@ func runTests(o options, rev, fix string, tests []string) (string, error) {
 	}
 	if o.test != "" {
 		env := []string{"FIX_TEST_FILES=" + strings.Join(tests, "\n")}
-		r, err := runIn(tree, o.timeout, env, "sh", "-c", o.test)
+		r, err := runIn(o.ctx, tree, o.timeout, env, "sh", "-c", o.test)
 		return r.outcome(), err
 	}
 	return goTests(o, tree, fix, tests)
@@ -112,7 +112,7 @@ func goTests(o options, tree, fix string, tests []string) (string, error) {
 		return testSkipped, nil
 	}
 	for _, dir := range slices.Sorted(maps.Keys(folders)) {
-		r, err := runIn(filepath.Join(tree, filepath.FromSlash(dir)), o.timeout, nil, "go", goTestArgs(folders[dir])...)
+		r, err := runIn(o.ctx, filepath.Join(tree, filepath.FromSlash(dir)), o.timeout, nil, "go", goTestArgs(folders[dir])...)
 		if err != nil || r.outcome() != testPass {
 			return r.outcome(), err
 		}
@@ -121,12 +121,18 @@ func goTests(o options, tree, fix string, tests []string) (string, error) {
 }
 
 // testsByFolder maps each folder of a Go test file the fix changed to the
-// tests it added or changed there.
+// tests it added or changed there. A folder with a file whose diff names no
+// test maps to none, so its whole package runs.
 func testsByFolder(root, fix string, tests []string) map[string][]string {
-	folders := map[string][]string{}
-	for _, f := range tests {
-		if strings.HasSuffix(f, "_test.go") {
-			folders[path.Dir(f)] = append(folders[path.Dir(f)], testNames(root, fix, f)...)
+	folders, whole := map[string][]string{}, map[string]bool{}
+	for _, f := range slices.DeleteFunc(slices.Clone(tests), func(f string) bool { return !strings.HasSuffix(f, "_test.go") }) {
+		names := testNames(root, fix, f)
+		folders[path.Dir(f)] = append(folders[path.Dir(f)], names...)
+		whole[path.Dir(f)] = whole[path.Dir(f)] || len(names) == 0
+	}
+	for dir := range whole {
+		if whole[dir] {
+			folders[dir] = nil
 		}
 	}
 	return folders
@@ -206,8 +212,8 @@ func (r result) outcome() string {
 
 // runIn runs name in dir with env added, stopping it after timeout. Only a
 // command that cannot start is an error.
-func runIn(dir string, timeout time.Duration, env []string, name string, args ...string) (result, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func runIn(parent context.Context, dir string, timeout time.Duration, env []string, name string, args ...string) (result, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, append(os.Environ(), env...), 10*time.Second

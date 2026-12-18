@@ -8,6 +8,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,7 +42,9 @@ type options struct {
 	label   string
 	test    string
 	timeout time.Duration
-	jobs    int
+	// ctx stops score's commands when the user interrupts it.
+	ctx  context.Context
+	jobs int
 	// args are passed to fitness after its own flags.
 	args []string
 }
