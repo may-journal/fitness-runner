@@ -1,0 +1,270 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// scoreVersion is the score format's version; a change that breaks readers
+// raises it.
+const scoreVersion = 1
+
+// scoreFile is the result file score writes. go/docs/bug-set.md documents
+// each field.
+type scoreFile struct {
+	Version     int          `json:"version"`
+	Fitness     string       `json:"fitness"`
+	Generated   string       `json:"generated"`
+	Bugs        int          `json:"bugs"`
+	Caught      int          `json:"caught"`
+	TestsCaught int          `json:"testsCaught"`
+	NotScored   int          `json:"notScored"`
+	Checks      []checkScore `json:"checks"`
+	Results     []bugResult  `json:"results"`
+}
+
+// checkScore is one check's score over the set.
+type checkScore struct {
+	Check  string `json:"check"`
+	Caught int    `json:"caught"`
+	Failed int    `json:"failed"`
+	Fixes  []int  `json:"fixes"`
+}
+
+// bugResult is what one verified pair scored.
+type bugResult struct {
+	Fix      int      `json:"fix"`
+	Cause    int      `json:"cause"`
+	Failed   []string `json:"failed"`
+	Caught   []string `json:"caught"`
+	FixTests string   `json:"fixTests"`
+	Error    string   `json:"error,omitempty"`
+}
+
+// fitnessReport is the part of `fitness --format=json` score reads.
+type fitnessReport struct {
+	Checks []struct {
+		Name   string `json:"name"`
+		Status string `json:"status"`
+	} `json:"checks"`
+}
+
+// score runs fitness and the fix's tests on each verified causing PR and
+// writes the result per check.
+func score(o options) error {
+	set, err := readSet(o.set)
+	if err != nil {
+		return err
+	}
+	label, err := fitnessLabel(o)
+	if err != nil {
+		return err
+	}
+	result := scoreFile{Version: scoreVersion, Fitness: label, Generated: time.Now().UTC().Format(time.RFC3339)}
+	result.scoreAll(o, set)
+	if err := writeJSON(o.out, result); err != nil {
+		return err
+	}
+	fmt.Printf("%d bugs: checks caught %d, fix tests caught %d, %d not scored. Wrote %s\n", result.Bugs, result.Caught, result.TestsCaught, result.NotScored, o.out)
+	return nil
+}
+
+// scoreAll scores each verified pair into s, --jobs at a time.
+func (s *scoreFile) scoreAll(o options, set bugSet) {
+	verified := slices.DeleteFunc(slices.Clone(set.Bugs), func(b bug) bool { return b.Status != statusVerified })
+	scored := make([]scoredPair, len(verified))
+	slots := make(chan struct{}, max(o.jobs, 1))
+	var wg sync.WaitGroup
+	for i, b := range verified {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			scored[i] = scorePair(o, b)
+		})
+	}
+	wg.Wait()
+	checks := map[string]*checkScore{}
+	for _, p := range scored {
+		s.count(p.result)
+		tally(checks, p.result, p.ran)
+	}
+	s.Checks = sorted(checks)
+}
+
+// scoredPair is one pair's result and the checks that ran on it.
+type scoredPair struct {
+	result bugResult
+	ran    []string
+}
+
+// scorePair scores one pair. A pair fitness or git cannot judge keeps why
+// in its result.
+func scorePair(o options, b bug) scoredPair {
+	fmt.Fprintf(os.Stderr, "scoring #%d, caused by #%d\n", b.Fix, b.Cause)
+	r, ran, err := scoreBug(o, b)
+	if err != nil {
+		r.Error = err.Error()
+		fmt.Fprintf(os.Stderr, "fix #%d: %v\n", b.Fix, err)
+	}
+	return scoredPair{r, ran}
+}
+
+// count adds one pair's result to the totals.
+func (s *scoreFile) count(r bugResult) {
+	s.Results = append(s.Results, r)
+	if r.Error != "" {
+		s.NotScored++
+		return
+	}
+	s.Bugs++
+	s.Caught += min(len(r.Caught), 1)
+	if r.FixTests == testFail {
+		s.TestsCaught++
+	}
+}
+
+// tally adds one pair's result to each check that ran on it.
+func tally(checks map[string]*checkScore, r bugResult, ran []string) {
+	for _, name := range ran {
+		if checks[name] == nil {
+			checks[name] = &checkScore{Check: name, Fixes: []int{}}
+		}
+	}
+	for _, name := range r.Failed {
+		checks[name].Failed++
+	}
+	for _, name := range r.Caught {
+		checks[name].Caught++
+		checks[name].Fixes = append(checks[name].Fixes, r.Fix)
+	}
+}
+
+// sorted lists the checks, most caught first, then by name.
+func sorted(checks map[string]*checkScore) []checkScore {
+	list := []checkScore{}
+	for _, c := range checks {
+		list = append(list, *c)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Caught != list[j].Caught {
+			return list[i].Caught > list[j].Caught
+		}
+		return list[i].Check < list[j].Check
+	})
+	return list
+}
+
+// fitnessLabel names the scored fitness: --label, or the binary's hash.
+func fitnessLabel(o options) (string, error) {
+	if o.label != "" {
+		return o.label, nil
+	}
+	path, err := exec.LookPath(o.fitness)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))[:12], err
+}
+
+// scoreBug runs fitness on the cause's changed files, at the cause and at
+// its parent, then the fix's tests. A check caught the bug when it fails
+// only at the cause.
+func scoreBug(o options, b bug) (bugResult, []string, error) {
+	r := bugResult{Fix: b.Fix, Cause: b.Cause, Failed: []string{}, Caught: []string{}}
+	files, err := changedFiles(o.root, b.CauseCommit)
+	if err != nil {
+		return r, nil, err
+	}
+	failed, ran, err := fitnessFails(o, b.CauseCommit, files)
+	if err != nil {
+		return r, nil, err
+	}
+	before, _, err := fitnessFails(o, b.CauseCommit+"^", existing(o.root, b.CauseCommit+"^", files))
+	if err != nil {
+		return r, nil, err
+	}
+	r.Failed, r.Caught = failed, without(failed, before)
+	r.FixTests, err = fixTests(o, b)
+	return r, ran, err
+}
+
+// fitnessFails runs fitness on files at rev and returns the checks that
+// failed and every check that ran.
+func fitnessFails(o options, rev string, files []string) (failed, ran []string, err error) {
+	if len(files) == 0 {
+		return []string{}, []string{}, nil
+	}
+	tree, done, err := checkout(o.root, rev)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
+	report, err := runFitness(o, tree, rev, files)
+	failed, ran = report.split()
+	return failed, ran, err
+}
+
+// runFitness runs fitness on files in tree, a checkout of rev.
+func runFitness(o options, tree, rev string, files []string) (fitnessReport, error) {
+	var report fitnessReport
+	args := append([]string{"--format=json"}, o.args...)
+	for _, f := range files {
+		args = append(args, "--file="+f)
+	}
+	r, err := runIn(tree, o.timeout, nil, o.fitness, args...)
+	if err != nil || r.timedOut {
+		return report, fmt.Errorf("fitness at %s: ran past %s or did not start: %v", rev, o.timeout, err)
+	}
+	if err := json.Unmarshal(r.stdout, &report); err != nil {
+		return report, fmt.Errorf("fitness at %s printed no JSON report: %w\n%s", rev, err, lastLines(r.output, 5))
+	}
+	return report, nil
+}
+
+// split lists the checks that failed and every check that ran.
+func (r fitnessReport) split() (failed, ran []string) {
+	failed, ran = []string{}, []string{}
+	for _, c := range r.Checks {
+		if c.Status == "failed" {
+			failed = append(failed, c.Name)
+		}
+		if c.Status != "skipped" {
+			ran = append(ran, c.Name)
+		}
+	}
+	return failed, ran
+}
+
+// without is list less the names in drop.
+func without(list, drop []string) []string {
+	out := []string{}
+	for _, name := range list {
+		if !slices.Contains(drop, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// lastLines is the end of a command's output, to show why it failed.
+func lastLines(output []byte, n int) string {
+	lines := strings.Split(strings.TrimRight(string(output), "\n"), "\n")
+	return strings.Join(lines[max(0, len(lines)-n):], "\n")
+}

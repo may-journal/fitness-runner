@@ -1,0 +1,144 @@
+package requirements
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func Test0019_1(t *testing.T) {
+	t.Run("0019.1.1 a repo whose history holds a fix PR with the PR that caused it", func(t *testing.T) {
+		t.Parallel()
+		repo := bugHistory(t)
+		out, code := bugSet(t, repo, nil, "", "build")
+		sees(t, out, code, 0, "1 fix and revert PRs: 1 candidate, 0 verified, 0 dropped.")
+		hasPair(t, repo, bugPair{Fix: 3, Cause: 2, Kind: "fix", Status: "candidate"})
+	})
+	t.Run("0019.1.2 the same repo after I mark the pair verified", func(t *testing.T) {
+		t.Parallel()
+		repo := bugHistory(t)
+		bugSet(t, repo, nil, "", "build")
+		out, code := bugSet(t, repo, nil, markVerified, "mark")
+		sees(t, out, code, 0, "0 candidate, 1 verified, 0 dropped.")
+		out, code = bugSet(t, repo, nil, "", "build")
+		sees(t, out, code, 0, "1 fix and revert PRs: 0 candidate, 1 verified, 0 dropped.")
+		hasPair(t, repo, bugPair{Fix: 3, Cause: 2, Kind: "fix", Status: "verified", Note: "cause tripled instead of doubling"})
+	})
+}
+
+func Test0019_2(t *testing.T) {
+	cases{
+		{"a verified bug set with a fitness build", func(t *testing.T) {
+			t.Parallel()
+			repo := bugHistory(t)
+			bugSet(t, repo, nil, "", "build")
+			bugSet(t, repo, nil, markVerified, "mark")
+			rp := standIn(t, map[string][]response{"fitness": {
+				{Match: []string{"--file=calc.go"}, Times: 1, Stdout: fitnessReport("failed", "failed"), Exit: 1},
+				{Match: []string{"--file=calc.go"}, Stdout: fitnessReport("passed", "failed"), Exit: 1},
+			}})
+			out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test")
+			sees(t, out, code, 0, "1 bugs: checks caught 1, fix tests caught 1, 0 not scored.")
+			hasScore(t, repo, bugScore{
+				Fitness: "test", Bugs: 1, Caught: 1, TestsCaught: 1,
+				Checks: []checkScore{
+					{Check: "new-check", Caught: 1, Failed: 1, Fixes: []int{3}},
+					{Check: "old-check", Caught: 0, Failed: 1, Fixes: []int{}},
+				},
+				Results: []pairScore{{Fix: 3, Cause: 2, Failed: []string{"new-check", "old-check"}, Caught: []string{"new-check"}, FixTests: "fail"}},
+			})
+		}},
+	}.run(t)
+}
+
+// markVerified marks fix 3 verified with its blamed cause and a note.
+const markVerified = "3\tverified\t\tcause tripled instead of doubling\n"
+
+// bugPair is the part of a bug set's pair the tests compare.
+type bugPair struct {
+	Fix, Cause         int
+	Kind, Status, Note string
+}
+
+// bugScore is the score file, less its time of writing.
+type bugScore struct {
+	Fitness                              string
+	Bugs, Caught, TestsCaught, NotScored int
+	Checks                               []checkScore
+	Results                              []pairScore
+}
+
+// checkScore is one check's entry in the score file.
+type checkScore struct {
+	Check          string
+	Caught, Failed int
+	Fixes          []int
+}
+
+// pairScore is one pair's entry in the score file.
+type pairScore struct {
+	Fix, Cause     int
+	Failed, Caught []string
+	FixTests       string
+}
+
+// bugHistory is a Go repo where PR 2 doubles by three and PR 3 fixes it with
+// a test.
+func bugHistory(t *testing.T) string {
+	t.Helper()
+	repo := t.TempDir()
+	add := "package calc\n\n// Add sums a and b.\nfunc Add(a, b int) int { return a + b }\n"
+	double := add + "\n// Double doubles a.\nfunc Double(a int) int { return a * %s }\n"
+	commit(t, repo, map[string]string{"go.mod": "module calc\n\ngo 1.26\n", "calc.go": add}, "feat(calc): add numbers (#1)")
+	commit(t, repo, map[string]string{"calc.go": strings.Replace(double, "%s", "3", 1)}, "feat(calc): double numbers (#2)")
+	commit(t, repo, map[string]string{
+		"calc.go":      strings.Replace(double, "%s", "2", 1),
+		"calc_test.go": "package calc\n\nimport \"testing\"\n\nfunc TestDouble(t *testing.T) {\n\tif Double(2) != 4 {\n\t\tt.Fatal(Double(2))\n\t}\n}\n",
+	}, "fix(calc): double by two (#3)")
+	return repo
+}
+
+// bugSet runs scripts/bug-set.sh in repo with stdin and env added. It
+// returns what the script printed and its exit code.
+func bugSet(t *testing.T, repo string, env []string, stdin string, args ...string) (string, int) {
+	t.Helper()
+	script, err := filepath.Abs("../../scripts/bug-set.sh")
+	mustDo(t, err)
+	cmd := exec.Command("sh", append([]string{script}, args...)...)
+	cmd.Dir, cmd.Env, cmd.Stdin = repo, append(os.Environ(), env...), strings.NewReader(stdin)
+	out, _ := cmd.CombinedOutput()
+	return string(out), cmd.ProcessState.ExitCode()
+}
+
+// hasPair fails unless repo's bug set holds only want.
+func hasPair(t *testing.T, repo string, want bugPair) {
+	t.Helper()
+	var set struct{ Bugs []bugPair }
+	mustDo(t, json.Unmarshal([]byte(fiFile(t, filepath.Join(repo, "bugs", "bug-set.json"))), &set))
+	if !reflect.DeepEqual(set.Bugs, []bugPair{want}) {
+		t.Errorf("want the set to hold only %+v, got %+v", want, set.Bugs)
+	}
+}
+
+// hasScore fails unless repo's score file holds want.
+func hasScore(t *testing.T, repo string, want bugScore) {
+	t.Helper()
+	var got bugScore
+	mustDo(t, json.Unmarshal([]byte(fiFile(t, filepath.Join(repo, "bugs", "bug-score.json"))), &got))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("want the score\n%+v\ngot\n%+v", want, got)
+	}
+}
+
+// fitnessReport is a fitness JSON report where new-check and old-check end
+// with the given statuses.
+func fitnessReport(newCheck, oldCheck string) string {
+	data, _ := json.Marshal(map[string]any{"ok": false, "checks": []map[string]any{
+		{"name": "new-check", "status": newCheck}, {"name": "old-check", "status": oldCheck}, {"name": "idle-check", "status": "skipped"},
+	}})
+	return string(data)
+}

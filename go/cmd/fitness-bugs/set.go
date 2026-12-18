@@ -1,0 +1,112 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+)
+
+// setVersion is the bug set format's version; a change that breaks readers
+// raises it.
+const setVersion = 1
+
+// A pair's status: build proposes candidates, and a person marks each one
+// verified or dropped once.
+const (
+	statusCandidate = "candidate"
+	statusVerified  = "verified"
+	statusDropped   = "dropped"
+)
+
+// A fix's kind, read from its title.
+const (
+	kindFix    = "fix"
+	kindRevert = "revert"
+)
+
+// bugSet is the file build writes and score reads. go/docs/bug-set.md
+// documents each field.
+type bugSet struct {
+	Version int   `json:"version"`
+	Bugs    []bug `json:"bugs"`
+}
+
+// bug pairs one merged fix or revert PR with the PR that caused it.
+type bug struct {
+	Fix         int    `json:"fix"`
+	FixCommit   string `json:"fixCommit"`
+	Kind        string `json:"kind"`
+	Cause       int    `json:"cause,omitempty"`
+	CauseCommit string `json:"causeCommit,omitempty"`
+	BlamedLines int    `json:"blamedLines,omitempty"`
+	Status      string `json:"status"`
+	Note        string `json:"note,omitempty"`
+}
+
+// readSet reads the set at path; a missing file is an empty set.
+func readSet(path string) (bugSet, error) {
+	set := bugSet{Version: setVersion}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return set, nil
+	}
+	if err != nil {
+		return set, err
+	}
+	return set, json.Unmarshal(data, &set)
+}
+
+// writeJSON writes v to path as indented JSON, making its folder.
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
+}
+
+// merge puts found pairs in place of old candidates and keeps every pair a
+// person already marked, newest fix first.
+func merge(old bugSet, found []bug) bugSet {
+	kept := marked(old)
+	set := bugSet{Version: setVersion}
+	for _, b := range found {
+		if m, ok := kept[b.Fix]; ok {
+			b = m
+			delete(kept, b.Fix)
+		}
+		set.Bugs = append(set.Bugs, b)
+	}
+	for _, b := range kept {
+		set.Bugs = append(set.Bugs, b)
+	}
+	sort.Slice(set.Bugs, func(i, j int) bool { return set.Bugs[i].Fix > set.Bugs[j].Fix })
+	return set
+}
+
+// marked maps each fix a person verified or dropped to its pair.
+func marked(set bugSet) map[int]bug {
+	kept := map[int]bug{}
+	for _, b := range set.Bugs {
+		if b.Status != statusCandidate {
+			kept[b.Fix] = b
+		}
+	}
+	return kept
+}
+
+// tally counts the set's pairs by status, as build and mark print it.
+func (s bugSet) tally() string {
+	n := map[string]int{}
+	for _, b := range s.Bugs {
+		n[b.Status]++
+	}
+	return fmt.Sprintf("%d candidate, %d verified, %d dropped", n[statusCandidate], n[statusVerified], n[statusDropped])
+}
