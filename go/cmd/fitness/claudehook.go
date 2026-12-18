@@ -138,7 +138,7 @@ func judgeHookEvent(in claudeHookInput) (hookResult, error) {
 		return hookResult{}, err
 	}
 	result, err := job.judge()
-	result.reason = cutToBudget(result.reason, blockBudget(job.root))
+	result.reason = cutToBudget(result.reason, job.blockBudget())
 	return job.blockOnce(result), err
 }
 
@@ -572,13 +572,10 @@ func errorLines(name string, errs []string) []string {
 	return lines
 }
 
-// text renders the verdict for Claude: the findings, then the checks the
-// deadline cut or a total never started. It is "" when every check ran and passed.
+// text renders the verdict for Claude, or "" when every check ran and passed.
+// The findings come after the checks never judged, so a cut keeps their closing line.
 func (v verdict) text(subject string) string {
 	var parts []string
-	if len(v.failed) > 0 {
-		parts = append(parts, v.findings(subject))
-	}
 	if len(v.cut) > 0 {
 		parts = append(parts, fmt.Sprintf("fitness: skipped %s on %s, past the hook's deadline; run `fitness` to judge them.",
 			strings.Join(v.cut, ", "), subject))
@@ -586,6 +583,9 @@ func (v verdict) text(subject string) string {
 	if len(v.notRun) > 0 {
 		parts = append(parts, fmt.Sprintf("fitness: did not run %s on %s, past its stage's total; run `fitness` to judge them.",
 			strings.Join(v.notRun, ", "), subject))
+	}
+	if len(v.failed) > 0 {
+		parts = append(parts, v.findings(subject))
 	}
 	return strings.Join(parts, "\n")
 }

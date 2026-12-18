@@ -70,9 +70,13 @@ func Test0018_3(t *testing.T) {
 		for name, path := range examples {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				repo := failingRepo(t, path)
-				out, _ := sessionHook(t, repo, t.TempDir(), stopEvent(false), "s-"+name, "")
-				if reason := blockReason(t, out); blockTokens(reason) > conf.Defaults.BlockBudgetTokens {
+				repo, setUp := failingRepo(t, path)
+				out, code := sessionHook(t, repo, t.TempDir(), stopEvent(false), "s-"+name, "")
+				reason := blockReason(t, out)
+				if code != 0 || reason == "" && !setUp {
+					t.Errorf("an example with no manifest must block a stop, got exit %d:\n%s", code, out)
+				}
+				if blockTokens(reason) > conf.Defaults.BlockBudgetTokens {
 					t.Errorf("a block of %d tokens passes the %d-token budget:\n%s", blockTokens(reason), conf.Defaults.BlockBudgetTokens, reason)
 				}
 			})
@@ -84,7 +88,7 @@ func Test0018_3(t *testing.T) {
 		write(t, repo, map[string]string{"notes.md": strings.Repeat(misspelledNote, 30)})
 		out, code := sessionHook(t, repo, t.TempDir(), stopEvent(false), "s-cut", "")
 		reason := blockReason(t, out)
-		sees(t, reason, code, 0, "fitness: ", "[cspell] ", " more lines, past blockBudgetTokens; run `fitness` to see them all.")
+		sees(t, reason, code, 0, "fitness: ", "[cspell] ", " more lines, past blockBudgetTokens; fix these, and the next block shows the rest.")
 		if !strings.HasSuffix(reason, "\nFix what they name, never the check; `fitness explain <check>` says why each exists.") || blockTokens(reason) > 90 {
 			t.Errorf("a cut block must keep its closing line within 90 tokens, got %d:\n%s", blockTokens(reason), reason)
 		}
