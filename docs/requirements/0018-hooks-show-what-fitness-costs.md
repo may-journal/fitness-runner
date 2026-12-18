@@ -27,3 +27,12 @@ fitness blocks
          1. THEN the log counts no fitness run for it
       4. WHEN a block comes before an earlier block is fixed
          1. THEN the log prices the earlier block only up to the new one
+2. Prints what each check cost
+   1. GIVEN Developer has a hook log of priced sessions beside unknown or older ones
+      1. WHEN I run `fitness hook-cost`
+         1. THEN it prints a row per check of its blocks' tokens with their time
+         2. THEN it prints fitness's share of the priced sessions' tokens with their time
+         3. THEN it prints the wait commands' time on its own line
+         4. THEN it counts a session with no prices as unknown
+      2. WHEN I run it with `--days=30 --json`
+         1. THEN it prints the same rows for 30 days as JSON

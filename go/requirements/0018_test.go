@@ -1,7 +1,10 @@
 package requirements
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -86,4 +89,55 @@ func blockedSession(t *testing.T, repo, cache, transcript string) []string {
 		t.Fatalf("want an edit block and pass, a stop block and stop again, and the total, got:\n%s", strings.Join(lines, "\n"))
 	}
 	return lines
+}
+
+func Test0018_2(t *testing.T) {
+	cache := costLog(t)
+	t.Run("0018.2.1 a week of hook log with priced and unknown sessions", func(t *testing.T) {
+		t.Parallel()
+		out, code := hookCost(t, cache)
+		sees(t, out, code, 0, "check blocks priced message tokens fix tokens hook time fix time",
+			"cspell 2 2 300 2000 1s 1m0s", "go-vet 2 1 300 1000 1s 30s", "prose-budget 1 0 50 unknown 0s unknown",
+			"Fitness: 30.0% of 10000 session tokens and 15.2% of 10m0s session time, in 1 priced sessions of the last 7 days.",
+			"Wait commands: 1m0s, 10.0% of session time.", "Unknown: 2 sessions have no token or time prices")
+	})
+	t.Run("0018.2.2 the same log read for 30 days as JSON", func(t *testing.T) {
+		t.Parallel()
+		out, code := hookCost(t, cache, "--days=30", "--json")
+		sees(t, out, code, 0, `"check": "cspell"`, `"blocks": 3`, `"pricedBlocks": 2`, `"fixTokens": null`, `"unknownSessions": 3`, `"days": 30`)
+	})
+}
+
+// hookCost runs `fitness hook-cost` with args on the hook log in cache,
+// and returns its output with each run of spaces cut to one.
+func hookCost(t *testing.T, cache string, args ...string) (string, int) {
+	t.Helper()
+	cmd := exec.Command(filepath.Join(installOnly(t), "fitness"), append([]string{"hook-cost"}, args...)...)
+	cmd.Env = hookEnv(t, cache)
+	out, _ := cmd.CombinedOutput()
+	return regexp.MustCompile(` +`).ReplaceAllString(string(out), " "), cmd.ProcessState.ExitCode()
+}
+
+// costLog writes a hook log to a new cache folder and returns it. The log
+// holds a priced session, two unknown ones and one from ten days ago.
+func costLog(t *testing.T) string {
+	t.Helper()
+	cache, now := t.TempDir(), time.Now().UTC()
+	ago := func(m int) string { return now.Add(-time.Duration(m) * time.Minute).Format(time.RFC3339) }
+	fixes := `[{"time":"` + ago(50) + `","event":"PostToolUse","tool":"Write","checks":["cspell"],"allowed":true,"ms":30000,"tokens":{"cacheRead":1000}},` +
+		`{"time":"` + ago(45) + `","event":"Stop","checks":["cspell","go-vet"],"allowed":true,"ms":60000,"tokens":{"cacheRead":2000}}]`
+	lines := []string{
+		`{"time":"` + ago(50) + `","session":"a","event":"PostToolUse","tool":"Write","blocked":true,"checks":["cspell"],"messageTokens":100,"ms":200}`,
+		`{"time":"` + ago(49) + `","session":"a","event":"PostToolUse","tool":"Write","blocked":false,"ms":100}`,
+		`{"time":"` + ago(45) + `","session":"a","event":"Stop","blocked":true,"checks":["cspell","go-vet"],"messageTokens":400,"ms":1000}`,
+		`{"time":"` + ago(40) + `","session":"a","event":"SessionEnd","hookMs":1300,"tokens":{"input":1000,"cacheRead":9000},"wallMs":600000,"waitMs":60000,"fixes":` + fixes + `}`,
+		`{"time":"` + ago(30) + `","session":"b","event":"PreToolUse","tool":"Bash","blocked":true,"checks":["prose-budget"],"messageTokens":50,"ms":300}`,
+		`{"time":"` + ago(29) + `","session":"b","event":"SessionEnd","hookMs":300}`,
+		`{"time":"` + ago(10*24*60) + `","session":"c","event":"Stop","blocked":true,"checks":["cspell"],"messageTokens":80,"ms":500}`,
+		`{"time":"` + ago(8*24*60) + `","session":"d","event":"Stop","blocked":true,"checks":["go-vet"],"messageTokens":100,"ms":0}`,
+		`{"time":"` + ago(6*24*60) + `","session":"d","event":"SessionEnd","hookMs":0}`,
+		`{"time":"` + ago(55) + `","session":"a","event":"SessionStart","blocked":true,"checks":["cspell"],"messageTokens":50,"ms":100}`,
+	}
+	mustDo(t, os.WriteFile(filepath.Join(cache, "claude-hooks.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600))
+	return cache
 }
