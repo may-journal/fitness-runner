@@ -73,7 +73,7 @@ Fix the code or doc the error points at, never the check. Run `fitness <name>` f
 - When Claude stops, it runs every file and git check on the uncommitted files, and blocks once per turn when red.
 - When a subagent stops, it runs those within four minutes on the files that subagent edited, and blocks each subagent once.
 - When a feature branch's session starts, resumes, clears or compacts, it adds findings on the branch's changed files within 15 seconds.
-- Each judged event and each session's end log what fitness cost to `claude-hooks.jsonl`; `fitness docs hook-log` has every field.
+- Each judged event and session end log what fitness cost to `claude-hooks.jsonl`; `fitness hook-cost` sums it per check.
 
 Commit and push stay with the git hooks. A repo with no `.fitnessrc.json` and no fitness git hooks passes silently.
 

@@ -43,4 +43,5 @@ var commandUsage = []usageEntry{
 	{synopses: []string{"dupe-check"}, summary: "Notes when a new issue resembles an older one, in GitHub Actions."},
 	{synopses: []string{"comment-check --blob <text>", "comment-check"}, summary: "Judges a drafted comment, where - or no text reads stdin, or judges issue and PR comments and reply, in GitHub Actions."},
 	{synopses: []string{"claude-hook"}, summary: "Judges what a Claude Code hook event on stdin names."},
+	{synopses: []string{"hook-cost [--days=<n>] [--json]"}, summary: "Prints what each check's blocks cost in tokens and time, from the Claude hook log's last 7 days or --days."},
 }

@@ -136,7 +136,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 17  | `pr-check` asking GitHub about a PR that says it is stacked.  | System    | A stacked PR sits in a native stack, so it merges in order.        |
 | 18  | A tag at the merge that publishes what the release PR built.  | System    | A fix reaches every repo within a minute of its release merging.   |
 | 19  | CI requirement shards dealt by each test's recorded seconds.  | System    | Both shards finish together, so a release waits on neither.        |
-| 20  | The hook log pricing each block and session.                  | Screen    | Each block shows its tokens and time, so a costly check is seen.   |
+| 20  | The hook log and `fitness hook-cost`, pricing each block.     | Screen    | Each block shows its tokens and time, so a costly check is seen.   |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |

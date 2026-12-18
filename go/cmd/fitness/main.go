@@ -411,6 +411,10 @@ func init() {
 		// edited file, a gh body before it posts, or the changed files at a stop.
 		//fitness:usage claude-hook
 		"claude-hook": runClaudeHook,
+		// Prints what each check's blocks cost in tokens and time, from the
+		// Claude hook log's last 7 days or --days.
+		//fitness:usage hook-cost [--days=<n>] [--json]
+		"hook-cost": runHookCost,
 	}
 }
 
