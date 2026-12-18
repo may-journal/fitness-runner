@@ -29,3 +29,5 @@ verified past bugs
          2. THEN it counts as caught only such a check that passed at the cause's parent
          3. THEN it records that the fix's own tests fail at the cause
          4. THEN its file holds each check score on a line of its own
+      2. WHEN fitness cannot judge a pair
+         1. THEN the pair's result keeps why with no checks

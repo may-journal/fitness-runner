@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,18 +71,54 @@ func writeJSON(path string, v any) error {
 	return writeFile(path, data)
 }
 
-// listed puts each object in a compact JSON array on its own line. A long
-// score file then reads as one line per check or pair.
-var listed = strings.NewReplacer("[{", "[\n  {", "},{", "},\n  {", "}]", "}\n]")
-
-// writeListed writes v to path as compact JSON with one array entry per
-// line, making its folder.
+// writeListed writes v to path as compact JSON with each object of a top
+// level array on its own line, making its folder. A long score file then
+// reads as one line per check or pair.
 func writeListed(path string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	return writeFile(path, []byte(listed.Replace(string(data))))
+	var fields []string
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if _, err := dec.Token(); err != nil {
+		return err
+	}
+	for dec.More() {
+		field, err := listedField(dec)
+		if err != nil {
+			return err
+		}
+		fields = append(fields, field)
+	}
+	return writeFile(path, []byte("{"+strings.Join(fields, ",")+"}"))
+}
+
+// listedField reads the next key and value of an object from dec. Each
+// entry of an array of objects goes on its own line.
+func listedField(dec *json.Decoder) (string, error) {
+	key, err := dec.Token()
+	if err != nil {
+		return "", err
+	}
+	name, _ := json.Marshal(key)
+	var value json.RawMessage
+	err = dec.Decode(&value)
+	return string(name) + ":" + listed(value), err
+}
+
+// listed puts each object of an array of objects on its own line. It keeps
+// any other value as it is.
+func listed(value json.RawMessage) string {
+	var entries []json.RawMessage
+	if json.Unmarshal(value, &entries) != nil || len(entries) == 0 || entries[0][0] != '{' {
+		return string(value)
+	}
+	lines := make([]string, len(entries))
+	for i, entry := range entries {
+		lines[i] = "  " + string(entry)
+	}
+	return "[\n" + strings.Join(lines, ",\n") + "\n]"
 }
 
 // writeFile writes data and a final newline to path, making its folder.

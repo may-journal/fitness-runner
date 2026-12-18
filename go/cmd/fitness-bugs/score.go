@@ -125,7 +125,7 @@ func scorePair(o options, b bug) scoredPair {
 	fmt.Fprintf(os.Stderr, "scoring #%d, caused by #%d\n", b.Fix, b.Cause)
 	r, ran, err := scoreBug(o, b)
 	if err != nil {
-		r.Error = reason(err)
+		r.Error, r.Failed, r.Caught = reason(err), []string{}, []string{}
 		fmt.Fprintf(os.Stderr, "fix #%d: %v\n", b.Fix, err)
 	}
 	return scoredPair{r, ran}
