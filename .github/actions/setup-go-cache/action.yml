@@ -23,7 +23,7 @@ runs:
   steps:
     # No go.sum exists, so setup-go's own cache would only log a warning.
     - id: setup
-      uses: actions/setup-go@v5
+      uses: actions/setup-go@v6
       with:
         go-version-file: go/go.mod
         cache: false
@@ -50,13 +50,13 @@ runs:
     # Pull requests and other events only restore, so their caches never
     # crowd out main's, which every branch can read.
     - if: ${{ steps.key.outputs.save == 'false' }}
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v5
       with:
         path: ~/.cache/go-build
         key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ steps.key.outputs.prefix }}
     - if: ${{ steps.key.outputs.save == 'true' }}
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: ~/.cache/go-build
         key: ${{ steps.key.outputs.key }}

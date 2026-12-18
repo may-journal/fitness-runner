@@ -37,7 +37,7 @@ jobs:
       group: pr-check-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate PR description(s) and fail the run on violations
         uses: $/.github/actions/fitness-command
         with:

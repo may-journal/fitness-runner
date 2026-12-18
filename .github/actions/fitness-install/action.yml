@@ -39,7 +39,7 @@ runs:
     - name: Restore the installed checks
       id: restore
       if: ${{ steps.index.outputs.job != '' }}
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v5
       with:
         path: ~/.cache/fitness/checks
         key: ${{ steps.index.outputs.job }}
@@ -64,7 +64,7 @@ runs:
     # A source build keeps the newest stable Go it needs.
     - name: Set up Go for the source build
       if: ${{ inputs.ref != '' }}
-      uses: actions/setup-go@v5
+      uses: actions/setup-go@v6
       with:
         go-version: stable
         # No go.sum exists to key on, so the cache would only log a warning.

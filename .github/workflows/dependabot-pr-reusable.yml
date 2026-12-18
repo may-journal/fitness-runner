@@ -31,7 +31,7 @@ jobs:
       cancel-in-progress: true
     steps:
       # pull_request_target checks out the base branch, never the PR's code.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Mint a one-hour App token
         id: app-token
         uses: $/.github/actions/app-token

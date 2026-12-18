@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 2
     steps:
       # A snapshot build reads no history, so the checkout is shallow.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-go-cache
         with:
           cache-key: bundle
@@ -51,7 +51,7 @@ jobs:
       - name: Name the tree the build is of
         id: tree
         run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: fitness-release
           path: |
@@ -82,12 +82,12 @@ jobs:
     # up to the next minute.
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # A pull request's smoke run judges only the files it changes, which
           # needs the base branch to diff against.
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: fitness-release
           path: out
@@ -149,8 +149,8 @@ jobs:
     timeout-minutes: 6
     steps:
       # The requirement tests build their own repos, so the checkout is shallow.
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           name: fitness-release
           path: out
@@ -196,11 +196,11 @@ jobs:
     # timed, so it gets the bundle job's 55s twice over.
     timeout-minutes: 2
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: fitness-release
           path: out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: fitness-release-${{ needs.bundle.outputs.tree }}
           path: out/

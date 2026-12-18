@@ -42,7 +42,7 @@ jobs:
       group: issue-check-${{ github.repository }}-${{ github.event.issue.number || github.run_id }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # plan-check-reusable passes plan-check to judge Plans only.
       - name: Check the command input
         env:

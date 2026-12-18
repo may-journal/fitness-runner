@@ -23,13 +23,13 @@ jobs:
     steps:
       - name: Create release automation token
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_KEY }}
       # The notes read the tags before this one, and the App token pushes the
       # module and major tags.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
@@ -46,7 +46,7 @@ jobs:
           TREE: ${{ steps.tree.outputs.sha }}
         run: gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fitness-release-$TREE" --jq 'first(.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id and (.workflow_run.head_branch | startswith("release-please--"))) | "run=\(.workflow_run.id)") // "run="' >> "$GITHUB_OUTPUT"
       - name: Download the files the release PR built and tested
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: fitness-release-${{ steps.tree.outputs.sha }}
           run-id: ${{ steps.build.outputs.run }}
@@ -112,7 +112,7 @@ jobs:
       # A failed dispatch turns the run red, and a hand start of Engine bump there catches up.
       - name: Mint a token for fitness-checks
         id: dispatch-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_KEY }}

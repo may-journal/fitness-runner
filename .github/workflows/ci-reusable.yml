@@ -41,7 +41,7 @@ jobs:
     # request's two scans share the run's 450s test total, so the suite fits.
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # Full history at the PR head lets the commit checks see real commits
           # and their ancestry. A pull request then diffs against its base to
@@ -57,7 +57,7 @@ jobs:
         uses: $/.github/actions/fitness-ci
         with:
           command: find-go-module
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         id: go
         if: ${{ steps.go-module.outcome == 'success' }}
         with:
@@ -71,7 +71,7 @@ jobs:
       # hosted run saves it by source hash and a Mac keeps it on disk.
       - name: Restore the Go build cache
         if: ${{ steps.go.outcome == 'success' && runner.environment == 'github-hosted' }}
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/go-build
           key: go-build-${{ runner.os }}-${{ runner.arch }}-go${{ steps.go.outputs.go-version }}-${{ hashFiles('**/go.mod', '**/*.go') }}
@@ -80,12 +80,15 @@ jobs:
       # checks run the repo's own installed tools, as on a laptop.
       - name: Set up Node from .nvmrc
         if: ${{ hashFiles('.nvmrc') != '' }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           # npm ci then fills node_modules from the cached downloads.
           # A self-hosted runner keeps ~/.npm on its disk, so it skips the cache.
           cache: ${{ runner.environment == 'github-hosted' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          # A packageManager field in package.json would turn the cache on
+          # for a self-hosted runner too.
+          package-manager-cache: false
       - name: Install npm packages
         if: ${{ hashFiles('package-lock.json') != '' }}
         run: npm ci
@@ -126,7 +129,7 @@ jobs:
       - name: Restore the SwiftLint download
         id: swiftlint-zip
         if: ${{ runner.environment == 'github-hosted' && (inputs.swift || steps.swift-files.outputs.found == 'true') }}
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/fitness-swiftlint
           key: swiftlint-zip-${{ inputs.swiftlint-version }}-${{ runner.os }}-${{ runner.arch }}

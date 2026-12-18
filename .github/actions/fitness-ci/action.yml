@@ -49,31 +49,31 @@ runs:
   steps:
     # The caller's own step condition decides whether this action runs, so
     # its steps run whenever it does.
+    # Each probe exits 0 and says what it found in an output, so a fresh
+    # runner logs no error for a missing fitness-ci.
     - name: Find fitness-ci
       id: find
       if: ${{ always() }}
-      continue-on-error: true
       shell: bash
-      run: command -v fitness-ci
+      run: echo "found=$(command -v fitness-ci > /dev/null && echo true || echo false)" >> "$GITHUB_OUTPUT"
     - name: Install the fitness bundle, which holds fitness-ci
       id: bundle
-      if: ${{ always() && steps.find.outcome == 'failure' }}
+      if: ${{ always() && steps.find.outputs.found != 'true' }}
       continue-on-error: true
       uses: may-journal/fitness-runner@v1
       with:
         install-only: 'true'
     - name: Find fitness-ci in the bundle
       id: found
-      if: ${{ always() && steps.find.outcome == 'failure' }}
-      continue-on-error: true
+      if: ${{ always() && steps.find.outputs.found != 'true' }}
       shell: bash
-      run: command -v fitness-ci
+      run: echo "found=$(command -v fitness-ci > /dev/null && echo true || echo false)" >> "$GITHUB_OUTPUT"
     # A bundle released before fitness-ci lacks it, so until one holds it,
     # this action builds it from its own checkout.
     - name: Set up Go for a bundle without fitness-ci
       id: go
-      if: ${{ always() && steps.found.outcome == 'failure' }}
-      uses: actions/setup-go@v5
+      if: ${{ always() && steps.found.outputs.found == 'false' }}
+      uses: actions/setup-go@v6
       with:
         go-version-file: ${{ github.action_path }}/../../../go/go.mod
         # No go.sum exists to key on, so the cache would only log a warning.

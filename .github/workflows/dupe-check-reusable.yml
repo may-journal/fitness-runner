@@ -28,7 +28,7 @@ jobs:
       group: dupe-check-${{ github.repository }}-${{ github.event.issue.number || github.run_id }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Note older issues this one resembles, or sweep every pair
         uses: $/.github/actions/fitness-command
         with:

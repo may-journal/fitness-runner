@@ -6,10 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +122,45 @@ func Test0007_2(t *testing.T) {
 			}
 			if commands == 0 {
 				t.Fatal("no reusable workflow runs the fitness-command action, so the test proves nothing")
+			}
+		}},
+		{"a fresh runner without fitness-ci, and one that has it", func(t *testing.T) {
+			t.Parallel()
+			text := actionCIFetch(t, "fitness-ci")
+			for _, name := range []string{"Find fitness-ci", "Find fitness-ci in the bundle"} {
+				step := stepCIFetch(t, text, name)
+				if hasLine(step, "continue-on-error: true") {
+					t.Errorf("%s must not fail on purpose, since GitHub shows that failure as an error:\n%s", name, step)
+				}
+				for _, has := range []bool{false, true} {
+					if got := probeGreen(t, step, has); got != fmt.Sprint(has) {
+						t.Errorf("%s with fitness-ci on PATH %v set found=%q", name, has, got)
+					}
+				}
+			}
+		}},
+		{"an issue or comment event, which GitHub lets save no cache", func(t *testing.T) {
+			t.Parallel()
+			save := stepCIFetch(t, actionCIFetch(t, "save-checks"), "Save the checks set")
+			if !strings.Contains(save, `!contains(fromJSON('["issues", "issue_comment"]'), github.event_name)`) {
+				t.Errorf("the checks cache save must skip issue and comment events, or every such run warns:\n%s", save)
+			}
+		}},
+		{"every action the shared workflows pin", func(t *testing.T) {
+			t.Parallel()
+			// The first major of each action that runs on Node 24, which
+			// GitHub runs without a deprecation warning.
+			node24 := map[string]int{"checkout": 5, "cache": 5, "upload-artifact": 6, "download-artifact": 7, "setup-go": 6, "setup-node": 5, "setup-java": 5, "create-github-app-token": 3}
+			paths, err := filepath.Glob(filepath.Join("..", "..", ".github", "*", "*.yml"))
+			mustDo(t, err)
+			actions, err := filepath.Glob(filepath.Join("..", "..", ".github", "actions", "*", "action.yml"))
+			mustDo(t, err)
+			pins := 0
+			for _, path := range append(append(paths, actions...), filepath.Join("..", "..", "action.yml")) {
+				pins += pinsNode24(t, path, node24)
+			}
+			if pins == 0 {
+				t.Fatal("no workflow or action pins an action, so the test proves nothing")
 			}
 		}},
 		{"a just-pushed head the Go proxy and checksum database cannot find yet", func(t *testing.T) {
@@ -1195,4 +1238,53 @@ func ciStepCases() cases {
 			}
 		}},
 	}
+}
+
+// probeGreen runs a probe step's script in bash, with a fitness-ci on PATH
+// or none, and returns the found output it wrote. A nonzero exit fails t.
+func probeGreen(t *testing.T, step string, has bool) string {
+	t.Helper()
+	_, script, ok := strings.Cut(step, "run: ")
+	script, _, _ = strings.Cut(script, "\n")
+	if !ok {
+		t.Fatalf("the probe runs no script:\n%s", step)
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	mustDo(t, os.Mkdir(bin, 0o755))
+	if has {
+		mustDo(t, os.WriteFile(filepath.Join(bin, "fitness-ci"), []byte("#!/bin/sh\n"), 0o755))
+	}
+	output := filepath.Join(dir, "output")
+	cmd := exec.Command("/bin/bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script)
+	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "GITHUB_OUTPUT=" + output}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the probe exited with %v, which GitHub shows as an error:\n%s", err, out)
+	}
+	data, err := os.ReadFile(output)
+	mustDo(t, err)
+	return strings.TrimPrefix(strings.TrimSpace(string(data)), "found=")
+}
+
+// pinNode24 matches an action pin and captures its name and major.
+var pinNode24 = regexp.MustCompile(`uses: actions/([a-z-]+)(?:/[a-z-]+)?@v(\d+)`)
+
+// pinsNode24 fails t for each action pin in the file at path below its first
+// Node 24 major. It returns how many pins it read.
+func pinsNode24(t *testing.T, path string, node24 map[string]int) int {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	mustDo(t, err)
+	pins := pinNode24.FindAllStringSubmatch(string(text), -1)
+	for _, m := range pins {
+		first, known := node24[m[1]]
+		major, _ := strconv.Atoi(m[2])
+		switch {
+		case !known:
+			t.Errorf("%s pins actions/%s, which the Node 24 table lacks, so add its first Node 24 major", filepath.Base(path), m[1])
+		case major < first:
+			t.Errorf("%s pins actions/%s@v%s, below v%d, the first major on Node 24", filepath.Base(path), m[1], m[2], first)
+		}
+	}
+	return len(pins)
 }
