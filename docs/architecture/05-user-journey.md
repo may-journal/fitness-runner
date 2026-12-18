@@ -56,6 +56,7 @@ flowchart TB
         speed[(14 Hold the speed rules<br/>Req 0012)]:::system
         view[15 Draw findings before and after fix<br/>Req 0013]:::screen
         relations[(16 Relate code by its names<br/>Req 0014)]:::system
+        cost[20 Show what fitness costs<br/>Req 0018]:::screen
     end
 
     subgraph github["On GitHub"]
@@ -98,6 +99,8 @@ flowchart TB
     minute --> install
     release -->|T| shards
     shards --> release
+    guard -->|U| cost
+    cost --> configure
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -133,6 +136,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 17  | `pr-check` asking GitHub about a PR that says it is stacked.  | System    | A stacked PR sits in a native stack, so it merges in order.        |
 | 18  | A tag at the merge that publishes what the release PR built.  | System    | A fix reaches every repo within a minute of its release merging.   |
 | 19  | CI requirement shards dealt by each test's recorded seconds.  | System    | Both shards finish together, so a release waits on neither.        |
+| 20  | The hook log pricing each block and session.                  | Screen    | Each block shows its tokens and time, so a costly check is seen.   |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -153,3 +157,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | R   | A PR says it is stacked.                                      | Connector | GitHub's native stacks bear the claim out, or the PR fails.        |
 | S   | A release PR merges.                                          | Connector | Its tag publishes the files its PR tested, with no rebuild.        |
 | T   | A release runs the requirement tests.                         | Connector | Recorded seconds keep the shards even as tests grow.              |
+| U   | A Claude session with blocks ends.                            | Connector | Its log prices each block, so the repo can tune the check.         |
