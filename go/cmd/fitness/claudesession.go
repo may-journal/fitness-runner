@@ -14,9 +14,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
 )
 
@@ -24,21 +26,25 @@ import (
 // per judged hook event and one total per ended session.
 const hookLogName = "claude-hooks.jsonl"
 
-// hookLogLimit is the size past which the log moves to a .old file and
-// starts again, so it never grows without bound.
-const hookLogLimit = 4 << 20
-
-// hookLogLine is one judged event in the log.
+// hookLogLine is one judged event in the log. `fitness docs hook-log`
+// documents each field.
 type hookLogLine struct {
 	Time    time.Time `json:"time"`
 	Session string    `json:"session"`
 	Event   string    `json:"event"`
-	Blocked bool      `json:"blocked"`
+	// Tool is the tool the event judged, or "" for a stop or start.
+	Tool    string `json:"tool,omitempty"`
+	Blocked bool   `json:"blocked"`
 	// Failed counts the failed checks, and Lines their finding lines.
-	Failed int    `json:"failedChecks"`
-	Lines  int    `json:"findingLines"`
-	Ms     int64  `json:"ms"`
-	Error  string `json:"error,omitempty"`
+	Failed int `json:"failedChecks"`
+	Lines  int `json:"findingLines"`
+	// Checks names the failed checks, and MessageChars and MessageTokens
+	// size the block message Claude reads.
+	Checks        []string `json:"checks,omitempty"`
+	MessageChars  int      `json:"messageChars,omitempty"`
+	MessageTokens int      `json:"messageTokens,omitempty"`
+	Ms            int64    `json:"ms"`
+	Error         string   `json:"error,omitempty"`
 }
 
 // hookTally sums the judged events of one kind in a session.
@@ -50,15 +56,15 @@ type hookTally struct {
 	Ms     int64 `json:"ms"`
 }
 
-// logErrorLimit caps the bytes of a run's error one log line keeps.
-const logErrorLimit = 2000
-
-// sessionTotal is the line SessionEnd adds: each event's tally.
+// sessionTotal is the line SessionEnd adds: each event's tally, the time
+// inside fitness hooks, and what the transcript says the session spent.
 type sessionTotal struct {
 	Time    time.Time            `json:"time"`
 	Session string               `json:"session"`
 	Event   string               `json:"event"`
 	Hooks   map[string]hookTally `json:"hooks"`
+	HookMs  int64                `json:"hookMs"`
+	*transcriptCost
 }
 
 // blockMarksName is the folder in Fitness's cache folder that marks each
@@ -276,15 +282,66 @@ func verdictFor(event, reason string) any {
 // logHookEvent records a judged or failed event, or the session's total when
 // it ends. The log is best effort: a failure to write it never fails the hook.
 func logHookEvent(in claudeHookInput, result hookResult, judgeErr error, took time.Duration) {
-	file, err := hookLogFile()
+	cfg, root := hookLogIn(in.Cwd)
+	file, err := hookLogFile(cfg, root)
 	switch {
 	case err != nil:
-	case result.ran || judgeErr != nil:
-		appendLogLine(file, hookLogLine{Time: time.Now().UTC(), Session: in.Session, Event: in.Event,
-			Blocked: result.reason != "", Failed: result.failed, Lines: result.lines, Ms: took.Milliseconds(), Error: errText(judgeErr)})
+	case logsRun(file, in, result, judgeErr):
+		chars := utf8.RuneCountInString(result.reason)
+		appendLogLine(file, cfg.RotateBytes, hookLogLine{Time: time.Now().UTC(), Session: in.Session, Event: in.Event, Tool: in.Tool,
+			Blocked: result.reason != "", Failed: result.failed, Lines: result.lines, Checks: unique(result.checks),
+			MessageChars: chars, MessageTokens: estimatedTokens(chars, cfg.CharsPerToken), Ms: took.Milliseconds(),
+			Error: errText(judgeErr, cfg.ErrorBytes)})
 	case endsSession(in):
-		appendTotal(file, in.Session)
+		appendTotal(file, cfg, in.Session, in.Transcript)
 	}
+}
+
+// hookLogIn is the hook log's keys in the config of the repo holding dir,
+// and that repo's root. Outside a repo, or with a config it cannot read,
+// each key takes its default, since the log never fails the hook.
+func hookLogIn(dir string) (conf.HookLog, string) {
+	root := repoAbove(dir)
+	cfg, err := conf.HookLogOf(root)
+	if err != nil {
+		return conf.Defaults.HookLog, root
+	}
+	return cfg, root
+}
+
+// stopsAgain reports whether the event is a stop marked active, first
+// copy, which the hook lets through after its block.
+func stopsAgain(in claudeHookInput) bool {
+	return in.StopActive && in.Session != "" && firstDelivery(in.raw)
+}
+
+// stopBlocked reports whether fitness blocked the session's last logged
+// stop. A stop marked active after another hook's block is no fitness run.
+func stopBlocked(file, session string) bool {
+	lines, _ := sessionLines(file, session)
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i].Event == "Stop" {
+			return lines[i].Blocked
+		}
+	}
+	return false
+}
+
+// estimatedTokens is about how many tokens a text of chars characters
+// costs: one per perToken characters, rounded up.
+func estimatedTokens(chars, perToken int) int {
+	return (chars + perToken - 1) / perToken
+}
+
+// unique is names without repeats, in first-seen order.
+func unique(names []string) []string {
+	var out []string
+	for _, name := range names {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // endsSession reports whether the event is the first copy of a named
@@ -293,46 +350,88 @@ func endsSession(in claudeHookInput) bool {
 	return in.Event == "SessionEnd" && in.Session != "" && firstDelivery(in.raw)
 }
 
-// errText is err's message, cut to the log's limit, or "" for none.
-func errText(err error) string {
+// errText is err's message, cut to limit bytes, or "" for none.
+func errText(err error, limit int) string {
 	if err == nil {
 		return ""
 	}
 	text := err.Error()
-	if len(text) > logErrorLimit {
-		text = strings.ToValidUTF8(text[:logErrorLimit], "") + "…"
+	if len(text) > limit {
+		text = strings.ToValidUTF8(text[:limit], "") + "…"
 	}
 	return text
 }
 
-// appendTotal adds the session's total per event, when its log reads whole
-// and holds any judged event.
-func appendTotal(file, session string) {
-	sums, err := tallies(file, session)
-	if err == nil && len(sums) > 0 {
-		appendLogLine(file, sessionTotal{Time: time.Now().UTC(), Session: session, Event: "SessionEnd", Hooks: sums})
+// appendTotal adds the session's total per event and its transcript's
+// cost, when its log reads whole and holds any judged event. A session
+// fitness never judged costs no transcript read.
+func appendTotal(file string, cfg conf.HookLog, session, transcript string) {
+	lines, err := sessionLines(file, session)
+	if err != nil || len(lines) == 0 {
+		return
+	}
+	sums, hookMs := map[string]hookTally{}, int64(0)
+	for _, line := range lines {
+		sums[line.Event] = sums[line.Event].add(line)
+		hookMs += line.Ms
+	}
+	appendLogLine(file, cfg.RotateBytes, sessionTotal{Time: time.Now().UTC(), Session: session, Event: "SessionEnd", Hooks: sums,
+		HookMs: hookMs, transcriptCost: costOf(transcript, lines, cfg.WaitCommands)})
+}
+
+// repoAbove is the nearest folder from dir up that holds a .git entry, or
+// "" for none. It runs no git, which keeps the edit hook fast.
+func repoAbove(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
 	}
 }
 
-// hookLogFile is the log's path, its folder made.
-func hookLogFile() (string, error) {
-	dir, err := distribution.CacheDir()
+// hookLogFile is the log's path in cfg's folder, which starts at root when
+// relative, its folder made.
+func hookLogFile(cfg conf.HookLog, root string) (string, error) {
+	dir, err := logFolder(cfg.Folder, root)
 	if err == nil {
 		err = os.MkdirAll(dir, 0o700)
 	}
 	return filepath.Join(dir, hookLogName), err
 }
 
+// logFolder is the folder the hookLog.folder key names, or the fitness
+// cache folder when it names none.
+func logFolder(folder, root string) (string, error) {
+	switch {
+	case folder == "":
+		return distribution.CacheDir()
+	case folder == "~" || strings.HasPrefix(folder, "~/"):
+		home, err := os.UserHomeDir()
+		return filepath.Join(home, folder[1:]), err
+	case filepath.IsAbs(folder):
+		return folder, nil
+	}
+	return filepath.Abs(filepath.Join(root, folder))
+}
+
 // appendLogLine adds v as one JSON line. Under a lock, so two hooks never
-// rotate at once, it first moves a log past the limit to a .old file.
-func appendLogLine(file string, v any) {
+// rotate at once, it first moves a log past limit bytes to a .old file.
+func appendLogLine(file string, limit int, v any) {
 	raw, err := json.Marshal(v)
 	lock, lockErr := lockFile(file + ".lock")
 	if err != nil || lockErr != nil {
 		return
 	}
 	defer lock.Close()
-	rotateLog(file)
+	rotateLog(file, limit)
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
@@ -341,27 +440,27 @@ func appendLogLine(file string, v any) {
 	_, _ = f.Write(append(raw, '\n'))
 }
 
-// rotateLog moves a log past the limit to its .old file.
-func rotateLog(file string) {
-	if info, err := os.Stat(file); err == nil && info.Size() > hookLogLimit {
+// rotateLog moves a log past limit bytes to its .old file.
+func rotateLog(file string, limit int) {
+	if info, err := os.Stat(file); err == nil && info.Size() > int64(limit) {
 		_ = os.Rename(file, file+".old")
 	}
 }
 
-// tallies sums the judged events of session by event, across the log and
-// the .old file it rotated into.
-func tallies(file, session string) (map[string]hookTally, error) {
-	sums := map[string]hookTally{}
-	err := errors.Join(tallyFile(file+".old", session, sums), tallyFile(file, session, sums))
-	return sums, err
+// sessionLines lists the judged events of session in order, across the
+// .old file the log rotated into and the log.
+func sessionLines(file, session string) ([]hookLogLine, error) {
+	var lines []hookLogLine
+	err := errors.Join(linesOf(file+".old", session, &lines), linesOf(file, session, &lines))
+	return lines, err
 }
 
-// tallyFile adds the judged events of session in one log file to sums. A
+// linesOf adds the judged events of session in one log file to lines. A
 // missing file adds none.
-func tallyFile(file, session string, sums map[string]hookTally) error {
+func linesOf(file, session string, lines *[]hookLogLine) error {
 	err := eachLine(file, func(raw []byte) {
 		if line, ok := judgedIn(raw, session); ok {
-			sums[line.Event] = sums[line.Event].add(line)
+			*lines = append(*lines, line)
 		}
 	})
 	if errors.Is(err, os.ErrNotExist) {
@@ -388,4 +487,10 @@ func (t hookTally) add(line hookLogLine) hookTally {
 		t.Blocks++
 	}
 	return t
+}
+
+// logsRun reports whether the event gets its own line, as a judged or
+// failed event or a stop run again does.
+func logsRun(file string, in claudeHookInput, result hookResult, judgeErr error) bool {
+	return result.ran || judgeErr != nil || stopsAgain(in) && stopBlocked(file, in.Session)
 }

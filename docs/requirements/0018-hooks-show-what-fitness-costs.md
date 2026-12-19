@@ -1,0 +1,34 @@
+# 0018 Show What Fitness Costs
+
+## Why
+
+Each fitness block costs Claude tokens and time, so I can see which checks pay off.
+
+## Measurement
+
+fitness blocks the hook log prices in tokens and time
+
+-
+
+fitness blocks
+
+## Requirements
+
+1. Prices each block and session
+   1. GIVEN Developer works with Claude Code in a fitness repo
+      1. WHEN a session with a block ends
+         1. THEN the log names each block's checks with its message size
+         2. THEN the log prices the session in tokens with its wall time
+         3. THEN the log times its waits on GitHub
+         4. THEN the log prices each block until its tool or stop is allowed again
+      2. WHEN a session whose transcript is unreadable ends
+         1. THEN the log leaves out the transcript's prices
+      3. WHEN a stop another hook blocked comes again
+         1. THEN the log counts no fitness run for it
+      4. WHEN a block comes before an earlier block is fixed
+         1. THEN the log prices the earlier block only up to the new one
+      5. WHEN the repo's `.fitnessrc.json` sets the `hookLog` keys
+         1. THEN the log sits in their folder
+         2. THEN the log rotates at their size
+         3. THEN the log sizes each message by their characters per token
+         4. THEN the log times only their wait commands
