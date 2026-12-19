@@ -2,7 +2,7 @@
 
 `fitness claude-hook` logs each judged hook event, and each ended session's total, as JSON lines in `claude-hooks.jsonl`.
 
-The log sits in the fitness cache folder. That folder is `$FITNESS_CACHE_DIR`, else `$XDG_CACHE_HOME/fitness`, else `~/.cache/fitness`. Past 4 MiB the log moves to `claude-hooks.jsonl.old` and starts again. Writing the log never fails the hook.
+The `hookLog` keys of the repo's `.fitnessrc.json` say where the log sits and how it counts; `fitness docs config` has each key and its default. Past `hookLog.rotateBytes` the log moves to `claude-hooks.jsonl.old` and starts again. Writing the log never fails the hook.
 
 ## Event lines
 
@@ -19,9 +19,9 @@ Each judged event adds one line. So does a stop Claude Code marks active after a
 | `findingLines`  | How many finding lines those checks printed.                           |
 | `checks`        | The names of the failed checks; absent when none failed.               |
 | `messageChars`  | Characters in the message Claude read; absent when it read none.       |
-| `messageTokens` | That message's estimated tokens, one per four characters, rounded up.  |
+| `messageTokens` | That message's estimated tokens, one per `hookLog.charsPerToken` characters, rounded up. |
 | `ms`            | How long the hook took.                                                |
-| `error`         | Why the hook could not judge, cut to 2000 bytes; absent on success.    |
+| `error`         | Why the hook could not judge, cut to `hookLog.errorBytes`; absent on success. |
 
 ## Session totals
 
@@ -33,7 +33,7 @@ At SessionEnd the hook adds a line whose `event` is `SessionEnd`. It holds the s
 | `hookMs` | Time spent inside fitness hooks in the session.                                        |
 | `tokens` | The session's `input`, `cacheCreation`, `cacheRead` and `output` tokens.               |
 | `wallMs` | Time from the transcript's first line to its last, idle gaps included.                |
-| `waitMs` | Time in `gh run watch` and `gh pr checks --watch`, overlaps counted once.             |
+| `waitMs` | Time in the `hookLog.waitCommands`, overlaps counted once.                             |
 | `fixes`  | One entry per block: what it cost until the next allowed run of the same event and tool. |
 
 Each `fixes` entry holds the block's `time`, `event`, `tool` and `checks`. `ms` and `tokens` count to the next run the hook judged and allowed, where every edit tool counts as one tool. Without one, they count to the transcript's last line, and `allowed` is false. A SessionStart only adds context, so it has no entry.

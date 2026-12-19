@@ -1,6 +1,8 @@
 package requirements
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,6 +55,48 @@ func Test0018_1(t *testing.T) {
 		lines := strings.Split(strings.TrimSpace(fiFile(t, filepath.Join(cache, "claude-hooks.jsonl"))), "\n")
 		splitFixes(t, lines[len(lines)-1], tokens{3, 0, 0, 3}, tokens{7, 0, 0, 7})
 	})
+	t.Run("0018.1.5 a fitness repo whose config sets the hookLog keys, and a session with a block in a subfolder", func(t *testing.T) {
+		t.Parallel()
+		cache, transcript := t.TempDir(), filepath.Join(t.TempDir(), "session.jsonl")
+		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"hookLog": {"folder": "logs",` +
+			` "rotateBytes": 100, "charsPerToken": 2, "waitCommands": ["gh run watch"]}}`})
+		sub := filepath.Join(repo, "docs")
+		start := time.Now().UTC().Add(-time.Minute)
+		addReply(t, transcript, start, "m1", tokens{1, 0, 0, 1}, "gh pr checks 7 --watch")
+		addReply(t, transcript, start.Add(10*time.Second), "m0", tokens{}, "gh run watch 5 | tail -1")
+		addResult(t, transcript, start.Add(20*time.Second), "m0")
+		addResult(t, transcript, start.Add(30*time.Second), "m1")
+		write(t, repo, map[string]string{"docs/notes.md": misspelledNote})
+		sessionHook(t, sub, cache, editEvent(repo, "docs/notes.md"), "s5", transcript)
+		out, code := sessionHook(t, sub, cache, map[string]any{"hook_event_name": "SessionEnd"}, "s5", transcript)
+		silentPass(t, out, code)
+		configuredLog(t, cache, filepath.Join(repo, "logs", "claude-hooks.jsonl"))
+	})
+}
+
+// configuredLog asserts the log sits at file, not in cache, with the lines
+// configuredLines wants.
+func configuredLog(t *testing.T, cache, file string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(cache, "claude-hooks.jsonl")); err == nil {
+		t.Errorf("a configured folder must hold the log in place of the cache folder %s", cache)
+	}
+	configuredLines(t, file)
+}
+
+// configuredLines wants a block rotated to file's .old at two characters a
+// token, then a total timing only the 10 s wait.
+func configuredLines(t *testing.T, file string) {
+	t.Helper()
+	var block loggedBlock
+	old := fiFile(t, file+".old")
+	mustDo(t, json.Unmarshal([]byte(old), &block))
+	var total loggedSession
+	log := fiFile(t, file)
+	mustDo(t, json.Unmarshal([]byte(log), &total))
+	if !block.Blocked || block.MessageChars == 0 || block.MessageTokens != (block.MessageChars+1)/2 || total.WaitMs != 10000 {
+		t.Errorf("want the block rotated to .old at two characters a token, and a total timing only gh run watch; got:\n%s\n%s", old, log)
+	}
 }
 
 // blockedSession runs a session with a wait, a red note and its fix, and

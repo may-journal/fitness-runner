@@ -51,6 +51,30 @@ type Config struct {
 	// PerfRuns is how many runs each side of the pull request speed job
 	// takes, by turns, for the perf-vs-main check to compare.
 	PerfRuns int `json:"perfRuns"`
+	// HookLog holds the keys of the Claude hook log, which `fitness
+	// claude-hook` writes and `fitness docs hook-log` describes.
+	HookLog HookLog `json:"hookLog"`
+}
+
+// HookLog holds the hookLog keys of a repo's config, which place the Claude
+// hook log and tune how it counts. A number unset or at zero or less takes
+// its default.
+type HookLog struct {
+	// Folder holds the log, and unset it is the fitness cache folder. A
+	// leading ~/ starts at the home folder, and a relative path at the repo.
+	Folder string `json:"folder"`
+	// RotateBytes is the size past which the log moves to its .old file and
+	// starts again.
+	RotateBytes int `json:"rotateBytes"`
+	// ErrorBytes caps the bytes of a run's error one log line keeps.
+	ErrorBytes int `json:"errorBytes"`
+	// CharsPerToken is how many characters of a block message the log
+	// counts as one token, rounding up.
+	CharsPerToken int `json:"charsPerToken"`
+	// WaitCommands lists the commands whose time counts as waiting on
+	// GitHub, and an empty list counts no wait. A command matches when one
+	// part of it, between pipes and separators, holds an entry's words in order.
+	WaitCommands []string `json:"waitCommands"`
 }
 
 // FileName is the config file the runner reads at the repo root.
@@ -68,6 +92,8 @@ var Defaults = func() Config {
 	c.Policy = "org"
 	c.RunBudgetMs = 1000
 	c.PerfRuns = 5
+	c.HookLog = HookLog{RotateBytes: 4 << 20, ErrorBytes: 2000, CharsPerToken: 4,
+		WaitCommands: []string{"gh run watch", "gh pr checks --watch"}}
 	return c
 }()
 
@@ -165,4 +191,25 @@ func positive(v, fallback int) int {
 		return v
 	}
 	return fallback
+}
+
+// HookLogOf holds the hookLog keys of root's config, each unset key at its
+// default. A root with no config, or "", takes every default.
+func HookLogOf(root string) (HookLog, error) {
+	def := Defaults.HookLog
+	if root == "" {
+		return def, nil
+	}
+	cfg, err := Load(root)
+	if err != nil || cfg == nil {
+		return def, err
+	}
+	got := cfg.HookLog
+	got.RotateBytes = positive(got.RotateBytes, def.RotateBytes)
+	got.ErrorBytes = positive(got.ErrorBytes, def.ErrorBytes)
+	got.CharsPerToken = positive(got.CharsPerToken, def.CharsPerToken)
+	if got.WaitCommands == nil {
+		got.WaitCommands = def.WaitCommands
+	}
+	return got, nil
 }

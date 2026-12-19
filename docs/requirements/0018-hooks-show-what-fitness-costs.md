@@ -27,3 +27,8 @@ fitness blocks
          1. THEN the log counts no fitness run for it
       4. WHEN a block comes before an earlier block is fixed
          1. THEN the log prices the earlier block only up to the new one
+      5. WHEN the repo's `.fitnessrc.json` sets the `hookLog` keys
+         1. THEN the log sits in their folder
+         2. THEN the log rotates at their size
+         3. THEN the log sizes each message by their characters per token
+         4. THEN the log times only their wait commands

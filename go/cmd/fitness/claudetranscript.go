@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -76,9 +77,33 @@ type reply struct {
 	use tokenUse
 }
 
-// waitCommand matches a command that only waits on GitHub, such as
-// `gh run watch` or `gh pr checks --watch`.
-var waitCommand = regexp.MustCompile(`\bgh\s+(run\s+watch\b|pr\s+checks\b[^|;&]*--watch\b)`)
+// commandParts splits a shell command at its pipes and command separators.
+var commandParts = regexp.MustCompile(`[|;&\n]`)
+
+// waitsOn reports whether one part of command holds the words of one of
+// waits in order, as `gh pr checks 7 --watch` holds `gh pr checks --watch`.
+func waitsOn(command string, waits []string) bool {
+	for _, part := range commandParts.Split(command, -1) {
+		words := strings.Fields(part)
+		for _, wait := range waits {
+			if want := strings.Fields(wait); len(want) > 0 && inOrder(words, want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// inOrder reports whether words holds each of want, in order, with any
+// words between them.
+func inOrder(words, want []string) bool {
+	for _, word := range words {
+		if len(want) > 0 && word == want[0] {
+			want = want[1:]
+		}
+	}
+	return len(want) == 0
+}
 
 // transcriptRead is what one pass over a transcript gathers.
 type transcriptRead struct {
@@ -86,16 +111,19 @@ type transcriptRead struct {
 	replies     []reply
 	// byID finds a reply that the transcript splits over several lines.
 	byID map[string]int
-	// waits holds when each wait command started, by its tool call's ID,
-	// and spans each finished wait.
-	waits map[string]time.Time
-	spans []waitSpan
+	// waitCommands are the commands that count as waits. waits holds when
+	// each wait command started, by its tool call's ID, and spans each
+	// finished wait.
+	waitCommands []string
+	waits        map[string]time.Time
+	spans        []waitSpan
 }
 
-// costOf reads the session's transcript and prices each block in lines.
-// It is nil when the transcript is missing, unreadable or holds no time.
-func costOf(transcript string, lines []hookLogLine) *transcriptCost {
-	r, ok := readTranscript(transcript)
+// costOf reads the session's transcript and prices each block in lines,
+// timing waitCommands as waits. It is nil when the transcript is missing,
+// unreadable or holds no time.
+func costOf(transcript string, lines []hookLogLine, waitCommands []string) *transcriptCost {
+	r, ok := readTranscript(transcript, waitCommands)
 	if !ok {
 		return nil
 	}
@@ -109,10 +137,10 @@ func costOf(transcript string, lines []hookLogLine) *transcriptCost {
 	return cost
 }
 
-// readTranscript reads the transcript at path, and reports whether it
-// read whole and held a time.
-func readTranscript(path string) (*transcriptRead, bool) {
-	r := &transcriptRead{byID: map[string]int{}, waits: map[string]time.Time{}}
+// readTranscript reads the transcript at path, timing waitCommands, and
+// reports whether it read whole and held a time.
+func readTranscript(path string, waitCommands []string) (*transcriptRead, bool) {
+	r := &transcriptRead{byID: map[string]int{}, waitCommands: waitCommands, waits: map[string]time.Time{}}
 	if path == "" || eachLine(path, r.add) != nil {
 		return r, false
 	}
@@ -146,7 +174,7 @@ func (r *transcriptRead) stretch(at time.Time) {
 // addWait starts a wait command's clock at its call and stops it at its
 // result.
 func (r *transcriptRead) addWait(part toolPart, at time.Time) {
-	if command, _ := part.Input.Command.(string); part.Type == "tool_use" && waitCommand.MatchString(command) {
+	if command, _ := part.Input.Command.(string); part.Type == "tool_use" && waitsOn(command, r.waitCommands) {
 		r.waits[part.ID] = at
 	}
 	if start, ok := r.waits[part.ToolUseID]; ok && part.Type == "tool_result" {
