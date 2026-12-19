@@ -86,7 +86,7 @@ HookLogOf holds the hookLog keys of root's config, each unset key at its default
 
 BugSet holds the bugSet keys of a repo's config.
 
-- `bugSet.enabled` false turns the repo's bug set off, so `sh scripts/bug-set.sh` stops and says how to turn it back on. Unset, it is on.
+- `bugSet` holds `enabled`, on unless set to false, which stops `sh scripts/bug-set.sh` with how to turn it back on.
 
 ## Speed
 
