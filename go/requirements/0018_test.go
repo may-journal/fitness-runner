@@ -142,12 +142,23 @@ func Test0018_2(t *testing.T) {
 		sees(t, out, code, 0, "check blocks priced message tokens fix tokens hook time fix time",
 			"cspell 2 2 300 2000 1s 1m0s", "go-vet 2 1 300 1000 1s 30s", "prose-budget 1 0 50 unknown 0s unknown",
 			"Fitness: 30.0% of 10000 session tokens and 15.2% of 10m0s session time, in 1 priced sessions of the last 7 days.",
-			"Wait commands: 1m0s, 10.0% of session time.", "Unknown: 2 sessions have no token or time prices")
+			"Wait commands: 1m0s, 10.0% of session time.", "Unknown: 2 sessions have no token or time prices",
+			"Dollars: no token prices are configured")
 	})
 	t.Run("0018.2.2 the same log read for 30 days as JSON", func(t *testing.T) {
 		t.Parallel()
 		out, code := hookCost(t, cache, "--days=30", "--json")
 		sees(t, out, code, 0, `"check": "cspell"`, `"blocks": 3`, `"pricedBlocks": 2`, `"fixTokens": null`, `"unknownSessions": 3`, `"days": 30`)
+	})
+	t.Run("0018.2.3 the same log read where the config sets a 30-day window and token prices", func(t *testing.T) {
+		t.Parallel()
+		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"hookLog": {"costDays": 30, "prices": {"input": 1000, "cacheRead": 100}}}`})
+		out, code := hookCostIn(t, repo, cache)
+		sees(t, out, code, 0, "check blocks priced message tokens fix tokens hook time fix time fix cost",
+			"cspell 3 2 380 2000 1s 1m0s $0.2000", "go-vet 2 1 300 1000 1s 30s $0.1000", "prose-budget 1 0 50 unknown 0s unknown unknown",
+			"in 1 priced sessions of the last 30 days.", "Dollars: fitness cost $0.3000 of $1.90, 15.8%.")
+		out, code = hookCostIn(t, repo, cache, "--days=7", "--json")
+		sees(t, out, code, 0, `"days": 7`, `"fixDollars": 0.2`, `"pricesConfigured": true`, `"sessionDollars": 1.9`, "\"fitnessDollars\": 0.3\n")
 	})
 }
 
@@ -155,8 +166,15 @@ func Test0018_2(t *testing.T) {
 // and returns its output with each run of spaces cut to one.
 func hookCost(t *testing.T, cache string, args ...string) (string, int) {
 	t.Helper()
+	return hookCostIn(t, t.TempDir(), cache, args...)
+}
+
+// hookCostIn runs hookCost's command in the folder dir, whose config it
+// reads.
+func hookCostIn(t *testing.T, dir, cache string, args ...string) (string, int) {
+	t.Helper()
 	cmd := exec.Command(filepath.Join(installOnly(t), "fitness"), append([]string{"hook-cost"}, args...)...)
-	cmd.Env = hookEnv(t, cache)
+	cmd.Dir, cmd.Env = dir, hookEnv(t, cache)
 	out, _ := cmd.CombinedOutput()
 	return regexp.MustCompile(` +`).ReplaceAllString(string(out), " "), cmd.ProcessState.ExitCode()
 }

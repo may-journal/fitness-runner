@@ -41,3 +41,8 @@ fitness blocks
          4. THEN it counts a session with no prices as unknown
       2. WHEN I run it with `--days=30 --json`
          1. THEN it prints the same rows for 30 days as JSON
+      3. WHEN `.fitnessrc.json` sets the `hookLog` window with token prices
+         1. THEN it reads that window
+         2. THEN it prints each check's fix cost in dollars
+         3. THEN `--days` still sets the window
+         4. THEN its JSON holds the same dollars

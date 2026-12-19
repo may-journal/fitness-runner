@@ -14,10 +14,9 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
-)
 
-// hookCostDays is how many days `fitness hook-cost` reads by default.
-const hookCostDays = 7
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
+)
 
 // unnamedCheck heads the row of blocks that name no check, such as an
 // unread body or an old block.
@@ -34,6 +33,9 @@ type checkCost struct {
 	HookMs        float64  `json:"hookMs"`
 	FixTokens     *float64 `json:"fixTokens"`
 	FixMs         *float64 `json:"fixMs"`
+	// FixDollars is what the fix tokens cost at the configured prices,
+	// absent when none are set.
+	FixDollars *float64 `json:"fixDollars,omitempty"`
 }
 
 // costSummary is fitness's share of the priced sessions' tokens and time.
@@ -48,6 +50,11 @@ type costSummary struct {
 	FitnessTokens int   `json:"fitnessTokens"`
 	FitnessMs     int64 `json:"fitnessMs"`
 	WaitMs        int64 `json:"waitMs"`
+	// Prices says whether the config sets token prices. Only then do
+	// SessionDollars and FitnessDollars price the tokens.
+	Prices         bool     `json:"pricesConfigured"`
+	SessionDollars *float64 `json:"sessionDollars,omitempty"`
+	FitnessDollars *float64 `json:"fitnessDollars,omitempty"`
 }
 
 // hookCost is what `fitness hook-cost --json` prints.
@@ -59,35 +66,57 @@ type hookCost struct {
 // runHookCost prints what each check cost in the hook log's last days.
 func runHookCost(args []string) int {
 	asJSON, rest := takeJSONFlag(args)
-	days, err := daysFlag(rest)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "fitness hook-cost:", err)
-		return usageExit
-	}
-	file, err := hookLogFile()
-	var cost hookCost
-	if err == nil {
-		cost, err = readHookCost(file, days, time.Now())
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "fitness hook-cost:", err)
-		return 1
-	}
-	if asJSON {
+	cost, code := hookCostOf(rest)
+	switch {
+	case code != 0:
+		return code
+	case asJSON:
 		return writeJSON(os.Stdout, cost)
 	}
 	printHookCost(os.Stdout, cost)
 	return 0
 }
 
-// daysFlag reads `--days=<n>`, or the default for none.
-func daysFlag(args []string) (int, error) {
+// hookCostOf reads the log for the window args or the config set. On a
+// failure it prints why and returns the exit code.
+func hookCostOf(args []string) (hookCost, int) {
+	root, _ := repoRoot() // outside a repo, every key takes its default
+	cfg, err := conf.HookLogOf(root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fitness hook-cost:", err)
+		return hookCost{}, 1
+	}
+	days, err := daysFlag(args, cfg.CostDays)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fitness hook-cost:", err)
+		return hookCost{}, usageExit
+	}
+	cost, err := configuredCost(cfg, root, days)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fitness hook-cost:", err)
+		return hookCost{}, 1
+	}
+	return cost, 0
+}
+
+// configuredCost reads the hook log cfg places in root for days, at cfg's
+// prices.
+func configuredCost(cfg conf.HookLog, root string, days int) (hookCost, error) {
+	file, err := hookLogFile(cfg, root)
+	if err != nil {
+		return hookCost{}, err
+	}
+	return readHookCost(file, days, cfg.Prices, time.Now())
+}
+
+// daysFlag reads `--days=<n>`, or the configured days for none.
+func daysFlag(args []string, configured int) (int, error) {
 	value, rest, err := oneValueFlag(args, "--days", "<n>")
 	if len(rest) > 0 {
 		return 0, fmt.Errorf("unknown argument %q; use --days=<n>, --json or nothing", rest[0])
 	}
 	if err != nil || value == "" {
-		return hookCostDays, err
+		return configured, err
 	}
 	return wholeDays(value)
 }
@@ -119,8 +148,9 @@ type costLog struct {
 	ends   map[string]time.Time
 }
 
-// readHookCost reads the log and its .old file since days before now.
-func readHookCost(file string, days int, now time.Time) (hookCost, error) {
+// readHookCost reads the log and its .old file since days before now, and
+// prices its tokens when prices sets any.
+func readHookCost(file string, days int, prices conf.TokenPrices, now time.Time) (hookCost, error) {
 	since := now.Add(-time.Duration(days) * 24 * time.Hour)
 	log := costLog{events: map[string][]hookLogLine{}, totals: map[string]loggedTotal{}, ends: map[string]time.Time{}}
 	for _, name := range []string{file + ".old", file} {
@@ -129,7 +159,7 @@ func readHookCost(file string, days int, now time.Time) (hookCost, error) {
 			return hookCost{}, err
 		}
 	}
-	cost := log.cost(since)
+	cost := log.cost(since, prices)
 	cost.Summary.Days = days
 	return cost, nil
 }
@@ -152,24 +182,24 @@ func (l costLog) add(raw []byte) {
 }
 
 // cost sums the sessions that ended since into one row per check and the
-// summary.
-func (l costLog) cost(since time.Time) hookCost {
+// summary, in dollars too when prices sets any.
+func (l costLog) cost(since time.Time, prices conf.TokenPrices) hookCost {
 	rows := map[string]*checkCost{}
-	var sum costSummary
+	sum := costSummary{Prices: prices != conf.TokenPrices{}}
 	for _, session := range l.sessions(since) {
 		total, ok := l.totals[session]
 		priced := ok && total.Tokens != nil
-		sum.add(total, priced)
+		sum.add(total, priced, prices)
 		for _, line := range l.events[session] {
 			addBlock(rows, line, priced)
 		}
 		if priced {
-			addFixes(rows, total.Fixes)
+			addFixes(rows, total.Fixes, prices, sum.Prices)
 		}
 	}
 	checks := slices.Collect(maps.Values(rows))
 	slices.SortFunc(checks, byCost)
-	return hookCost{Checks: checks, Summary: sum}
+	return roundDollars(hookCost{Checks: checks, Summary: sum})
 }
 
 // sessions names every session that ended in the window, in order. A
@@ -187,7 +217,7 @@ func (l costLog) sessions(since time.Time) []string {
 
 // add counts one session: its prices when its total has them, else as
 // unknown.
-func (s *costSummary) add(total loggedTotal, priced bool) {
+func (s *costSummary) add(total loggedTotal, priced bool, prices conf.TokenPrices) {
 	s.Sessions++
 	if !priced {
 		s.Unknown++
@@ -201,6 +231,25 @@ func (s *costSummary) add(total loggedTotal, priced bool) {
 		s.FitnessTokens += fix.Tokens.total()
 		s.FitnessMs += fix.Ms
 	}
+	if s.Prices {
+		s.SessionDollars = addTo(s.SessionDollars, total.Tokens.dollars(prices))
+		s.FitnessDollars = addTo(s.FitnessDollars, fixDollars(total.Fixes, prices))
+	}
+}
+
+// fixDollars is what the fixes' tokens cost at prices.
+func fixDollars(fixes []blockFix, prices conf.TokenPrices) float64 {
+	var sum float64
+	for _, fix := range fixes {
+		sum += fix.Tokens.dollars(prices)
+	}
+	return sum
+}
+
+// dollars is what the count costs at prices, which are per million tokens.
+func (u tokenUse) dollars(p conf.TokenPrices) float64 {
+	return (float64(u.Input)*p.Input + float64(u.CacheCreation)*p.CacheCreation +
+		float64(u.CacheRead)*p.CacheRead + float64(u.Output)*p.Output) / 1e6
 }
 
 // total is every token the count holds.
@@ -225,14 +274,18 @@ func addBlock(rows map[string]*checkCost, line hookLogLine, priced bool) {
 	}
 }
 
-// addFixes adds each priced block's fix to the rows of its checks.
-func addFixes(rows map[string]*checkCost, fixes []blockFix) {
+// addFixes adds each priced block's fix to the rows of its checks, in
+// dollars too when inDollars.
+func addFixes(rows map[string]*checkCost, fixes []blockFix, prices conf.TokenPrices, inDollars bool) {
 	for _, fix := range fixes {
 		names, share := shares(fix.Checks)
 		for _, name := range names {
 			row := costRow(rows, name)
 			row.FixTokens = addTo(row.FixTokens, float64(fix.Tokens.total())*share)
 			row.FixMs = addTo(row.FixMs, float64(fix.Ms)*share)
+			if inDollars {
+				row.FixDollars = addTo(row.FixDollars, fix.Tokens.dollars(prices)*share)
+			}
 		}
 	}
 }
@@ -273,13 +326,22 @@ func byCost(a, b *checkCost) int {
 		cmp.Compare(b.MessageTokens, a.MessageTokens), strings.Compare(a.Check, b.Check))
 }
 
-// printHookCost writes the table and its summary lines.
+// printHookCost writes the table and its summary lines, with a fix cost
+// column when the config sets token prices.
 func printHookCost(w io.Writer, cost hookCost) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "check\tblocks\tpriced\tmessage tokens\tfix tokens\thook time\tfix time")
+	head := "check\tblocks\tpriced\tmessage tokens\tfix tokens\thook time\tfix time"
+	if cost.Summary.Prices {
+		head += "\tfix cost"
+	}
+	fmt.Fprintln(tw, head)
 	for _, row := range cost.Checks {
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%s\t%s\t%s\t%s\n", row.Check, row.Blocks, row.Priced, count(row.MessageTokens),
+		line := fmt.Sprintf("%s\t%d\t%d\t%s\t%s\t%s\t%s", row.Check, row.Blocks, row.Priced, count(row.MessageTokens),
 			unknownOr(row.FixTokens, count), duration(row.HookMs), unknownOr(row.FixMs, duration))
+		if cost.Summary.Prices {
+			line += "\t" + unknownOr(row.FixDollars, dollars)
+		}
+		fmt.Fprintln(tw, line)
 	}
 	_ = tw.Flush()
 	fmt.Fprintln(w, cost.Summary.text())
@@ -290,16 +352,57 @@ func printHookCost(w io.Writer, cost hookCost) {
 func (s costSummary) text() string {
 	priced := s.Sessions - s.Unknown
 	if priced == 0 {
-		return fmt.Sprintf("Fitness: no priced sessions in the last %d days; %d sessions have no token or time prices.", s.Days, s.Unknown)
+		return fmt.Sprintf("Fitness: no priced sessions in the last %d days; %d sessions have no token or time prices.\n%s",
+			s.Days, s.Unknown, s.dollarsText())
 	}
 	lines := []string{fmt.Sprintf("Fitness: %s of %s session tokens and %s of %s session time, in %d priced sessions of the last %d days.",
 		share(float64(s.FitnessTokens), float64(s.Tokens)), count(float64(s.Tokens)),
 		share(float64(s.FitnessMs), float64(s.WallMs)), duration(float64(s.WallMs)), priced, s.Days)}
 	lines = append(lines, fmt.Sprintf("Wait commands: %s, %s of session time.", duration(float64(s.WaitMs)), share(float64(s.WaitMs), float64(s.WallMs))))
+	lines = append(lines, s.dollarsText())
 	if s.Unknown > 0 {
 		lines = append(lines, fmt.Sprintf("Unknown: %d sessions have no token or time prices, and count in no share.", s.Unknown))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// dollarsText is fitness's share of the priced sessions in dollars, or a
+// note that the config sets no token prices.
+func (s costSummary) dollarsText() string {
+	if !s.Prices {
+		return "Dollars: no token prices are configured; set hookLog.prices in .fitnessrc.json to see them."
+	}
+	return fmt.Sprintf("Dollars: fitness cost %s of %s, %s.", dollars(deref(s.FitnessDollars)),
+		dollars(deref(s.SessionDollars)), share(deref(s.FitnessDollars), deref(s.SessionDollars)))
+}
+
+// roundDollars rounds each dollar sum in cost to a millionth.
+func roundDollars(cost hookCost) hookCost {
+	for _, row := range cost.Checks {
+		row.FixDollars = toMicro(row.FixDollars)
+	}
+	s := &cost.Summary
+	s.SessionDollars, s.FitnessDollars = toMicro(s.SessionDollars), toMicro(s.FitnessDollars)
+	return cost
+}
+
+// toMicro rounds a sum of dollars to a millionth, dropping float noise,
+// and keeps nil as nil.
+func toMicro(v *float64) *float64 {
+	if v == nil {
+		return nil
+	}
+	rounded := math.Round(*v*1e6) / 1e6
+	return &rounded
+}
+
+// dollars formats a cost in US dollars, to the cent from a dollar up and
+// to a hundredth of a cent below.
+func dollars(v float64) string {
+	if v >= 1 {
+		return fmt.Sprintf("$%.2f", v)
+	}
+	return fmt.Sprintf("$%.4f", v)
 }
 
 // unknownOr formats a sum, or "unknown" when no priced block added to it.
