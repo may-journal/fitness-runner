@@ -159,6 +159,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -173,6 +174,7 @@ import (
 
 	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/internal/report"
+	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
 )
 
@@ -234,13 +236,16 @@ func installChecks(installer *distribution.Installer, bin string, options distri
 	if !options.InstallsChecks() || options.SkipsChecks() {
 		return "", nil
 	}
-	versions := exec.Command(filepath.Join(bin, "fitness"), "check-versions")
-	versions.Stderr = os.Stderr
-	out, err := versions.Output()
+	var out bytes.Buffer
+	err := checkkit.Run(func() *exec.Cmd {
+		versions := exec.Command(filepath.Join(bin, "fitness"), "check-versions")
+		versions.Stdout, versions.Stderr = &out, os.Stderr
+		return versions
+	})
 	if err != nil {
 		return "", fmt.Errorf("fitness check-versions: %w", err)
 	}
-	pins, err := distribution.ParsePins(string(out))
+	pins, err := distribution.ParsePins(out.String())
 	if err != nil {
 		return "", err
 	}

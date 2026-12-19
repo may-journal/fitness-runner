@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
 	"slices"
 	"strconv"
@@ -136,10 +137,12 @@ func execCheck(name string, args []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := program.Command(args...)
 	var stdout bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, os.Stderr
-	err = cmd.Run()
+	err = checkkit.Run(func() *exec.Cmd {
+		cmd := program.Command(args...)
+		cmd.Stdout, cmd.Stderr = &stdout, os.Stderr
+		return cmd
+	})
 	return stdout.Bytes(), err
 }
 
