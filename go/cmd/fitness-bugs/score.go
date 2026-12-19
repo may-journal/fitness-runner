@@ -23,36 +23,52 @@ import (
 // raises it.
 const scoreVersion = 1
 
-// scoreFile is the result file score writes. go/docs/bug-set.md documents
-// each field.
+// scoreFile is the result file score writes, bugs/bug-score.json.
+// Each entry of its arrays sits on a line of its own.
 type scoreFile struct {
-	Version     int          `json:"version"`
-	Fitness     string       `json:"fitness"`
-	Generated   string       `json:"generated"`
-	Bugs        int          `json:"bugs"`
-	Caught      int          `json:"caught"`
-	TestsCaught int          `json:"testsCaught"`
-	NotScored   int          `json:"notScored"`
-	Checks      []checkScore `json:"checks"`
-	Results     []bugResult  `json:"results"`
+	Version int `json:"version"`
+	// Fitness is --label, else sha256: and the start of the binary's hash.
+	Fitness string `json:"fitness"`
+	// Generated is when the score ran, in UTC.
+	Generated string `json:"generated"`
+	// Bugs counts the verified pairs scored.
+	Bugs int `json:"bugs"`
+	// Caught counts those at least one check caught.
+	Caught int `json:"caught"`
+	// TestsCaught counts those whose fix tests failed at the cause.
+	TestsCaught int `json:"testsCaught"`
+	// NotScored counts those fitness, git or a test could not run on.
+	NotScored int `json:"notScored"`
+	// Checks holds one entry per check that ran on any cause, most caught first, then by name.
+	Checks []checkScore `json:"checks"`
+	// Results holds one entry per verified pair, in the set's order.
+	Results []bugResult `json:"results"`
 }
 
 // checkScore is one check's score over the set.
 type checkScore struct {
-	Check  string `json:"check"`
-	Caught int    `json:"caught"`
-	Failed int    `json:"failed"`
-	Fixes  []int  `json:"fixes"`
+	Check string `json:"check"`
+	// Caught counts the bugs it caught.
+	Caught int `json:"caught"`
+	// Failed counts the causing PRs it failed on, including failures already there.
+	Failed int `json:"failed"`
+	// Fixes lists the fix PRs of the bugs it caught.
+	Fixes []int `json:"fixes"`
 }
 
 // bugResult is what one verified pair scored.
 type bugResult struct {
-	Fix      int      `json:"fix"`
-	Cause    int      `json:"cause"`
-	Failed   []string `json:"failed"`
-	Caught   []string `json:"caught"`
-	FixTests string   `json:"fixTests"`
-	Error    string   `json:"error,omitempty"`
+	Fix   int `json:"fix"`
+	Cause int `json:"cause"`
+	// Failed lists the checks that failed at the cause.
+	Failed []string `json:"failed"`
+	// Caught lists those that passed at the cause's parent.
+	Caught []string `json:"caught"`
+	// FixTests is what the fix's tests did at the cause: none, skipped, pass, fail, broken, build-error or timeout.
+	// Fail means they catch the bug; broken means they fail at the fix too.
+	FixTests string `json:"fixTests"`
+	// Error is the last line fitness, git or a test printed when the pair could not be scored, which leaves the rest empty.
+	Error string `json:"error,omitempty"`
 }
 
 // fitnessReport is the part of `fitness --format=json` score reads.

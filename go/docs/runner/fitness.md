@@ -96,7 +96,6 @@ Every other check installs from fitness-checks, which lists them all in its [cmd
 
 | Topic | Summary |
 | --- | --- |
-| `fitness docs bug-set` | `sh scripts/bug-set.sh` keeps a set of a repo's past bugs in `bugs/bug-set.json` and scores a fitness build against it in `bugs/bug-score.json`. |
 | `fitness docs config` | `.fitnessrc.json` is the optional file at a repo's root that tunes which checks run and how strictly they judge. |
 | `fitness docs coverage` | Every coverage check judges by one goal, whichever language it measures: every counted line, branch or statement covered. |
 | `fitness docs github` | Local checks and GitHub Actions share one set of GitHub judgments, kept in go/internal/metadata. |

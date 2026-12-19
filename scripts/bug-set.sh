@@ -8,7 +8,22 @@
 #                                    [--out=<file>] [--test=<command>] [--timeout=<duration>]
 #                                    [-- <fitness args>]
 
-# `fitness docs bug-set` documents each subcommand and both files they write.
+# build  pairs each merged fix or revert PR with its causing PR as a candidate in bugs/bug-set.json.
+#        A fix title starts fix:, fix(scope):, revert: or Revert " and ends (#N).
+
+# build  finds a revert's cause in the commit it names, and any other's by git blame.
+#        --ref names a branch, else origin/main or HEAD; reruns keep marked pairs.
+
+# mark   reads one verdict per stdin line, tab-separated: fix PR number, verified or dropped,
+#        a different causing commit or nothing, and a note.
+
+# score  runs fitness on the files each verified cause changed, at the cause and at its parent.
+#        It runs the fix's own tests at the cause too, and writes bugs/bug-score.json or --out.
+
+# score  flags: --label names the build, --test runs a shell command instead of go test.
+#        --timeout bounds each run (10m), --jobs sets pairs scored at once (4), and arguments after -- go to fitness.
+
+# The Go types in go/cmd/fitness-bugs document the fields of both files.
 
 # It builds go/cmd/fitness-bugs from this checkout into go/bin and runs it in
 # the folder it was started in, so it needs Go. Each run renames its own

@@ -31,3 +31,7 @@ verified past bugs
          4. THEN its file holds each check score on a line of its own
       2. WHEN fitness cannot judge a pair
          1. THEN the pair's result keeps why with no checks
+3. Documents its own use
+   1. GIVEN Developer has the script
+      1. WHEN I read its header
+         1. THEN it names each subcommand with its flags

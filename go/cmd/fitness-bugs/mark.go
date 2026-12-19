@@ -10,7 +10,8 @@ import (
 )
 
 // mark records a person's verdict on each pair stdin names. Its lines hold
-// four tab-separated fields, which go/docs/bug-set.md lists.
+// four tab-separated fields: the fix PR number, verified or dropped, a
+// different causing commit or nothing, and a note.
 func mark(o options) error {
 	set, err := readSet(o.set)
 	if err != nil {

@@ -79,6 +79,20 @@ func Test0019_2(t *testing.T) {
 	})
 }
 
+func Test0019_3(t *testing.T) {
+	t.Run("0019.3.1.1 the script", func(t *testing.T) {
+		t.Parallel()
+		data, err := os.ReadFile("../../scripts/bug-set.sh")
+		mustDo(t, err)
+		header, _, _ := strings.Cut(string(data), "set -eu")
+		for _, want := range []string{"sh scripts/bug-set.sh build", "sh scripts/bug-set.sh mark", "sh scripts/bug-set.sh score", "--label", "--test", "--timeout"} {
+			if !strings.Contains(header, want) {
+				t.Errorf("want the header to name %q:\n%s", want, header)
+			}
+		}
+	})
+}
+
 // markVerified marks fix 3 verified with its blamed cause and a note.
 const markVerified = "3\tverified\t\tcause tripled instead of doubling\n"
 

@@ -278,7 +278,7 @@ Before any check starts, a run builds a code view and a comment view of each fil
 
 ## Scoring against past bugs
 
-`sh scripts/bug-set.sh` builds `go/cmd/fitness-bugs` and runs it. It pairs each merged fix with its causing PR in `bugs/bug-set.json`. It scores a fitness build on the verified pairs in `bugs/bug-score.json`, and `fitness docs bug-set` documents both files.
+`sh scripts/bug-set.sh` builds `go/cmd/fitness-bugs` and runs it. It pairs each merged fix with its causing PR in `bugs/bug-set.json`. It scores a fitness build on the verified pairs in `bugs/bug-score.json`. The script header lists the subcommands, and the Go types in `go/cmd/fitness-bugs` document both files.
 
 ## Generated docs
 
