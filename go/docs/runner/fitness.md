@@ -72,6 +72,7 @@ The pre-push hook passes a feature push only when its PR closes an approved Plan
 | `fitness dupe-check` | Notes when a new issue resembles an older one, in GitHub Actions. |
 | `fitness comment-check --blob <text>` or `fitness comment-check` | Judges a drafted comment, where - or no text reads stdin, or judges issue and PR comments and reply, in GitHub Actions. |
 | `fitness claude-hook` | Judges what a Claude Code hook event on stdin names. |
+| `fitness hook-cost [--days=<n>] [--json]` | Prints what each check's blocks cost in tokens, time and any priced dollars, from the Claude hook log's last hookLog.costDays or --days. |
 
 <!-- end fitness commands -->
 

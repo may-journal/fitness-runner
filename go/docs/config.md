@@ -66,6 +66,17 @@ HookLog holds the hookLog keys of a repo's config, which place the Claude hook l
 - `waitCommands` lists the commands whose time counts as waiting on GitHub. It defaults to `["gh run watch", "gh pr checks --watch"]`.
   - A command matches when one part, between pipes and separators, holds an entry's words in order.
   - An empty list counts no wait.
+- `costDays` is how many days of sessions `fitness hook-cost` reads, unless `--days` says otherwise. It defaults to 7.
+- `prices` holds what a million tokens of each kind cost in US dollars, for `fitness hook-cost`. Unset, it shows tokens alone.
+
+## TokenPrices
+
+TokenPrices holds what a million tokens of each kind cost in US dollars, as the model's price list says. A kind unset costs nothing.
+
+- `input` prices the input tokens no cache holds.
+- `cacheCreation` prices the input tokens written to the cache.
+- `cacheRead` prices the input tokens read from the cache.
+- `output` prices the tokens the model wrote.
 
 ## HookLogOf
 

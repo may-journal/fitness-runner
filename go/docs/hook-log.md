@@ -39,3 +39,18 @@ At SessionEnd the hook adds a line whose `event` is `SessionEnd`. It holds the s
 Each `fixes` entry holds the block's `time`, `event`, `tool` and `checks`. `ms` and `tokens` count to the next run the hook judged and allowed, where every edit tool counts as one tool. Without one, they count to the transcript's last line, and `allowed` is false. A SessionStart only adds context, so it has no entry.
 
 Tokens come from the usage of each reply in the transcript, counted once per reply. A fix stops at the next block, so no reply counts in two fixes. A missing or unreadable transcript leaves out `tokens`, `wallMs`, `waitMs` and `fixes`.
+
+## fitness hook-cost
+
+`fitness hook-cost` reads the sessions that ended in the last `hookLog.costDays`, or `--days=<n>`, whole. It reads the log and its `.old` file, and prints one row per check:
+
+- `blocks`: the blocks that named the check; a SessionStart only adds context, so it is no block
+- `priced`: how many of those blocks a session total priced; the fix costs sum those alone
+- `message tokens` and `hook time`: those blocks' message tokens and hook time
+- `fix tokens` and `fix time`: what their `fixes` entries cost, with all four kinds of tokens
+- `fix cost`: those tokens at the `hookLog.prices` per million, shown only when the config sets prices
+- A block naming several checks splits its cost evenly; one naming none, such as an old block, counts as `(unnamed)`
+
+Below the rows, it prints fitness's share of the priced sessions' tokens and wall time, then the wait commands' share. Then it prints fitness's share in dollars, or notes that no prices are set. Fitness's part is each fix's tokens and time, plus the time inside hooks. `--json` prints the same rows and summary for scripts.
+
+A session whose total has no `tokens`, or that has no total yet, is unknown and counts in no share. Its blocks count in `blocks` but not in `priced`. A check with no priced block shows `unknown` fix costs, never zero.
