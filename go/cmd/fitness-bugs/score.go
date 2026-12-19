@@ -179,15 +179,20 @@ func tally(checks map[string]*checkScore, r bugResult, ran []string) {
 
 // sorted lists the checks, most caught first, then by name.
 func sorted(checks map[string]*checkScore) []checkScore {
-	list := []checkScore{}
+	return mostCaught(checks, func(c checkScore) (int, string) { return c.Caught, c.Check })
+}
+
+// mostCaught lists the map's checks, most caught first, then by name. key
+// gives a check's caught count and name.
+func mostCaught[T any](checks map[string]*T, key func(T) (int, string)) []T {
+	list := []T{}
 	for _, c := range checks {
 		list = append(list, *c)
 	}
 	sort.Slice(list, func(i, j int) bool {
-		if list[i].Caught != list[j].Caught {
-			return list[i].Caught > list[j].Caught
-		}
-		return list[i].Check < list[j].Check
+		ci, ni := key(list[i])
+		cj, nj := key(list[j])
+		return ci > cj || ci == cj && ni < nj
 	})
 	return list
 }
