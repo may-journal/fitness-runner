@@ -2,6 +2,7 @@ package requirements
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,18 +93,117 @@ func Test0019_2(t *testing.T) {
 	})
 }
 
-func Test0019_3(t *testing.T) {
-	t.Run("0019.3.1.1 the script", func(t *testing.T) {
+func Test0019_5(t *testing.T) {
+	cases{
+		{"a repo whose history holds 20 fix PRs", func(t *testing.T) {
+			t.Parallel()
+			repo := fixHistory(t, 20)
+			out, code := bugSet(t, repo, nil, "", "qualify")
+			sees(t, out, code, 0, "20 fix and revert PRs: enough for a bug set, which needs 20.")
+			out, code = bugSet(t, repo, nil, "", "build", "--set="+filepath.Join(t.TempDir(), "set.json"))
+			sees(t, out, code, 0, "20 fix and revert PRs: 20 candidate, 0 verified, 0 dropped.")
+		}},
+	}.run(t)
+}
+
+func Test0019_6(t *testing.T) {
+	cases{
+		{"a repo whose history holds 19 fix PRs", func(t *testing.T) {
+			t.Parallel()
+			out, code := bugSet(t, fixHistory(t, 19), nil, "", "qualify")
+			sees(t, out, code, 1, "19 fix and revert PRs: a bug set needs 20.", "too few fix and revert PRs for a bug set")
+		}},
+	}.run(t)
+}
+
+func Test0019_7(t *testing.T) {
+	t.Run("0019.7.1 the scores of two repos' bug sets", func(t *testing.T) {
 		t.Parallel()
-		data, err := os.ReadFile("../../scripts/bug-set.sh")
-		mustDo(t, err)
-		header, _, _ := strings.Cut(string(data), "set -eu")
-		for _, want := range []string{"sh scripts/bug-set.sh build", "sh scripts/bug-set.sh mark", "sh scripts/bug-set.sh score", "--label", "--test", "--timeout"} {
-			if !strings.Contains(header, want) {
-				t.Errorf("want the header to name %q:\n%s", want, header)
+		dir := t.TempDir()
+		first := scoreOf(t, dir, "first", bugScore{Fitness: "v1", Bugs: 2, Caught: 1, TestsCaught: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 2, Fixes: []int{41}}}})
+		second := scoreOf(t, dir, "second", bugScore{Fitness: "v1", Bugs: 3, Caught: 2, NotScored: 1, Checks: []checkScore{{Check: "cspell", Caught: 1, Failed: 1, Fixes: []int{7}}, {Check: "go-vet", Caught: 1, Failed: 1, Fixes: []int{9}}}})
+		out, code := bugSet(t, dir, nil, "", "rollup", first, second)
+		sees(t, out, code, 0)
+		var got rolledUp
+		mustDo(t, json.Unmarshal([]byte(out), &got))
+		want := rolledUp{Version: 1, Fitness: "v1", Sets: 2, Bugs: 5, Caught: 3, TestsCaught: 1, NotScored: 1, Checks: []rolledCheck{{"cspell", 2, 2, 3}, {"go-vet", 1, 1, 1}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("want the rollup\n%+v\ngot\n%+v", want, got)
+		}
+		for _, private := range []string{"41", "first", "second", "fixes", "results"} {
+			if strings.Contains(out, private) {
+				t.Errorf("a rollup must name no repo, PR or commit, but it holds %q:\n%s", private, out)
 			}
 		}
 	})
+	t.Run("0019.7.2 the scores of two fitness builds", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		first := scoreOf(t, dir, "first", bugScore{Fitness: "v1", Bugs: 1})
+		second := scoreOf(t, dir, "second", bugScore{Fitness: "v2", Bugs: 1})
+		out, code := bugSet(t, dir, nil, "", "rollup", first, second)
+		sees(t, out, code, 1, "scores fitness v2, but "+first+" scores v1; roll up one build at a time")
+	})
+}
+
+// rolledUp is the rollup's JSON.
+type rolledUp struct {
+	Version                                    int
+	Fitness                                    string
+	Sets, Bugs, Caught, TestsCaught, NotScored int
+	Checks                                     []rolledCheck
+}
+
+// rolledCheck is one check in the rollup.
+type rolledCheck struct {
+	Check                string
+	Sets, Caught, Failed int
+}
+
+// fixHistory is a repo where PR 1 writes n lines and each of n fix PRs
+// changes one of them.
+func fixHistory(t *testing.T, n int) string {
+	t.Helper()
+	repo := t.TempDir()
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i)
+	}
+	commit(t, repo, map[string]string{"lines.go": strings.Join(lines, "\n") + "\n"}, "feat(lines): write lines (#1)")
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d fixed", i)
+		commit(t, repo, map[string]string{"lines.go": strings.Join(lines, "\n") + "\n"}, fmt.Sprintf("fix(lines): fix line %d (#%d)", i, i+2))
+	}
+	return repo
+}
+
+// scoreOf writes score as dir/name.json and returns its path.
+func scoreOf(t *testing.T, dir, name string, score bugScore) string {
+	t.Helper()
+	path := filepath.Join(dir, name+".json")
+	data, err := json.Marshal(struct {
+		Version int
+		bugScore
+	}{1, score})
+	mustDo(t, err)
+	mustDo(t, os.WriteFile(path, data, 0o644))
+	return path
+}
+
+func Test0019_3(t *testing.T) {
+	cases{
+		{"the script", func(t *testing.T) {
+			t.Parallel()
+			data, err := os.ReadFile("../../scripts/bug-set.sh")
+			mustDo(t, err)
+			header, _, _ := strings.Cut(string(data), "set -eu")
+			for _, want := range []string{"sh scripts/bug-set.sh qualify", "sh scripts/bug-set.sh build", "sh scripts/bug-set.sh mark", "sh scripts/bug-set.sh score", "sh scripts/bug-set.sh rollup", "--repo", "--label", "--test", "--timeout"} {
+				if !strings.Contains(header, want) {
+					t.Errorf("want the header to name %q:\n%s", want, header)
+				}
+			}
+		}},
+	}.run(t)
 }
 
 func Test0019_4(t *testing.T) {
@@ -111,7 +211,7 @@ func Test0019_4(t *testing.T) {
 		t.Parallel()
 		repo := bugHistory(t)
 		mustDo(t, os.WriteFile(filepath.Join(repo, ".fitnessrc.json"), []byte(`{"bugSet": {"enabled": false}}`), 0o644))
-		for _, sub := range []string{"build", "mark", "score"} {
+		for _, sub := range []string{"qualify", "build", "mark", "score", "rollup"} {
 			out, code := bugSet(t, repo, nil, markVerified, sub, "--set="+filepath.Join(t.TempDir(), "set.json"), "--out="+filepath.Join(t.TempDir(), "score.json"))
 			sees(t, out, code, 1, "bug sets are disabled in this repo; set bugSet.enabled to true in .fitnessrc.json, or remove it, to enable them")
 			if lines := strings.Count(strings.TrimSpace(out), "\n"); lines != 0 {
