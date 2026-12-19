@@ -30,23 +30,30 @@ const (
 	kindRevert = "revert"
 )
 
-// bugSet is the file build writes and score reads. go/docs/bug-set.md
-// documents each field.
+// bugSet is the file build writes and score reads, bugs/bug-set.json.
 type bugSet struct {
-	Version int   `json:"version"`
-	Bugs    []bug `json:"bugs"`
+	Version int `json:"version"`
+	// Bugs holds the pairs, newest fix first.
+	Bugs []bug `json:"bugs"`
 }
 
 // bug pairs one merged fix or revert PR with the PR that caused it.
 type bug struct {
-	Fix         int    `json:"fix"`
-	FixCommit   string `json:"fixCommit"`
-	Kind        string `json:"kind"`
-	Cause       int    `json:"cause,omitempty"`
+	// Fix is the fix or revert PR's number, and FixCommit its squash commit.
+	Fix       int    `json:"fix"`
+	FixCommit string `json:"fixCommit"`
+	// Kind is fix or revert.
+	Kind string `json:"kind"`
+	// Cause is the causing PR's number, absent when none was found.
+	Cause int `json:"cause,omitempty"`
+	// CauseCommit is the causing PR's squash commit.
 	CauseCommit string `json:"causeCommit,omitempty"`
-	BlamedLines int    `json:"blamedLines,omitempty"`
-	Status      string `json:"status"`
-	Note        string `json:"note,omitempty"`
+	// BlamedLines counts the fix's blamed lines the cause last touched, absent when a person chose it.
+	BlamedLines int `json:"blamedLines,omitempty"`
+	// Status is candidate, verified or dropped.
+	Status string `json:"status"`
+	// Note says why a person verified or dropped the pair.
+	Note string `json:"note,omitempty"`
 }
 
 // readSet reads the set at path; a missing file is an empty set.

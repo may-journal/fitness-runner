@@ -1,6 +1,6 @@
 // Command fitness-bugs builds a bug set from a repository's merged fix and
 // revert PRs and scores a fitness build against it. scripts/bug-set.sh runs
-// it, and `fitness docs bug-set` documents both files it writes.
+// it; its header lists the subcommands and flags.
 //
 // `build` pairs each fix with the PR that caused it. It keeps every pair a
 // person already marked, and `mark` records their verdicts. `score` runs
