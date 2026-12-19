@@ -65,6 +65,7 @@ flowchart TB
         stacked[(17 Check a stacked PR<br/>Req 0015)]:::system
         minute[(18 Publish a release in a minute<br/>Req 0016)]:::system
         shards[(19 Deal requirement shards by time<br/>Req 0017)]:::system
+        bugs[21 Score fitness against past bugs<br/>Req 0019]:::screen
     end
 
     dev --> install
@@ -101,6 +102,8 @@ flowchart TB
     shards --> release
     guard -->|U| cost
     cost --> configure
+    release -->|V| bugs
+    bugs --> configure
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -137,6 +140,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 18  | A tag at the merge that publishes what the release PR built.  | System    | A fix reaches every repo within a minute of its release merging.   |
 | 19  | CI requirement shards dealt by each test's recorded seconds.  | System    | Both shards finish together, so a release waits on neither.        |
 | 20  | The hook log and `fitness hook-cost`, pricing each block.     | Screen    | Each block shows its tokens and time, so a costly check is seen.   |
+| 21  | `scripts/bug-set.sh` scoring a release on verified past bugs. | Screen    | Each check shows the real bugs it would have stopped.              |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -158,3 +162,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | S   | A release PR merges.                                          | Connector | Its tag publishes the files its PR tested, with no rebuild.        |
 | T   | A release runs the requirement tests.                         | Connector | Recorded seconds keep the shards even as tests grow.              |
 | U   | A Claude session with blocks ends.                            | Connector | Its log prices each block, so the repo can tune the check.         |
+| V   | A fitness release is scored on the repo's past bugs.          | Connector | A check that stops no bug is seen, so the repo can tune it.        |
