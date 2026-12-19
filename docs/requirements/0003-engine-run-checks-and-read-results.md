@@ -19,6 +19,7 @@ runs
       1. WHEN fitness runs
          1. THEN each check ends green or red or info
          2. THEN the exit code says whether the bar holds
+         3. THEN a busy check still starts
 2. Names what to fix
    1. GIVEN Developer asks fitness for something it cannot do
       1. WHEN fitness runs
@@ -39,13 +40,13 @@ runs
 5. Shows findings in Actions
    1. GIVEN Developer has a run in GitHub Actions
       1. WHEN fitness reports it
-         1. THEN annotations show each finding where it is
-         2. THEN the job summary shows each finding where it is
+         1. THEN annotations show each finding in place
+         2. THEN the job summary shows each finding in place
 6. Reports results as JSON
    1. GIVEN AI agent wants results as data
       1. WHEN fitness runs with `--format=json` or `--json`
          1. THEN each finding comes back as JSON
-         2. THEN each check's cost on a timeline returns as JSON
+         2. THEN each check's timeline returns as JSON
 7. Explains itself from the code
    1. GIVEN AI agent has fitness installed
       1. WHEN it runs `fitness list` or `explain` or `docs` or `llms` or `--help`

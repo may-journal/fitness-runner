@@ -1,6 +1,7 @@
 package distribution
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -54,11 +55,16 @@ func shipsCheckBinaries(hashes map[string]string) bool {
 func listChecks(directory string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, filepath.Join(directory, "fitness"), "check", "--list").Output()
+	var out bytes.Buffer
+	err := checkkit.Run(func() *exec.Cmd {
+		cmd := exec.CommandContext(ctx, filepath.Join(directory, "fitness"), "check", "--list")
+		cmd.Stdout = &out
+		return cmd
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list the bundle's checks: %w", err)
 	}
-	return strings.Fields(string(out)), nil
+	return strings.Fields(out.String()), nil
 }
 
 // linkCheck links fitness-check-<name> to the fitness binary in directory
