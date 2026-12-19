@@ -3,6 +3,7 @@
 package requirements
 
 import (
+	"bufio"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -102,6 +104,19 @@ func Test0003_1(t *testing.T) {
 			bold := example(t, "happyRepo", map[string]string{"README.md": readme + "\nSome **strong** words.\n"})
 			out, code = runAlone(t, alone, bold, "check", "markdown-no-bold-italic")
 			sees(t, out, code, 1, `README.md: disallowed **bold**`+noBoldItalicRule, "0 of 1 checks passed")
+		}},
+		{"a check whose file another program holds open for writing, then frees", func(t *testing.T) {
+			t.Parallel()
+			out, code := runBusy(t, true)
+			sees(t, out, code, 1, "fitness-check-busy is busy, so it tries the start again", "busy ran")
+		}},
+		{"a check whose file another program holds open for writing all run", func(t *testing.T) {
+			t.Parallel()
+			out, code := runBusy(t, false)
+			sees(t, out, code, 0, "fitness-check-busy is busy, so it tries the start again", "check could not start", "text file busy", "1 info")
+			if strings.Contains(out, "busy ran") {
+				t.Errorf("a check whose file stays busy must not run:\n%s", out)
+			}
 		}},
 	}.run(t)
 }
@@ -1196,4 +1211,56 @@ var zorp = 1
 			sees(t, out, code, 1, ".github/workflows/ci.yml:4: job test has no step")
 		}},
 	}.run(t)
+}
+
+// runBusy runs fitness on a check named busy while the test holds its file
+// open for writing. With free set, it frees the file once fitness retries.
+func runBusy(t *testing.T, free bool) (string, int) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux refuses to start a file open for writing")
+	}
+	repo, bundle := example(t, "happyRepo", nil), bundleDiscovery(t)
+	write(t, bundle, map[string]string{"fitness-check-busy": scriptDiscovery(`{"name":"busy"}`, "busy ran")})
+	held, err := os.OpenFile(filepath.Join(bundle, "fitness-check-busy"), os.O_WRONLY, 0)
+	mustDo(t, err)
+	var once sync.Once
+	release := func() { once.Do(func() { _ = held.Close() }) }
+	defer release()
+	var out strings.Builder
+	cmd := started(t, func() *exec.Cmd {
+		cmd := exec.Command(filepath.Join(bundle, "fitness"), "--policy=external", "--checks=busy")
+		cmd.Dir, cmd.Env = repo, append(userEnv(), "FITNESS_CHECKS_DIR=", "NO_COLOR=1")
+		return cmd
+	}, func(cmd *exec.Cmd) error {
+		out.Reset()
+		return watchStderr(cmd, &out, func(line string) {
+			if free && strings.Contains(line, "tries the start again") {
+				release()
+			}
+		})
+	})
+	return ansi.ReplaceAllString(out.String(), ""), cmd.ProcessState.ExitCode()
+}
+
+// watchStderr runs cmd, its stdout into out and each stderr line through
+// seen and then into out.
+func watchStderr(cmd *exec.Cmd, out *strings.Builder, seen func(line string)) error {
+	var stdout strings.Builder
+	cmd.Stdout = &stdout
+	pipe, err := cmd.StderrPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	lines := bufio.NewScanner(pipe)
+	for lines.Scan() {
+		seen(lines.Text())
+		out.WriteString(lines.Text() + "\n")
+	}
+	err = cmd.Wait()
+	out.WriteString(stdout.String())
+	return err
 }

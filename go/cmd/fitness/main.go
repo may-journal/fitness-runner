@@ -1057,12 +1057,15 @@ func describeLine(prog checkkit.Program) (line []byte, note string, overran bool
 			return line, "", false
 		}
 	}
-	cmd := prog.Command("--describe")
-	cmd.Env = append(os.Environ(), protocolVar())
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	if err := cmd.Start(); err != nil {
+	cmd, err := checkkit.Start(func() *exec.Cmd {
+		cmd := prog.Command("--describe")
+		cmd.Env = append(os.Environ(), protocolVar())
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Stdout = &stdout
+		return cmd
+	})
+	if err != nil {
 		return nil, describeFailed + err.Error(), false
 	}
 	if ok, overran := waitDescribe(cmd); !ok {
@@ -1337,20 +1340,22 @@ func startRank(c resolved) int {
 // w's stream.
 func runOne(root string, c resolved, ends stageEnds, passthrough, env []string, w watch) outcome {
 	args := append([]string{"--root", root}, passthrough...)
-	cmd := c.prog.Command(args...)
-	cmd.Dir = root
-	cmd.Env = append(append(append([]string{}, env...), "FITNESS_CHECK_NAME="+c.name, protocolVar()), checkDirEnv(c.name)...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = w.stderr
-
 	budget, cut := deadlineBudget(ends.limit(checkkit.StageOf(c.desc)))
 	if budget <= 0 {
 		return outcome{stderr: w.stderr, cut: cut, neverStarted: true}
 	}
+	var stdout bytes.Buffer
 	live := liveCheck{name: c.name, start: time.Now(), limit: budget}
-	if err := cmd.Start(); err != nil {
+	cmd, err := checkkit.Start(func() *exec.Cmd {
+		cmd := c.prog.Command(args...)
+		cmd.Dir = root
+		cmd.Env = append(append(append([]string{}, env...), "FITNESS_CHECK_NAME="+c.name, protocolVar()), checkDirEnv(c.name)...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Stdout = &stdout
+		cmd.Stderr = w.stderr
+		return cmd
+	})
+	if err != nil {
 		return outcome{stderr: w.stderr, startErr: err.Error()}
 	}
 	defer trackRunning(cmd.Process.Pid, live)()

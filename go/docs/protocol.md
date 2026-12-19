@@ -253,6 +253,14 @@ Self returns the program that restarts the running check: this executable under 
 
 Command returns the command that runs the program with args.
 
+## Start
+
+Start starts the command build makes, and a fresh one after each pause while its file is busy. It returns the last command and start error.
+
+## Run
+
+Run starts the command build makes as Start does and waits for it to end.
+
 ## Requirement
 
 Requirement is something a check needs beyond the documents it judges. A run that lacks one skips the check and says why.
