@@ -2,13 +2,14 @@
 # Builds a bug set from a repo's merged fix and revert PRs, and scores a
 # fitness build against it.
 
-# Usage: sh scripts/bug-set.sh build [--root=<repo>] [--set=<file>] [--ref=<branch>]
-#        sh scripts/bug-set.sh mark [--root=<repo>] [--set=<file>] < verdicts
-#        sh scripts/bug-set.sh score [--root=<repo>] [--fitness=<binary>] [--label=<version>]
+# Usage: sh scripts/bug-set.sh build [--root=<repo>] --set=<file> [--ref=<branch>]
+#        sh scripts/bug-set.sh mark [--root=<repo>] --set=<file> < verdicts
+#        sh scripts/bug-set.sh score [--root=<repo>] --set=<file> [--fitness=<binary>] [--label=<version>]
 #                                    --out=<file> [--test=<command>] [--timeout=<duration>]
 #                                    [-- <fitness args>]
 
-# build  pairs each merged fix or revert PR with its causing PR as a candidate in bugs/bug-set.json.
+# build  pairs each merged fix or revert PR with its causing PR as a candidate in the file --set names.
+#        --set is required for every subcommand, and nobody commits the file: it is output.
 #        A fix title starts fix:, fix(scope):, revert: or Revert " and ends (#N).
 
 # build  finds a revert's cause in the commit it names, and any other's by git blame.

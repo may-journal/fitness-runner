@@ -30,7 +30,8 @@ const (
 	kindRevert = "revert"
 )
 
-// bugSet is the file build writes and score reads, bugs/bug-set.json.
+// bugSet is the file build writes and score reads, named by --set. It is
+// tool-written output, so no repo commits it.
 type bugSet struct {
 	Version int `json:"version"`
 	// Bugs holds the pairs, newest fix first.

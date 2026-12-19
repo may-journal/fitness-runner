@@ -16,15 +16,16 @@ verified past bugs
 
 1. Builds a bug set from fix history
    1. GIVEN Developer has a repo whose history holds a fix PR with the PR that caused it
-      1. WHEN I run `sh scripts/bug-set.sh build`
+      1. WHEN I run `sh scripts/bug-set.sh build --set=<file>`
          1. THEN the set pairs the fix with its causing PR as a candidate
+         2. THEN only the file I name holds the set
       2. WHEN I run it again after I mark the pair verified
          1. THEN the set keeps the pair verified with its note
       3. WHEN I mark verified a pair whose cause the build did not find
          1. THEN it refuses the verdict until I name the causing commit
 2. Scores fitness against the set
    1. GIVEN Developer has a verified bug set with a fitness build
-      1. WHEN I run `sh scripts/bug-set.sh score --out=<file>`
+      1. WHEN I run `sh scripts/bug-set.sh score --set=<file> --out=<file>`
          1. THEN the result lists each check that failed at the cause
          2. THEN it counts as caught only such a check that passed at the cause's parent
          3. THEN it records that the fix's own tests fail at the cause

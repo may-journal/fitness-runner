@@ -86,7 +86,7 @@ func parse(name string, args []string) (options, error) {
 	var o options
 	flags := flag.NewFlagSet("fitness-bugs "+name, flag.ContinueOnError)
 	flags.StringVar(&o.root, "root", ".", "the repository whose history holds the fixes")
-	flags.StringVar(&o.set, "set", "bugs/bug-set.json", "the bug set file")
+	flags.StringVar(&o.set, "set", "", "the bug set file, which build and mark write and score reads; required, and never committed")
 	flags.StringVar(&o.ref, "ref", "", "build: the branch whose first-parent history holds the fixes; origin/main, else HEAD")
 	flags.StringVar(&o.fitness, "fitness", "fitness", "score: the fitness binary to score")
 	flags.StringVar(&o.label, "label", "", "score: names the fitness version in the result; the binary's hash otherwise")
@@ -94,7 +94,7 @@ func parse(name string, args []string) (options, error) {
 	flags.StringVar(&o.test, "test", "", "score: a shell command that runs the fix's tests; Go tests run without one")
 	flags.DurationVar(&o.timeout, "timeout", 10*time.Minute, "score: how long one fitness or test run may take")
 	flags.IntVar(&o.jobs, "jobs", 4, "score: how many pairs to score at once")
-	if err := flags.Parse(args); err != nil {
+	if err := cmp.Or(flags.Parse(args), needSet(name, &o)); err != nil {
 		return o, err
 	}
 	root, err := filepath.Abs(o.root)
@@ -109,6 +109,14 @@ func parse(name string, args []string) (options, error) {
 	}
 	o.set, o.out = under(root, o.set), under(root, o.out)
 	return o, nil
+}
+
+// needSet stops a subcommand that was given no bug set file.
+func needSet(name string, o *options) error {
+	if o.set == "" {
+		return fmt.Errorf("%s needs --set=<file>, the bug set file", name)
+	}
+	return nil
 }
 
 // under resolves path against root unless it is absolute or unset.

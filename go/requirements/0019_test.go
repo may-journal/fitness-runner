@@ -14,27 +14,33 @@ func Test0019_1(t *testing.T) {
 	t.Run("0019.1.1 a repo whose history holds a fix PR with the PR that caused it", func(t *testing.T) {
 		t.Parallel()
 		repo := bugHistory(t)
-		out, code := bugSet(t, repo, nil, "", "build")
+		set := filepath.Join(t.TempDir(), "set.json")
+		out, code := bugSet(t, repo, nil, "", "build", "--set="+set)
 		sees(t, out, code, 0, "1 fix and revert PRs: 1 candidate, 0 verified, 0 dropped.")
-		hasPair(t, repo, bugPair{Fix: 3, Cause: 2, Kind: "fix", Status: "candidate"})
+		hasPair(t, set, bugPair{Fix: 3, Cause: 2, Kind: "fix", Status: "candidate"})
+		if status := gitOutput(t, repo, "status", "--porcelain", "--untracked-files=all"); status != "" {
+			t.Errorf("want build to write nothing into the repo, got:\n%s", status)
+		}
 	})
 	t.Run("0019.1.2 the same repo after I mark the pair verified", func(t *testing.T) {
 		t.Parallel()
 		repo := bugHistory(t)
-		bugSet(t, repo, nil, "", "build")
-		out, code := bugSet(t, repo, nil, markVerified, "mark")
+		set := filepath.Join(t.TempDir(), "set.json")
+		bugSet(t, repo, nil, "", "build", "--set="+set)
+		out, code := bugSet(t, repo, nil, markVerified, "mark", "--set="+set)
 		sees(t, out, code, 0, "0 candidate, 1 verified, 0 dropped.")
-		out, code = bugSet(t, repo, nil, "", "build")
+		out, code = bugSet(t, repo, nil, "", "build", "--set="+set)
 		sees(t, out, code, 0, "1 fix and revert PRs: 0 candidate, 1 verified, 0 dropped.")
-		hasPair(t, repo, bugPair{Fix: 3, Cause: 2, Kind: "fix", Status: "verified", Note: "cause tripled instead of doubling"})
+		hasPair(t, set, bugPair{Fix: 3, Cause: 2, Kind: "fix", Status: "verified", Note: "cause tripled instead of doubling"})
 	})
 	t.Run("0019.1.3 the same repo with a fix whose cause the build did not find", func(t *testing.T) {
 		t.Parallel()
 		repo := bugHistory(t)
 		commit(t, repo, map[string]string{"half.go": "package calc\n\n// Half halves a.\nfunc Half(a int) int { return a / 2 }\n"}, "fix(calc): halve numbers (#4)")
-		out, code := bugSet(t, repo, nil, "", "build")
+		set := filepath.Join(t.TempDir(), "set.json")
+		out, code := bugSet(t, repo, nil, "", "build", "--set="+set)
 		sees(t, out, code, 0, "2 fix and revert PRs: 1 candidate, 0 verified, 1 dropped.")
-		out, code = bugSet(t, repo, nil, "4\tverified\t\tlooks right\n", "mark")
+		out, code = bugSet(t, repo, nil, "4\tverified\t\tlooks right\n", "mark", "--set="+set)
 		sees(t, out, code, 1, "fix 4: a verified pair needs the causing commit in its third field")
 	})
 }
@@ -43,14 +49,15 @@ func Test0019_2(t *testing.T) {
 	t.Run("0019.2.1 a verified bug set with a fitness build", func(t *testing.T) {
 		t.Parallel()
 		repo := bugHistory(t)
-		bugSet(t, repo, nil, "", "build")
-		bugSet(t, repo, nil, markVerified, "mark")
+		set := filepath.Join(t.TempDir(), "set.json")
+		bugSet(t, repo, nil, "", "build", "--set="+set)
+		bugSet(t, repo, nil, markVerified, "mark", "--set="+set)
 		rp := standIn(t, map[string][]response{"fitness": {
 			{Match: []string{"--file=calc.go"}, Times: 1, Stdout: fitnessReport("failed", "failed"), Exit: 1},
 			{Match: []string{"--file=calc.go"}, Stdout: fitnessReport("passed", "failed"), Exit: 1},
 		}})
 		scoreFile := filepath.Join(t.TempDir(), "score.json")
-		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test", "--out="+scoreFile)
+		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test", "--set="+set, "--out="+scoreFile)
 		sees(t, out, code, 0, "1 bugs: checks caught 1, fix tests caught 1, 0 not scored.")
 		hasScore(t, scoreFile, bugScore{
 			Fitness: "test", Bugs: 1, Caught: 1, TestsCaught: 1,
@@ -60,19 +67,20 @@ func Test0019_2(t *testing.T) {
 			},
 			Results: []pairScore{{Fix: 3, Cause: 2, Failed: []string{"new-check", "old-check"}, Caught: []string{"new-check"}, FixTests: "fail"}},
 		})
-		if status := gitOutput(t, repo, "status", "--porcelain", "--untracked-files=all"); status != "?? bugs/bug-set.json\n" {
+		if status := gitOutput(t, repo, "status", "--porcelain", "--untracked-files=all"); status != "" {
 			t.Errorf("want score to write nothing into the repo, got:\n%s", status)
 		}
 	})
 	t.Run("0019.2.2 the same set with a fitness that cannot judge the pair", func(t *testing.T) {
 		t.Parallel()
 		repo := bugHistory(t)
-		bugSet(t, repo, nil, "", "build")
-		bugSet(t, repo, nil, markVerified, "mark")
+		set := filepath.Join(t.TempDir(), "set.json")
+		bugSet(t, repo, nil, "", "build", "--set="+set)
+		bugSet(t, repo, nil, markVerified, "mark", "--set="+set)
 		why := `fitness setup: unknown check "odd[{name},{more}]"`
 		rp := standIn(t, map[string][]response{"fitness": {{Match: []string{"--file=calc.go"}, Stderr: why + "\n", Exit: 2}}})
 		scoreFile := filepath.Join(t.TempDir(), "score.json")
-		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test", "--out="+scoreFile)
+		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test", "--set="+set, "--out="+scoreFile)
 		sees(t, out, code, 0, "0 bugs: checks caught 0, fix tests caught 0, 1 not scored.")
 		hasScore(t, scoreFile, bugScore{
 			Fitness: "test", NotScored: 1, Checks: []checkScore{},
@@ -104,14 +112,14 @@ func Test0019_4(t *testing.T) {
 		repo := bugHistory(t)
 		mustDo(t, os.WriteFile(filepath.Join(repo, ".fitnessrc.json"), []byte(`{"bugSet": {"enabled": false}}`), 0o644))
 		for _, sub := range []string{"build", "mark", "score"} {
-			out, code := bugSet(t, repo, nil, markVerified, sub, "--out="+filepath.Join(t.TempDir(), "score.json"))
+			out, code := bugSet(t, repo, nil, markVerified, sub, "--set="+filepath.Join(t.TempDir(), "set.json"), "--out="+filepath.Join(t.TempDir(), "score.json"))
 			sees(t, out, code, 1, "bug sets are disabled in this repo; set bugSet.enabled to true in .fitnessrc.json, or remove it, to enable them")
 			if lines := strings.Count(strings.TrimSpace(out), "\n"); lines != 0 {
 				t.Errorf("want %s to stop with one line, got:\n%s", sub, out)
 			}
 		}
-		if _, err := os.Stat(filepath.Join(repo, "bugs")); !os.IsNotExist(err) {
-			t.Errorf("want no bug set written, got %v", err)
+		if status := gitOutput(t, repo, "status", "--porcelain", "--untracked-files=all"); status != "?? .fitnessrc.json\n" {
+			t.Errorf("want no bug set written, got:\n%s", status)
 		}
 	})
 }
@@ -175,11 +183,11 @@ func bugSet(t *testing.T, repo string, env []string, stdin string, args ...strin
 	return string(out), cmd.ProcessState.ExitCode()
 }
 
-// hasPair fails unless repo's bug set holds only want.
-func hasPair(t *testing.T, repo string, want bugPair) {
+// hasPair fails unless the bug set at path holds only want.
+func hasPair(t *testing.T, path string, want bugPair) {
 	t.Helper()
 	var set struct{ Bugs []bugPair }
-	mustDo(t, json.Unmarshal([]byte(fiFile(t, filepath.Join(repo, "bugs", "bug-set.json"))), &set))
+	mustDo(t, json.Unmarshal([]byte(fiFile(t, path)), &set))
 	if !reflect.DeepEqual(set.Bugs, []bugPair{want}) {
 		t.Errorf("want the set to hold only %+v, got %+v", want, set.Bugs)
 	}
