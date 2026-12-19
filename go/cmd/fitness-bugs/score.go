@@ -23,7 +23,7 @@ import (
 // raises it.
 const scoreVersion = 1
 
-// scoreFile is the result file score writes, bugs/bug-score.json.
+// scoreFile is the result file score writes to --out.
 // Each entry of its arrays sits on a line of its own.
 type scoreFile struct {
 	Version int `json:"version"`
@@ -85,11 +85,7 @@ func score(o options) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	o.ctx = ctx
-	set, err := readSet(o.set)
-	if err != nil {
-		return err
-	}
-	label, err := fitnessLabel(o)
+	set, label, err := scoreInputs(o)
 	if err != nil {
 		return err
 	}
@@ -103,6 +99,20 @@ func score(o options) error {
 	}
 	fmt.Printf("%d bugs: checks caught %d, fix tests caught %d, %d not scored. Wrote %s\n", result.Bugs, result.Caught, result.TestsCaught, result.NotScored, o.out)
 	return nil
+}
+
+// scoreInputs reads the bug set and names the fitness build, once score has
+// a file to write.
+func scoreInputs(o options) (bugSet, string, error) {
+	if o.out == "" {
+		return bugSet{}, "", errors.New("score needs --out=<file>, the result file to write")
+	}
+	set, err := readSet(o.set)
+	if err != nil {
+		return set, "", err
+	}
+	label, err := fitnessLabel(o)
+	return set, label, err
 }
 
 // scoreAll scores each verified pair into s, --jobs at a time.

@@ -5,7 +5,7 @@
 # Usage: sh scripts/bug-set.sh build [--root=<repo>] [--set=<file>] [--ref=<branch>]
 #        sh scripts/bug-set.sh mark [--root=<repo>] [--set=<file>] < verdicts
 #        sh scripts/bug-set.sh score [--root=<repo>] [--fitness=<binary>] [--label=<version>]
-#                                    [--out=<file>] [--test=<command>] [--timeout=<duration>]
+#                                    --out=<file> [--test=<command>] [--timeout=<duration>]
 #                                    [-- <fitness args>]
 
 # build  pairs each merged fix or revert PR with its causing PR as a candidate in bugs/bug-set.json.
@@ -18,12 +18,13 @@
 #        a different causing commit or nothing, and a note.
 
 # score  runs fitness on the files each verified cause changed, at the cause and at its parent.
-#        It runs the fix's own tests at the cause too, and writes bugs/bug-score.json or --out.
+#        It runs the fix's own tests at the cause too, and writes the result to --out, which score needs.
 
 # score  flags: --label names the build, --test runs a shell command instead of go test.
 #        --timeout bounds each run (10m), --jobs sets pairs scored at once (4), and arguments after -- go to fitness.
 
 # The Go types in go/cmd/fitness-bugs document the fields of both files.
+# A repo turns its bug set off by setting bugSet.enabled to false in .fitnessrc.json.
 
 # It builds go/cmd/fitness-bugs from this checkout into go/bin and runs it in
 # the folder it was started in, so it needs Go. Each run renames its own

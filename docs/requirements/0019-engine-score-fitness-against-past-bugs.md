@@ -24,14 +24,18 @@ verified past bugs
          1. THEN it refuses the verdict until I name the causing commit
 2. Scores fitness against the set
    1. GIVEN Developer has a verified bug set with a fitness build
-      1. WHEN I run `sh scripts/bug-set.sh score`
+      1. WHEN I run `sh scripts/bug-set.sh score --out=<file>`
          1. THEN the result lists each check that failed at the cause
          2. THEN it counts as caught only such a check that passed at the cause's parent
          3. THEN it records that the fix's own tests fail at the cause
-         4. THEN its file holds each check score on a line of its own
+         4. THEN only the file I name holds the score with each check on a line of its own
       2. WHEN fitness cannot judge a pair
          1. THEN the pair's result keeps why with no checks
 3. Documents its own use
    1. GIVEN Developer has the script
       1. WHEN I read its header
          1. THEN it names each subcommand with its flags
+4. Turns off for a repo
+   1. GIVEN Developer has a repo whose `.fitnessrc.json` sets `bugSet.enabled` to false
+      1. WHEN I run any subcommand of `sh scripts/bug-set.sh`
+         1. THEN it stops with one line that says how to enable bug sets

@@ -49,9 +49,10 @@ func Test0019_2(t *testing.T) {
 			{Match: []string{"--file=calc.go"}, Times: 1, Stdout: fitnessReport("failed", "failed"), Exit: 1},
 			{Match: []string{"--file=calc.go"}, Stdout: fitnessReport("passed", "failed"), Exit: 1},
 		}})
-		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test")
+		scoreFile := filepath.Join(t.TempDir(), "score.json")
+		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test", "--out="+scoreFile)
 		sees(t, out, code, 0, "1 bugs: checks caught 1, fix tests caught 1, 0 not scored.")
-		hasScore(t, repo, bugScore{
+		hasScore(t, scoreFile, bugScore{
 			Fitness: "test", Bugs: 1, Caught: 1, TestsCaught: 1,
 			Checks: []checkScore{
 				{Check: "new-check", Caught: 1, Failed: 1, Fixes: []int{3}},
@@ -59,6 +60,9 @@ func Test0019_2(t *testing.T) {
 			},
 			Results: []pairScore{{Fix: 3, Cause: 2, Failed: []string{"new-check", "old-check"}, Caught: []string{"new-check"}, FixTests: "fail"}},
 		})
+		if status := gitOutput(t, repo, "status", "--porcelain", "--untracked-files=all"); status != "?? bugs/bug-set.json\n" {
+			t.Errorf("want score to write nothing into the repo, got:\n%s", status)
+		}
 	})
 	t.Run("0019.2.2 the same set with a fitness that cannot judge the pair", func(t *testing.T) {
 		t.Parallel()
@@ -67,13 +71,14 @@ func Test0019_2(t *testing.T) {
 		bugSet(t, repo, nil, markVerified, "mark")
 		why := `fitness setup: unknown check "odd[{name},{more}]"`
 		rp := standIn(t, map[string][]response{"fitness": {{Match: []string{"--file=calc.go"}, Stderr: why + "\n", Exit: 2}}})
-		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test")
+		scoreFile := filepath.Join(t.TempDir(), "score.json")
+		out, code := bugSet(t, repo, rp.env, "", "score", "--fitness=fitness", "--label=test", "--out="+scoreFile)
 		sees(t, out, code, 0, "0 bugs: checks caught 0, fix tests caught 0, 1 not scored.")
-		hasScore(t, repo, bugScore{
+		hasScore(t, scoreFile, bugScore{
 			Fitness: "test", NotScored: 1, Checks: []checkScore{},
 			Results: []pairScore{{Fix: 3, Cause: 2, Failed: []string{}, Caught: []string{}}},
 		})
-		if file := fiFile(t, filepath.Join(repo, "bugs", "bug-score.json")); !strings.Contains(file, strings.ReplaceAll(why, `"`, `\"`)+`"}`) {
+		if file := fiFile(t, scoreFile); !strings.Contains(file, strings.ReplaceAll(why, `"`, `\"`)+`"}`) {
 			t.Errorf("want the pair's result to keep why fitness failed, whole:\n%s", file)
 		}
 	})
@@ -89,6 +94,24 @@ func Test0019_3(t *testing.T) {
 			if !strings.Contains(header, want) {
 				t.Errorf("want the header to name %q:\n%s", want, header)
 			}
+		}
+	})
+}
+
+func Test0019_4(t *testing.T) {
+	t.Run("0019.4.1.1 any subcommand in a repo whose .fitnessrc.json sets bugSet.enabled to false", func(t *testing.T) {
+		t.Parallel()
+		repo := bugHistory(t)
+		mustDo(t, os.WriteFile(filepath.Join(repo, ".fitnessrc.json"), []byte(`{"bugSet": {"enabled": false}}`), 0o644))
+		for _, sub := range []string{"build", "mark", "score"} {
+			out, code := bugSet(t, repo, nil, markVerified, sub, "--out="+filepath.Join(t.TempDir(), "score.json"))
+			sees(t, out, code, 1, "bug sets are disabled in this repo; set bugSet.enabled to true in .fitnessrc.json, or remove it, to enable them")
+			if lines := strings.Count(strings.TrimSpace(out), "\n"); lines != 0 {
+				t.Errorf("want %s to stop with one line, got:\n%s", sub, out)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(repo, "bugs")); !os.IsNotExist(err) {
+			t.Errorf("want no bug set written, got %v", err)
 		}
 	})
 }
@@ -162,12 +185,12 @@ func hasPair(t *testing.T, repo string, want bugPair) {
 	}
 }
 
-// hasScore fails unless repo's score file holds want, with each check and
+// hasScore fails unless the score file holds want, with each check and
 // each pair on a line of its own.
-func hasScore(t *testing.T, repo string, want bugScore) {
+func hasScore(t *testing.T, path string, want bugScore) {
 	t.Helper()
 	var got bugScore
-	file := fiFile(t, filepath.Join(repo, "bugs", "bug-score.json"))
+	file := fiFile(t, path)
 	mustDo(t, json.Unmarshal([]byte(file), &got))
 	if lines := strings.Count(file, "\n"); lines != 1+listLines(want.Checks)+listLines(want.Results) {
 		t.Errorf("want a line per check and per pair, got %d lines:\n%s", lines, file)

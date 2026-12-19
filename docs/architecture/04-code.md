@@ -276,10 +276,6 @@ Before any check starts, a run builds a code view and a comment view of each fil
 
 `sh scripts/report-diff.sh <base fitness> <new fitness> <work tree>` runs `fitness --all` with both builds and prints `same` when their reports match once times are masked. It runs the new build twice, so a second run must report the same, and prints each run's wall time and peak memory.
 
-## Scoring against past bugs
-
-`sh scripts/bug-set.sh` builds `go/cmd/fitness-bugs` and runs it. It pairs each merged fix with its causing PR in `bugs/bug-set.json`. It scores a fitness build on the verified pairs in `bugs/bug-score.json`. The script header lists the subcommands, and the Go types in `go/cmd/fitness-bugs` document both files.
-
 ## Generated docs
 
 People edit the runner's docs as Markdown in [go/docs](../../go/docs), which the binary embeds. That holds the topics, the llms page, and the rule of `local-branch`. Only the code's own facts are generated, by one command: `go -C go generate ./cmd/fitness`.

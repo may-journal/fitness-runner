@@ -174,13 +174,11 @@ func checkList(runner []docs.Topic) string {
 	return b.String()
 }
 
-// topicList is a table of each `fitness docs` topic with its summary, which
-// stays readable however many topics there are.
+// topicList lists each `fitness docs` topic with its summary.
 func topicList(topics []docs.Topic) string {
 	var b strings.Builder
-	b.WriteString("| Topic | Summary |\n| --- | --- |\n")
 	for _, t := range topics {
-		fmt.Fprintf(&b, "| `fitness docs %s` | %s |\n", t.Name, strings.ReplaceAll(t.Summary, "|", `\|`))
+		fmt.Fprintf(&b, "- `fitness docs %s`: %s\n", t.Name, t.Summary)
 	}
 	return b.String()
 }

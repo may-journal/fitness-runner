@@ -54,6 +54,9 @@ type Config struct {
 	// HookLog holds the keys of the Claude hook log, which `fitness
 	// claude-hook` writes and `fitness docs hook-log` describes.
 	HookLog HookLog `json:"hookLog"`
+	// BugSet holds the keys of scripts/bug-set.sh, which scores fitness
+	// against the repo's past bugs.
+	BugSet BugSet `json:"bugSet"`
 }
 
 // HookLog holds the hookLog keys of a repo's config, which place the Claude
@@ -96,6 +99,13 @@ type TokenPrices struct {
 	Output float64 `json:"output"`
 }
 
+// BugSet holds the bugSet keys of a repo's config.
+type BugSet struct {
+	// Enabled false turns the repo's bug set off, so scripts/bug-set.sh
+	// stops and says how to turn it on. Unset, it is on.
+	Enabled bool `json:"enabled"`
+}
+
 // FileName is the config file the runner reads at the repo root.
 const FileName = ".fitnessrc.json"
 
@@ -113,6 +123,7 @@ var Defaults = func() Config {
 	c.PerfRuns = 5
 	c.HookLog = HookLog{RotateBytes: 4 << 20, ErrorBytes: 2000, CharsPerToken: 4,
 		WaitCommands: []string{"gh run watch", "gh pr checks --watch"}, CostDays: 7}
+	c.BugSet.Enabled = true
 	return c
 }()
 
@@ -232,4 +243,24 @@ func HookLogOf(root string) (HookLog, error) {
 		got.WaitCommands = def.WaitCommands
 	}
 	return got, nil
+}
+
+// BugSetOn reports whether root's config leaves the repo's bug set on, as it
+// is unless the file sets bugSet.enabled to false.
+func BugSetOn(root string) (bool, error) {
+	cfg, err := Load(root)
+	if err != nil || cfg == nil {
+		return err == nil, err
+	}
+	raw, err := os.ReadFile(filepath.Join(root, FileName))
+	if err != nil {
+		return false, err
+	}
+	var set struct {
+		BugSet struct {
+			Enabled *bool `json:"enabled"`
+		} `json:"bugSet"`
+	}
+	_ = json.Unmarshal(raw, &set) // raw already parsed as a Config
+	return set.BugSet.Enabled == nil || *set.BugSet.Enabled, nil
 }

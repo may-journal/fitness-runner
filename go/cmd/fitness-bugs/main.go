@@ -8,6 +8,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -16,6 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
 func main() {
@@ -68,8 +71,15 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if on, err := conf.BugSetOn(o.root); !on {
+		return cmp.Or(err, errBugSetOff)
+	}
 	return sub(o)
 }
+
+// errBugSetOff is why every subcommand stops in a repo that turned its bug
+// set off.
+var errBugSetOff = errors.New("bug sets are disabled in this repo; set bugSet.enabled to true in " + conf.FileName + ", or remove it, to enable them")
 
 // parse reads the flags; paths in --set and --out are relative to --root.
 func parse(name string, args []string) (options, error) {
@@ -80,7 +90,7 @@ func parse(name string, args []string) (options, error) {
 	flags.StringVar(&o.ref, "ref", "", "build: the branch whose first-parent history holds the fixes; origin/main, else HEAD")
 	flags.StringVar(&o.fitness, "fitness", "fitness", "score: the fitness binary to score")
 	flags.StringVar(&o.label, "label", "", "score: names the fitness version in the result; the binary's hash otherwise")
-	flags.StringVar(&o.out, "out", "bugs/bug-score.json", "score: the result file")
+	flags.StringVar(&o.out, "out", "", "score: the result file to write; required")
 	flags.StringVar(&o.test, "test", "", "score: a shell command that runs the fix's tests; Go tests run without one")
 	flags.DurationVar(&o.timeout, "timeout", 10*time.Minute, "score: how long one fitness or test run may take")
 	flags.IntVar(&o.jobs, "jobs", 4, "score: how many pairs to score at once")
@@ -101,9 +111,9 @@ func parse(name string, args []string) (options, error) {
 	return o, nil
 }
 
-// under resolves path against root unless it is absolute.
+// under resolves path against root unless it is absolute or unset.
 func under(root, path string) string {
-	if filepath.IsAbs(path) {
+	if path == "" || filepath.IsAbs(path) {
 		return path
 	}
 	return filepath.Join(root, path)
