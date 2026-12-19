@@ -128,7 +128,9 @@ type hookResult struct {
 	reason string
 	// failed counts the failed checks, and lines their error lines.
 	failed, lines int
-	ran           bool
+	// checks names the failed checks.
+	checks []string
+	ran    bool
 }
 
 // judgeHookEvent judges the event, or passes it when it names nothing
@@ -305,7 +307,7 @@ func (job hookJob) judge() (hookResult, error) {
 	}
 	report, err := job.run(args)
 	v := verdictOf(report)
-	return hookResult{reason: v.text(job.subject), failed: len(v.failed), lines: len(v.lines), ran: true}, err
+	return hookResult{reason: v.text(job.subject), failed: len(v.failed), lines: len(v.lines), checks: v.failed, ran: true}, err
 }
 
 // run runs fitness with args on the job's repo and returns its report. A
@@ -337,6 +339,7 @@ func (job hookJob) judgeParts() (hookResult, error) {
 		}
 		reasons = append(reasons, r.reason)
 		total.failed, total.lines, total.ran = total.failed+r.failed, total.lines+r.lines, true
+		total.checks = append(total.checks, r.checks...)
 	}
 	total.reason = strings.Join(slices.DeleteFunc(reasons, func(r string) bool { return r == "" }), "\n")
 	return total, nil
