@@ -32,3 +32,17 @@ fitness blocks
          2. THEN the log rotates at their size
          3. THEN the log sizes each message by their characters per token
          4. THEN the log times only their wait commands
+2. Prints what each check cost
+   1. GIVEN Developer has a hook log of priced sessions beside unknown or older ones
+      1. WHEN I run `fitness hook-cost`
+         1. THEN it prints a row per check of its blocks' tokens with their time
+         2. THEN it prints fitness's share of the priced sessions' tokens with their time
+         3. THEN it prints the wait commands' time on its own line
+         4. THEN it counts a session with no prices as unknown
+      2. WHEN I run it with `--days=30 --json`
+         1. THEN it prints the same rows for 30 days as JSON
+      3. WHEN `.fitnessrc.json` sets the `hookLog` window with token prices
+         1. THEN it reads that window
+         2. THEN it prints each check's fix cost in dollars
+         3. THEN `--days` still sets the window
+         4. THEN its JSON holds the same dollars

@@ -75,6 +75,25 @@ type HookLog struct {
 	// GitHub, and an empty list counts no wait. A command matches when one
 	// part of it, between pipes and separators, holds an entry's words in order.
 	WaitCommands []string `json:"waitCommands"`
+	// CostDays is how many days of sessions `fitness hook-cost` reads,
+	// unless its --days flag says otherwise.
+	CostDays int `json:"costDays"`
+	// Prices holds what a million tokens of each kind cost in US dollars,
+	// which `fitness hook-cost` prices each check in. Unset, it shows tokens.
+	Prices TokenPrices `json:"prices"`
+}
+
+// TokenPrices holds what a million tokens of each kind cost in US dollars,
+// as the model's price list says. A kind unset costs nothing.
+type TokenPrices struct {
+	// Input prices the input tokens no cache holds.
+	Input float64 `json:"input"`
+	// CacheCreation prices the input tokens written to the cache.
+	CacheCreation float64 `json:"cacheCreation"`
+	// CacheRead prices the input tokens read from the cache.
+	CacheRead float64 `json:"cacheRead"`
+	// Output prices the tokens the model wrote.
+	Output float64 `json:"output"`
 }
 
 // FileName is the config file the runner reads at the repo root.
@@ -93,7 +112,7 @@ var Defaults = func() Config {
 	c.RunBudgetMs = 1000
 	c.PerfRuns = 5
 	c.HookLog = HookLog{RotateBytes: 4 << 20, ErrorBytes: 2000, CharsPerToken: 4,
-		WaitCommands: []string{"gh run watch", "gh pr checks --watch"}}
+		WaitCommands: []string{"gh run watch", "gh pr checks --watch"}, CostDays: 7}
 	return c
 }()
 
@@ -208,6 +227,7 @@ func HookLogOf(root string) (HookLog, error) {
 	got.RotateBytes = positive(got.RotateBytes, def.RotateBytes)
 	got.ErrorBytes = positive(got.ErrorBytes, def.ErrorBytes)
 	got.CharsPerToken = positive(got.CharsPerToken, def.CharsPerToken)
+	got.CostDays = positive(got.CostDays, def.CostDays)
 	if got.WaitCommands == nil {
 		got.WaitCommands = def.WaitCommands
 	}
