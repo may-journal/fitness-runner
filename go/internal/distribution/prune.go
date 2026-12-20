@@ -161,10 +161,10 @@ func dueForPrune(cache string, online func() bool) bool {
 	return false
 }
 
-// answeredLately reports whether GitHub answered an index read in the last
-// 10 minutes, so no probe is needed.
+// answeredLately reports whether GitHub answered an index read within the
+// time a read stands, so no probe is needed.
 func answeredLately(cache string) bool {
-	_, answered := readFresh[checkIndex](cache, checkIndexName, latestFresh)
+	_, answered := readFresh[checkIndex](cache, checkIndexName, indexFresh)
 	_, unanswered := readFresh[bool](cache, unansweredName, unansweredFresh)
 	return answered && !unanswered
 }

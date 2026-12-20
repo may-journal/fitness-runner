@@ -74,7 +74,7 @@ Numbers on nodes and letters on arrows match the callout table. Each container n
 | B   | Agent runs the same binary via script or hook.                                                   | Unified enforcement path.                                   |
 | C   | The runner loads `.fitnessrc.json`, and each check process reads the tree, staged or full.        | Config and validation target live with the app.             |
 | D   | Checks resolve peer binaries the way their language module finds tools, then PATH.               | Missing tools fail with one-line install hints.             |
-| E   | The runner fetches each check `checkVersions` pins and no install handed it, verified by checksum. | `go install` then `fitness` works on a clean machine.       |
+| E   | The runner fetches the checks bundle `checkVersions` pins when no install handed it, verified by checksum. | `go install` then `fitness` works on a clean machine.       |
 | F   | `fitness pr-check` and `issue-check` run each check with `--body-file`, reusing body mode.       | One rule engine for files and descriptions.                 |
 | G   | Developer runs `fitness-install`; the pre-commit hook runs the suite.                            | One documented one-liner installs or runs the suite.        |
 | H   | `fitness-release` builds and publishes the bundles.                                              | Release and install share one versioned artifact set.       |

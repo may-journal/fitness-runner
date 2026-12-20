@@ -1,10 +1,10 @@
 name: Save the checks
 description: >-
-  Save the checks cache under a key naming the programs it holds, once they
-  differ from the set the job restored.
+  Save the checks cache, which holds the bundle, under a key naming its
+  version and programs. Save only once they differ from the restored set.
 inputs:
   index-key:
-    description: The prefix of this release index's sets, from fitness-install.
+    description: The prefix of the sets of this index's bundle version, from fitness-install.
     required: true
   job-key:
     description: The prefix of this job's sets, from fitness-install; empty saves nothing.

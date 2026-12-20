@@ -36,9 +36,9 @@ Fields that choose the checks:
 - `localChecks` names a repo directory of the repo's own check programs, searched before the bundled ones, as ADR 0009 describes.
 - `disabledChecks` names checks external policy leaves out and org policy refuses, as ADR 0009 describes.
 - `requiredChecks` names checks whose internal error fails the run instead of showing info, under either policy; `--require` adds to them.
-- `checkVersions` pins each check the repo uses to a release such as v1.2.3 or a major such as v1.
-  - A `"*"` key pins all.
-  - Unset or empty, the repo uses every check at its current major.
+- `checkVersions` pins the checks bundle, as `{"*": "v1"}` or `{"*": "v1.2.3"}`.
+  - Once the release index lists a bundle, a pin of one check fails.
+  - Unset, the repo uses the bundle's current major.
 
 Fields that shape a run:
 

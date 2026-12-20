@@ -232,12 +232,12 @@ func main() {
 	os.Exit(dispatch(args))
 }
 
-// loadChecks readies the checks a command line needs before it runs. It
-// installs the bundles the repo names, fetches the missing checks, prunes the
-// cache and lists the catalog.
+// loadChecks readies the checks a command line needs. It installs named
+// bundles, fetches missing checks and runs linked ones from their bundle.
 func loadChecks(args []string) {
 	loadBundles(args)
 	fetchMissingChecks(args)
+	adoptLinkedChecks()
 	pruneCache(args)
 	allChecks, installErr = catalog()
 }

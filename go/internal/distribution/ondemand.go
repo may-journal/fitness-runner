@@ -18,11 +18,12 @@ type PlannedCheck struct {
 }
 
 // PlanChecks resolves each pin through the release index, downloading no
-// check, and fails when the index cannot be read so every pin installs.
+// check. It fails, so every pin installs up front, when the index cannot be
+// read or lists the pins' bundle.
 func (i *Installer) PlanChecks(ctx context.Context, pins []CheckPin) ([]PlannedCheck, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkLookupTimeout)
 	defer cancel()
-	index, err := i.readIndex(ctx)
+	index, err := i.unbundledIndex(ctx, pins)
 	if err != nil {
 		return nil, err
 	}
@@ -36,6 +37,16 @@ func (i *Installer) PlanChecks(ctx context.Context, pins []CheckPin) ([]PlannedC
 		}
 	}
 	return planned, nil
+}
+
+// unbundledIndex is the release index, or errBundled when it lists the
+// bundle the pins share.
+func (i *Installer) unbundledIndex(ctx context.Context, pins []CheckPin) (checkIndex, error) {
+	index, err := i.readIndex(ctx)
+	if _, shared := bundlePin(pins); err == nil && shared && index.Bundle != nil {
+		return index, errBundled
+	}
+	return index, err
 }
 
 // pinNamed is the pin of check name among pins.

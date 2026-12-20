@@ -50,7 +50,8 @@ func ParsePins(text string) ([]CheckPin, error) {
 	return pins, nil
 }
 
-// InstallChecks installs each pinned check from its verified release and
+// InstallChecks installs the bundle the pins share, or, while the release
+// index lists none, each pinned check from its own verified release. It
 // returns a folder that holds exactly those programs, for FITNESS_CHECKS_DIR.
 func (i *Installer) InstallChecks(ctx context.Context, pins []CheckPin) (string, error) {
 	if i.offline() {
@@ -58,9 +59,18 @@ func (i *Installer) InstallChecks(ctx context.Context, pins []CheckPin) (string,
 	}
 	ctx, cancel := context.WithTimeout(ctx, installTotal)
 	defer cancel()
-	start := time.Now()
 	i.quiet = true
 	defer func() { i.quiet = false }()
+	if dir, err := i.installChecksBundle(ctx, pins); !errors.Is(err, errNoBundle) {
+		return dir, err
+	}
+	return i.installEachPin(ctx, pins)
+}
+
+// installEachPin installs each pinned check from its own verified release,
+// as before fitness-checks published a bundle.
+func (i *Installer) installEachPin(ctx context.Context, pins []CheckPin) (string, error) {
+	start := time.Now()
 	releases, err := i.resolvePins(ctx, pins)
 	if err != nil {
 		return "", err

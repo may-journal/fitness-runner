@@ -37,14 +37,20 @@ type checkRelease struct {
 	Tag, URL, SHA256 string
 }
 
-// checkIndex is the shape of the release index, format 1.
+// checkIndex is the shape of the release index, format 1. Bundle is nil
+// while fitness-checks publishes no bundle.
 type checkIndex struct {
 	Format int `json:"format"`
 	Checks map[string]struct {
 		Majors   map[string]string       `json:"majors"`
 		Versions map[string]checkVersion `json:"versions"`
 	} `json:"checks"`
+	Bundle *bundleIndex `json:"bundle,omitempty"`
 }
+
+// indexFresh is how long a recorded index read stands without asking
+// again, so a new check release reaches runs within it.
+const indexFresh = 5 * time.Minute
 
 // checkVersion is one check version in the index: its tag, its artifact
 // per platform, and the fields its --describe declares. A version listed
@@ -205,7 +211,7 @@ var indexMu sync.Mutex
 func (i *Installer) readIndex(ctx context.Context) (checkIndex, error) {
 	indexMu.Lock()
 	defer indexMu.Unlock()
-	if index, ok := readFresh[checkIndex](i.Cache, checkIndexName, latestFresh); ok {
+	if index, ok := readFresh[checkIndex](i.Cache, checkIndexName, indexFresh); ok {
 		return index, publishedIndex(index)
 	}
 	if _, ok := readFresh[bool](i.Cache, unansweredName, unansweredFresh); ok {
@@ -310,12 +316,17 @@ func indexAnswer(client *http.Client, request *http.Request) (checkIndex, error)
 
 // decodeIndex reads a format 1 index from response.
 func decodeIndex(response *http.Response) (checkIndex, error) {
-	var index checkIndex
 	data, err := readBounded(response.Body, maxMetadataBytes)
 	if err != nil {
-		return index, fmt.Errorf("read the check release index: %w", err)
+		return checkIndex{}, fmt.Errorf("read the check release index: %w", err)
 	}
-	err = json.Unmarshal(data, &index)
+	return decodeIndexBytes(data)
+}
+
+// decodeIndexBytes reads a format 1 index from data.
+func decodeIndexBytes(data []byte) (checkIndex, error) {
+	var index checkIndex
+	err := json.Unmarshal(data, &index)
 	if err == nil && index.Format != 1 {
 		err = fmt.Errorf("the check release index has format %d; this fitness-install reads format 1, so update it", index.Format)
 	}

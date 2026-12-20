@@ -225,13 +225,15 @@ Every check but `local-branch`, which the engine judges itself, is an installed 
 
 ## Check versions
 
-A repo pins the checks it installs in `.fitnessrc.json`, each to a major or an exact release:
+Every check downloads in one bundle, and a repo pins the bundle in `.fitnessrc.json` to a major or an exact release:
 
 ```json
-{ "checkVersions": { "markdown-links": "v1", "gofmt": "v1.0.0" } }
+{ "checkVersions": { "*": "v1" } }
 ```
 
-A `*` pin gives every released check that pin, and a check named on its own keeps its own. Unset or empty, the repo installs every check fitness-checks releases at its current major, `v1`. `fitness check-versions` prints each check with its pin. It fails on a malformed pin or name, and on `local-branch`, which stays in the engine; other commands ignore the key.
+Unset or empty, the repo installs the bundle's current major, `v1`. The pin resolves through the release index, read again after 5 minutes, and the archive must match its SHA-256. The bundle's checks run in one process, and `fitness-check-<name>` links to the bundle for scripts calling a check by name.
+
+`fitness check-versions` prints each check with the bundle's pin, which older installers read to install each check alone. It fails on a malformed pin and on `local-branch`, which stays in the engine. Once the index lists a bundle, it fails on a pin of one check. While the index lists no bundle, each check installs from its own release as before.
 
 ## Git calls
 
