@@ -190,7 +190,7 @@ The full list of installable checks is the [fitness-checks cmd folder](https://g
 
 `fitness explain <check>` prints the check's documentation and the `.fitnessrc.json` keys its `--describe` declares. The engine's own check reads it from [go/docs/runner](../../go/docs/runner), and a local check from its README. Any other check gives its summary. `--json` gives the name, summary, scope, stage, and body.
 
-`fitness docs` lists the guide topics, and `fitness docs <topic>` prints one. Each topic is a Markdown file in [go/docs](../../go/docs), such as `protocol.md`, which the binary embeds. Its first paragraph after the title is the one-sentence summary that the list shows.
+`fitness docs` lists the guide topics, and `fitness docs <topic>` prints one. Each topic is a Markdown file in [go/docs](../../go/docs), such as `config.md`, which the binary embeds. Its first paragraph after the title is the one-sentence summary that the list shows.
 
 ## Front matter
 
@@ -413,7 +413,7 @@ A few checks hand whole files to a tool that reads comments the way the compiler
 
 ## Performance record
 
-`fitness --json=<file>` also writes the run as JSON: its `start`, `elapsedMs` and `runnerBytes`, and each check's cost, span, `cpuMs` and [tool calls](../../go/docs/protocol.md#call). A file it cannot write fails the run. In GitHub Actions, the job summary adds a check timing table with each check's stage, slowest first. `fitness perf <file>` prints the same times from a kept record.
+`fitness --json=<file>` also writes the run as JSON: its `start`, `elapsedMs` and `runnerBytes`, and each check's cost, span, `cpuMs` and [tool calls](../../go/pkg/checkkit/exec.go). A file it cannot write fails the run. In GitHub Actions, the job summary adds a check timing table with each check's stage, slowest first. `fitness perf <file>` prints the same times from a kept record.
 
 The shared CI writes this file and the Binary distribution smoke job adds `fitness-release record`. That command prints each release asset's size and the time to install from an empty cache. Release builds run the same job, so each release gets a record per Linux platform.
 

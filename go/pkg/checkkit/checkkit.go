@@ -1,4 +1,4 @@
-// Package checkkit is the contract between the runner and a check binary: its JSON result, its exit codes and its Main (go/docs/protocol.md).
+// Package checkkit is the contract between the runner and a check binary: its JSON result, its exit codes and its Main.
 package checkkit
 
 import (

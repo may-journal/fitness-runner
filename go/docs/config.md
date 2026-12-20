@@ -56,7 +56,7 @@ Fields that shape a run:
 
 Bundle is one check bundle a repo names: the repo whose releases hold it, and its version. A private repo's bundle downloads with the run's GitHub token.
 
-- `bundles` lists the bundles a repo uses, as `fitness docs protocol` tells. Each bundle's checks run in one process.
+- `bundles` lists the bundles a repo uses, as go/pkg/bundle tells. Each bundle's checks run in one process.
 - `repo` is the owner/name of the GitHub repo whose releases hold the bundle.
 - `version` is the bundle's exact release, such as v1.2.3.
 

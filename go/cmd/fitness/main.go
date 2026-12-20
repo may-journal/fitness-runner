@@ -28,8 +28,8 @@
 //
 // # Usage
 //
-// `fitness llms` prints one page that explains the whole CLI, which llms.txt
-// copies, and `fitness --help` prints its command list. On a terminal, a long
+// `fitness llms` prints one page that explains the whole CLI, which each
+// release attaches as llms.txt, and `fitness --help` prints its command list. On a terminal, a long
 // run names each running check with its elapsed time and limit every five
 // seconds. Off a terminal, it names a check once at half its limit.
 //

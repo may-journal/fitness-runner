@@ -91,9 +91,8 @@
 //
 //	version          print the version from version.txt
 //	tag              print its root v tag
-//	checks           write the command line into fitness, the marked regions
-//	                 that list commands, checks, topics and config keys, and
-//	                 llms.txt
+//	checks           write the command line into fitness and the marked
+//	                 regions that list commands, checks, topics and config keys
 //	bundle-hashes    print archive hashes for installer build flags
 //	assemble         gather GoReleaser outputs for native checks
 //	smoke            test built assets without public downloads

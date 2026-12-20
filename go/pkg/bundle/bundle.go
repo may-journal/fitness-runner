@@ -2,6 +2,15 @@
 // bundle` builds the program from a Go module's check programs, one per
 // platform, beside an index of its checks. A repo names the bundle in
 // .fitnessrc.json, and fitness runs every check it reaches in one process.
+// The ADR at https://github.com/may-journal/fitness-runner/issues/1348
+// decides why.
+//
+// `fitness bundle --version=v1.2.3` builds each cmd/fitness-check-<name> of
+// a module that requires a fitness-runner/go release holding this package.
+// Each check stays a package main program, so it still builds and runs alone.
+//
+// Each platform gets the Asset archive and its .sha256 file, as sha256sum
+// prints it. The archive holds the Program and its IndexFile.
 //
 // The program answers three command lines:
 //
@@ -16,6 +25,14 @@
 // process, by os.Exit or a crash in its own goroutine, ends the run. Every
 // check still running then gets no Reply. The runner starts each of those
 // again alone, so the crash names its check.
+//
+// What a check prints during a run goes to stderr, so stdout holds only
+// replies. Checks share one process's memory, so none may change state
+// another reads, and two that register one flag name fail the build.
+//
+// A run downloads a bundle a repo names once, through the GitHub releases
+// API with the run's token. It refuses one whose .sha256 file does not match.
+// Each bundled check stands in for a pinned check of its name.
 package bundle
 
 import (
