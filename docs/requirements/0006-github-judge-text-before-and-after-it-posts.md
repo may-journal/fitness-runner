@@ -29,7 +29,7 @@ posted comments and bodies
          1. THEN it replies once saying what to fix
          2. THEN it updates the reply once fixed
          3. THEN a burst ends in one run judging each comment
-         4. THEN it says why no check ran
+         4. THEN it says why no check could run
 4. Shows one Plan verdict
    1. GIVEN Developer has a Plan
       1. WHEN plan-check judges it

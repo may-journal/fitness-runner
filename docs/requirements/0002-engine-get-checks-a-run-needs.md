@@ -20,6 +20,7 @@ runs
          1. THEN it prints each check with its pin or names a bad pin
 2. Installs pinned checks
    1. GIVEN Developer has a repo that pins checks
+   2. GIVEN its index lists no bundle
       1. WHEN I run `fitness-install --with-checks`
          1. THEN each pin installs verified into one folder or a warning names it
 3. Finds installed checks
@@ -34,9 +35,9 @@ runs
    2. GIVEN none are cached
       1. WHEN I run fitness on some files
          1. THEN it downloads only the checks those files reach
-         2. THEN it verifies only the checks those files reach
-         3. THEN it reads the description each release published in place of asking
-         4. THEN a GitHub command runs every check it needs side by side on one index read
+         2. THEN it verifies only those checks
+         3. THEN it reads each release's published description instead of asking
+         4. THEN a GitHub command runs its checks side by side on one index read
 5. Downloads every check when asked
    1. GIVEN Developer has a repo pinning checks
       1. WHEN I run `fitness --all` or `fitness prefetch` or a command that needs every check

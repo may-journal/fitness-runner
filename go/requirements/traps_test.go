@@ -237,15 +237,17 @@ func staleTest() map[string]string {
 }
 
 // fixingCommit installs the hooks in a staleTest repo and commits the store test
-// without its stale test, so the check judges the base.
+// without its stale test, so the check judges the base. The requirement doc
+// changes with its test, as the requirements check asks.
 func fixingCommit(t *testing.T, repo string) (string, int, int64) {
 	t.Helper()
 	env := installerEnv(t)
 	got, code := fitness(t, repo, env, "init")
 	sees(t, got, code, 0, "fitness init: installed hooks")
 	fix := map[string]string{
-		"src/store/store_test.go":                 testFile("store", "Test0001_1"),
-		"changelog/2026-10-26-1200-store-test.md": bareEntryText("2026.10.26.1200", "Fix: the store test owns only its own acceptance."),
+		"src/store/store_test.go": testFile("store", "Test0001_1"),
+		acDoc:                     strings.Replace(acDocWith("User opens the app"), "THEN it opens", "THEN it opens its store", 1),
+		"changelog/2026-10-26-1200-store-test.md": bareEntryText("2026.10.26.1200", "Fix: the store test owns only its own acceptance, which opens its store."),
 	}
 	return timedCommit(t, repo, env, fix, "test(store): drop the stale store test")
 }

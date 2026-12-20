@@ -1,9 +1,12 @@
 // Command fitness-check-go-count passes, counting the Go files it reaches
 // and noting the arguments it was given. It prints text of its own first.
+// Given --stdin alone, it notes whether stdin holds a body, as a body check
+// reads one.
 package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	bundled "example.com/bundled"
@@ -16,6 +19,10 @@ func main() {
 		Run: func(_ string, args []string) (checkkit.Result, error) {
 			bundled.NotePID()
 			fmt.Println("go-count counted")
+			if len(args) == 1 && args[0] == "--stdin" {
+				info, err := os.Stdin.Stat()
+				return checkkit.Info(0, fmt.Sprintf("stdin piped: %t", err == nil && info.Mode()&os.ModeCharDevice == 0)), nil
+			}
 			if len(args) > 0 {
 				return checkkit.Info(len(checkkit.ChangedFiles()), "args: "+strings.Join(args, " ")), nil
 			}

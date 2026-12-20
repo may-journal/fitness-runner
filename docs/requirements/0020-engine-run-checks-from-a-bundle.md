@@ -27,6 +27,7 @@ runs that named a bundle
          1. THEN it runs one check by name
          2. THEN it runs named checks in one process with their own arguments
          3. THEN what a check prints stays out of the results
+         4. THEN a check that reads a body from stdin finds none there
 3. Runs a bundle's checks in one process
    1. GIVEN Developer has a repo naming a bundle by its releases repo with its version
       1. WHEN I run fitness twice
