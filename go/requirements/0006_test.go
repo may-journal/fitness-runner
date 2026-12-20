@@ -342,7 +342,8 @@ func Test0006_3(t *testing.T) {
 			env := append(actionsEvent(t, "issue_comment", payload), rp.env...)
 			env = append(env, "FITNESS_CACHE_DIR="+t.TempDir(), "HTTPS_PROXY="+silentListener(t), "NO_PROXY=", "no_proxy=")
 			out, code := runDiscovery(t, bundleDiscovery(t), repo, env, "comment-check")
-			why := "could not run: check cspell applies to this run's files but could not be fetched, so it judged nothing: GitHub did not answer"
+			// The embedded index lists the bundle, so the bundle is what does not download.
+			why := "could not run: fitness could not get the checks the repo pins: GitHub did not answer"
 			sees(t, out, code, 1, "comment-check #9", "Not judged: no check could run.", "cspell "+why)
 			reply := rp.called("gh", "-X POST", "body=⚠️ The comment checks could not run, so they did not judge [this comment]("+commentURL+")",
 				"cspell "+why, "issues/9/comments")

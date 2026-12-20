@@ -23,7 +23,7 @@ events
 2. Installs checks on the right runner
    1. GIVEN Developer has the shared workflows
       1. WHEN a repo's Actions run fitness
-         1. THEN they install its pinned checks on the right runner
+         1. THEN they install its pinned checks per runner from cache
          2. THEN they show a bill I can read
          3. THEN pr-check installs a just-pushed head from GitHub
          4. THEN install steps survive outages without false warnings

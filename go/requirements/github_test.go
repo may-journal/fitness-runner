@@ -1208,15 +1208,29 @@ func programCIFetch(t *testing.T, program, sub string, env ...string) (map[strin
 	return outputs, string(printed)
 }
 
-// indexHashCIFetch is the SHA-256 of the release index GitHub serves now.
-func indexHashCIFetch(t *testing.T) string {
+// indexNameCIFetch names the release index GitHub serves now: its bundle
+// versions by major, such as bundle-1.0.0, or else its SHA-256.
+func indexNameCIFetch(t *testing.T) string {
 	t.Helper()
 	response, err := http.Get("https://github.com/may-journal/fitness-checks/releases/download/fitness-check-index/index.json")
 	mustDo(t, err)
 	defer response.Body.Close()
 	data, err := io.ReadAll(response.Body)
 	mustDo(t, err)
-	return fmt.Sprintf("%x", sha256.Sum256(data))
+	var index struct {
+		Bundle struct {
+			Majors map[string]string `json:"majors"`
+		} `json:"bundle"`
+	}
+	mustDo(t, json.Unmarshal(data, &index))
+	if len(index.Bundle.Majors) == 0 {
+		return fmt.Sprintf("%x", sha256.Sum256(data))
+	}
+	var versions []string
+	for _, major := range slices.Sorted(maps.Keys(index.Bundle.Majors)) {
+		versions = append(versions, index.Bundle.Majors[major])
+	}
+	return "bundle-" + strings.Join(versions, "-")
 }
 
 // cacheCIFetch is a home whose checks cache holds programs a and b, with a

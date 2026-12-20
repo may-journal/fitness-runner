@@ -64,6 +64,16 @@ func Test0020_2(t *testing.T) {
 			}
 			oneProcessBundles(t, pids, many)
 		}},
+		{"the fixture's bundle program, running a check that reads a body from stdin beside another", func(t *testing.T) {
+			t.Parallel()
+			dir, _ := buildBundles(t)
+			request := `{"root": "` + repoBundlesNamed(t) + `", "checks": [{"name": "todo-free"}, {"name": "go-count", "args": ["--stdin"]}]}`
+			cmd := exec.Command(programBundles(t, dir), "run")
+			cmd.Stdin = strings.NewReader(request)
+			many, err := cmd.Output()
+			mustDo(t, err)
+			sees(t, string(many), 0, 0, `"info":["stdin piped: false"]`)
+		}},
 	}.run(t)
 }
 

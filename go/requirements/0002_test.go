@@ -32,7 +32,7 @@ func Test0002_1(t *testing.T) {
 		{"a repo whose `checkVersions` pins one check to a release and one to a major", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"checkVersions": {"markdown-links": "v1.0.0", "gofmt": "v1"}}`})
-			out, code := fitness(t, repo, nil, "check-versions")
+			out, code := fitness(t, repo, unbundledCache(t, time.Now()), "check-versions")
 			sees(t, out, code, 0, "gofmt v1\nmarkdown-links v1.0.0\n")
 			if lines := strings.Count(strings.TrimSpace(pinLinesPins(out)), "\n") + 1; lines != 2 {
 				t.Errorf("want exactly the two pinned checks, got %d lines:\n%s", lines, out)
@@ -52,7 +52,7 @@ func Test0002_1(t *testing.T) {
 		{"a repo whose `checkVersions` pins `*` to a major and one check to a release", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"checkVersions": {"*": "v1", "gofmt": "v1.0.0"}}`})
-			out, code := fitness(t, repo, nil, "check-versions")
+			out, code := fitness(t, repo, unbundledCache(t, time.Now()), "check-versions")
 			sees(t, out, code, 0, "markdown-links v1\n", "gofmt v1.0.0\n")
 			if strings.Contains(out, "* v1") || strings.Contains(out, "local-branch") {
 				t.Errorf("a * pin must spread over every released check and print no * line:\n%s", out)
@@ -109,9 +109,9 @@ func Test0002_2(t *testing.T) {
 			t.Parallel()
 			repo := pinnedInstall(t, `{"markdown-links": "v1.0.0"}`)
 			commit(t, repo, map[string]string{"broken.md": "# Broken\n\nSee [the guide](missing.md).\n"}, "docs(broken): link a missing guide")
-			// The suite's own cache holds a fresh release index, so a busy network
+			// The private cache holds a fresh release index, so a busy network
 			// cannot leave the index unanswered within its two seconds.
-			env := tagsInstall(t)[1:]
+			env := tagsInstall(t)
 			for _, run := range [][]string{{"--no-builtins"}, nil} {
 				out, code := fiRun(t, repo, env, append(append([]string{"--with-checks", "--"}, run...), "--policy=external", "--all", "--checks=markdown-links")...)
 				sees(t, out, code, 1, "missing.md", "0 of 1 checks passed")
@@ -122,7 +122,7 @@ func Test0002_2(t *testing.T) {
 		}},
 		{"a repo that pins one check, and GitHub refuses the latest release lookup", func(t *testing.T) {
 			t.Parallel()
-			cache := fiPrivateCache(t)
+			cache := unbundledCache(t, time.Now())
 			stale := fmt.Sprintf(`{"tag":"v%s","checked":%q}`, rlCandidate(t), time.Now().Add(-time.Hour).Format(time.RFC3339))
 			mustDo(t, os.WriteFile(filepath.Join(strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), "latest-release.json"), []byte(stale), 0o600))
 			env := append(cache, rlReleases(t, http.StatusForbidden, "").env...)
@@ -134,7 +134,7 @@ func Test0002_2(t *testing.T) {
 		}},
 		{"a repo that pins one uncached check, behind a proxy that never answers", func(t *testing.T) {
 			t.Parallel()
-			cache := fiPrivateCache(t)
+			cache := unbundledCache(t, time.Now().Add(-time.Hour))
 			repo := pinnedInstall(t, `{"markdown-links": "v1.0.0"}`)
 			// The engine unpacks into the cache first, so only the check install is timed.
 			_, _ = fiRun(t, t.TempDir(), cache, "--install-only")
@@ -251,13 +251,13 @@ func Test0002_3(t *testing.T) {
 				}
 				return out
 			}
-			first := placeCompiled(t, bundle, "swap", "gofmt")
+			first := placeCompiled(t, bundle, "swap", "todo-free")
 			for range 2 {
 				if row := listed(); !strings.Contains(row, first) {
 					t.Errorf("the list must describe swap as its program does, %q:\n%s", first, row)
 				}
 			}
-			second := placeCompiled(t, bundle, "swap", "cspell")
+			second := placeCompiled(t, bundle, "swap", "go-count")
 			describedAnew(t, listed(), second, first)
 			script := "A script took its place."
 			placeScript(t, bundle, "swap", script)
@@ -328,6 +328,8 @@ func Test0002_4(t *testing.T) {
 			commit(t, repo, map[string]string{"broken.md": "# Broken\n\nSee [the guide](missing.md).\n"}, "docs(broken): link a missing guide")
 			engine := filepath.Join(installOnly(t), "fitness")
 			env := cleanHomeFetch(t)
+			// The home's cache holds only the index, as one served before the bundle.
+			unbundledIndex(t, filepath.Join(strings.TrimPrefix(env[len(env)-1], "HOME="), ".cache", "fitness"), time.Now())
 			run := func() (string, int) {
 				return execute(t, func() *exec.Cmd {
 					cmd := exec.Command(engine, "--policy=external", "--all", "--checks=markdown-links")

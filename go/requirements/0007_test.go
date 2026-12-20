@@ -222,7 +222,7 @@ func Test0007_2(t *testing.T) {
 		{"the fitness-install action", func(t *testing.T) {
 			t.Parallel()
 			keys := scriptCIFetch(t, "index-key", "RUNNER_OS=Linux", "RUNNER_ARCH=ARM64", "GITHUB_JOB=check")
-			index := "fitness-checks-Linux-ARM64-" + indexHashCIFetch(t) + "-"
+			index := "fitness-checks-Linux-ARM64-" + indexNameCIFetch(t) + "-"
 			want := map[string]string{"base": "fitness-checks-Linux-ARM64-", "index": index, "job": index + "check-"}
 			if !maps.Equal(keys, want) {
 				t.Errorf("the checks cache keys must hold the release index hash, want %q, got %q", want, keys)

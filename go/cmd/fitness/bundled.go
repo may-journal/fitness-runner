@@ -152,7 +152,7 @@ func bundledDescribe(prog checkkit.Program) (checkkit.Describe, bool) {
 func bundleGroups(checks []resolved) map[string][]int {
 	groups := map[string][]int{}
 	for i, c := range checks {
-		if _, ok := bundledDescribe(c.prog); ok {
+		if sharesBundle(c) {
 			groups[c.prog.Path] = append(groups[c.prog.Path], i)
 		}
 	}
@@ -162,6 +162,13 @@ func bundleGroups(checks []resolved) map[string][]int {
 		}
 	}
 	return groups
+}
+
+// sharesBundle reports whether c runs in its bundle's process. A body check
+// runs alone, since bundle v1.0.0 leaves it the request's pipe as its body.
+func sharesBundle(c resolved) bool {
+	_, ok := bundledDescribe(c.prog)
+	return ok && c.desc.Scope != checkkit.ScopeBlob
 }
 
 // inBundle reports whether check i runs in one of groups.

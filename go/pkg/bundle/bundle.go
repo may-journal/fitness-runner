@@ -188,6 +188,14 @@ func runMany(checks map[string]func(), stdin io.Reader, stdout, stderr io.Writer
 	keep := os.Stdout
 	os.Stdout = os.Stderr
 	defer func() { os.Stdout = keep }()
+	// The request used stdin up. A check that reads a body from stdin must
+	// find none there, as it finds none run alone.
+	restore, err := emptyStdin()
+	if err != nil {
+		fmt.Fprintf(stderr, "fitness-bundle run: %v\n", err)
+		return 2
+	}
+	defer restore()
 	found, err := captureAll(checks, req.Checks)
 	if err != nil {
 		fmt.Fprintf(stderr, "fitness-bundle run: %v\n", err)
@@ -209,6 +217,20 @@ func runMany(checks map[string]func(), stdin io.Reader, stdout, stderr io.Writer
 	}
 	wg.Wait()
 	return 0
+}
+
+// emptyStdin points os.Stdin at the null device until restore is called.
+func emptyStdin() (restore func(), err error) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		return nil, err
+	}
+	keep := os.Stdin
+	os.Stdin = null
+	return func() {
+		os.Stdin = keep
+		_ = null.Close()
+	}, nil
 }
 
 // captureAll reads each job's Check from its program's main, one at a time,

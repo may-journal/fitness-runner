@@ -143,15 +143,19 @@ func scriptDiscovery(describe, said string) string {
 		"echo '{\"ok\":false,\"errors\":[\"" + said + "\"],\"filesChecked\":1}'\nexit 1\n"
 }
 
-// placeCompiled puts the installed program of check in folder under name,
-// in place of any program there, and returns the summary it describes.
+// placeCompiled builds the bundle fixture's check into folder under name,
+// replacing any program there, and returns the summary it describes.
 func placeCompiled(t *testing.T, folder, name, check string) string {
 	t.Helper()
-	program, err := os.ReadFile(installedCheck(t, check))
-	mustDo(t, err)
 	placed := filepath.Join(folder, "fitness-check-"+name)
 	_ = os.Remove(placed)
-	mustDo(t, os.WriteFile(placed, program, 0o755))
+	// An installed check links into the checks bundle. That answers only to
+	// its own names, so a copy under another name would not run.
+	build := exec.Command("go", "build", "-o", placed, "./cmd/fitness-check-"+check)
+	build.Dir = filepath.Join("testdata", "bundle")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building check %s: %v\n%s", check, err, out)
+	}
 	out, _ := execute(t, func() *exec.Cmd { return exec.Command(placed, "--describe") })
 	var described struct {
 		Summary string `json:"summary"`
@@ -253,7 +257,42 @@ func tagsInstall(t *testing.T, tags ...string) []string {
 		fmt.Fprint(w, "["+strings.Join(refs, ",")+"]")
 	}))
 	t.Cleanup(srv.Close)
-	return append(fiPrivateCache(t), "GITHUB_API_URL="+srv.URL, "GH_TOKEN=", "GITHUB_TOKEN=")
+	cache := fiPrivateCache(t)
+	unbundledIndex(t, strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), time.Now())
+	return append(cache, "GITHUB_API_URL="+srv.URL, "GH_TOKEN=", "GITHUB_TOKEN=")
+}
+
+// unbundledIndex records into cache, as read at checked, the release index
+// the suite's cache holds, less its bundle. Only without a bundle may a repo
+// pin a check alone.
+func unbundledIndex(t *testing.T, cache string, checked time.Time) {
+	t.Helper()
+	suite := os.Getenv("FITNESS_CACHE_DIR")
+	if suite == "" {
+		t.Fatal("set FITNESS_CACHE_DIR to the suite's cache, as tests/requirements.sh does")
+	}
+	data, err := os.ReadFile(filepath.Join(suite, "check-index.json"))
+	mustDo(t, err)
+	var record struct {
+		Value   map[string]any `json:"value"`
+		Checked string         `json:"checked"`
+	}
+	mustDo(t, json.Unmarshal(data, &record))
+	delete(record.Value, "bundle")
+	record.Checked = checked.Format(time.RFC3339)
+	data, err = json.Marshal(record)
+	mustDo(t, err)
+	mustDo(t, os.MkdirAll(cache, 0o700))
+	mustDo(t, os.WriteFile(filepath.Join(cache, "check-index.json"), data, 0o600))
+}
+
+// unbundledCache is a private cache holding unbundledIndex read at checked,
+// for a run that pins a check alone.
+func unbundledCache(t *testing.T, checked time.Time) []string {
+	t.Helper()
+	cache := fiPrivateCache(t)
+	unbundledIndex(t, strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), checked)
+	return cache
 }
 
 // pinnedInstall is a repo whose checkVersions holds pins.
