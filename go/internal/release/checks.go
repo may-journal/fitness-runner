@@ -16,7 +16,7 @@ import (
 )
 
 // WriteChecks rewrites every file Generated returns, so no one keeps the
-// generated Go file, the marked regions and llms.txt by hand.
+// generated Go file or the marked regions by hand.
 func (c Config) WriteChecks() error {
 	files, err := c.Generated()
 	if err != nil {
