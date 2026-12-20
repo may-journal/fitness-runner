@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -59,6 +60,9 @@ type blobChecker struct {
 	// extra holds more arguments for the checks it names, such as the PR a
 	// body belongs to.
 	extra map[string][]string
+	// judged, when set, counts the checks that ran and judged, for the
+	// verdict's last-run line.
+	judged *atomic.Int64
 }
 
 // judge runs each check that body's virtual path doc reaches on body, and
@@ -78,10 +82,23 @@ func (b blobChecker) judge(doc string, checks []string, body string) []string {
 		ran[i] = !aftereffect.NoneRan(errs)
 		return errs
 	})
+	b.count(ran)
 	if slices.Contains(ran, true) {
 		return aftereffect.Partly(slices.Concat(found...))
 	}
 	return slices.Concat(found...)
+}
+
+// count adds the checks that ran to judged, when set.
+func (b blobChecker) count(ran []bool) {
+	if b.judged == nil {
+		return
+	}
+	for _, r := range ran {
+		if r {
+			b.judged.Add(1)
+		}
+	}
 }
 
 // skips reports whether the repo turns check name off, or its patterns leave

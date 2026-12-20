@@ -57,6 +57,9 @@ type Target struct {
 	EntryFilesAt func(head string) ([]FileChange, error) `json:"-"`
 	// Comment is set when the target is one comment on issue or PR Number.
 	Comment *Comment `json:"-"`
+	// Run is the run judging the target, which its verdict states; nil
+	// leaves the last-run line out.
+	Run *LastRun `json:"-"`
 	// PullLinks is set when an event's issue is a PR, as GitHub marks one.
 	PullLinks *struct{} `json:"pull_request"`
 	// State is open or closed, as the event payload and the issue list

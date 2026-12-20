@@ -25,24 +25,35 @@ func newTargetReport(operation, kind string) *targetReport {
 	return &targetReport{operation: operation, kind: kind, output: os.Stdout}
 }
 
-// add records a target's judgment. Its info lines show as notices, and only
-// the other lines count as findings.
-func (r *targetReport) add(number int, lines []string) {
+// add records a target's judgment by run. Its info lines show as notices,
+// and only the other lines count as findings.
+func (r *targetReport) add(number int, lines []string, run *aftereffect.LastRun) {
 	errs, info := splitInfo(lines)
 	r.targets = append(r.targets, number)
 	fmt.Fprintf(&r.summary, "### %s #%d\n\n", r.operation, number)
-	if len(lines) == 0 {
-		r.summary.WriteString("Passed.\n\n")
-	} else if len(errs) == 0 {
-		r.summary.WriteString("Not judged: a read failed.\n\n")
-	} else if aftereffect.NoneRan(errs) {
-		r.summary.WriteString("Not judged: no check could run.\n\n")
+	if line := run.Line(); line != "" {
+		r.summary.WriteString(line + ".\n\n")
 	}
+	r.summary.WriteString(outcome(lines, errs))
 	r.summary.WriteString(aftereffect.BulletList(errs))
 	r.noteInfo(info)
 	for _, message := range errs {
 		r.diagnostics = append(r.diagnostics, fmt.Sprintf("#%d: %s", number, message))
 	}
+}
+
+// outcome is the summary line above a target's findings, or "" when they
+// speak for themselves.
+func outcome(lines, errs []string) string {
+	switch {
+	case len(lines) == 0:
+		return "Passed.\n\n"
+	case len(errs) == 0:
+		return "Not judged: a read failed.\n\n"
+	case aftereffect.NoneRan(errs):
+		return "Not judged: no check could run.\n\n"
+	}
+	return ""
 }
 
 // noteInfo shows each info line as a notice that never fails the run.
