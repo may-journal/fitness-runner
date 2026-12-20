@@ -16,17 +16,17 @@ events
 
 1. Judges changes before the full scan
    1. GIVEN Developer has a pull request
-      1. WHEN fitness runs it in GitHub Actions
+      1. WHEN GitHub Actions runs fitness
          1. THEN its changes are judged first
          2. THEN a full scan judges the rest
          3. THEN SwiftLint is chosen without hashing the checkout
 2. Installs checks on the right runner
    1. GIVEN Developer has the shared workflows
       1. WHEN a repo's Actions run fitness
-         1. THEN they install its pinned checks per runner from cache
+         1. THEN they install pinned checks per runner from cache
          2. THEN they show a bill I can read
          3. THEN pr-check installs a just-pushed head from GitHub
-         4. THEN install steps survive outages without false warnings
+         4. THEN installs survive outages without false warnings
 3. Keeps unfinished issues open
    1. GIVEN Developer has an unfinished issue
       1. WHEN it or a child closes
@@ -36,7 +36,7 @@ events
       1. WHEN its last child closes as completed
          1. THEN the parent closes too
 5. Points a repeat to the first issue
-   1. GIVEN Developer has a new issue repeating an older one
+   1. GIVEN Developer has an issue repeating an older one
       1. WHEN dupe-check judges it
          1. THEN it points to the first issue once
 6. Merges a ready pull request
@@ -51,7 +51,8 @@ events
       1. WHEN an approve workflow runs
          1. THEN it approves only one that changes nothing else
          2. THEN a file its base lacks reads as empty
-         3. THEN only Dependabot's own PR merges by itself
+         3. THEN only Dependabot's PR merges by itself
+         4. THEN minor engine bumps are approved
 8. Completes a Dependabot pull request
    1. GIVEN Developer has a Dependabot PR
       1. WHEN dependabot-pr runs

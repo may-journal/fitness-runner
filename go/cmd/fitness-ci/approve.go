@@ -15,13 +15,14 @@ func init() {
 	register("check-release-pr", "Pass a release PR the automation App opened that changes only release files, writing the commit it checked as sha.", []string{"sha"}, checkReleasePR)
 	register("check-dependabot-pr", "Pass an open Dependabot PR whose every commit Dependabot or the automation App wrote and GitHub signed, writing the commit it checked as sha.", []string{"sha"}, checkDependabotPR)
 	register("check-dependency-bump", "Pass a build(deps) PR that moves only dev packages by a patch or minor bump, writing the commit it checked as sha.", []string{"sha"}, checkDependencyBump)
+	register("check-engine-bump", "Pass the automation App's deps/fitness-runner-* PR that moves only the engine by a patch or minor bump, writing the commit it checked as sha.", []string{"sha"}, checkEngineBump)
 	register("wait-for-green-checks", "Wait for every check but this run's own to pass, writing green when the PR is ready to approve.", []string{"green"}, waitForGreenChecks)
 	register("approve-pr", "Approve the PR at the checked commit unless the approver already did.", nil, approvePR)
 }
 
 func checkApproverToken(step actions.Step, _ []string) error {
-	if kind := env("KIND"); !slices.Contains([]string{"release", "dependency", "dependabot"}, kind) {
-		return actions.Fail(fmt.Sprintf("The approve workflow got kind '%s'; pass release, dependency or dependabot.", kind))
+	if kind := env("KIND"); !slices.Contains([]string{"release", "dependency", "engine", "dependabot"}, kind) {
+		return actions.Fail(fmt.Sprintf("The approve workflow got kind '%s'; pass release, dependency, engine or dependabot.", kind))
 	}
 	if env("TOKEN") == "" {
 		return actions.Skip("APPROVER_TOKEN is not available to this repo, so a person approves the PR.")
@@ -76,9 +77,12 @@ func byAuthor(v prView) gate {
 	}
 }
 
+// automationApp is the automation App's login as a commit author.
+const automationApp = "may-journal-automation[bot]"
+
 // dependabotWriters are the only commit authors a Dependabot PR may hold:
 // Dependabot, and the automation App that adds its changelog entry.
-var dependabotWriters = []string{"dependabot[bot]", "may-journal-automation[bot]"}
+var dependabotWriters = []string{"dependabot[bot]", automationApp}
 
 func checkDependabotPR(step actions.Step, _ []string) error {
 	pr := stepPR()
@@ -118,7 +122,7 @@ func passThen(step actions.Step, sha string) func(bool, error) error {
 // bump. It compares the head with the merge base, as the file list does.
 func devBump(v prView) gate {
 	return func() (string, error) {
-		base, err := actions.Gh("api", actions.RepoPath()+"/compare/"+v.Base+"..."+v.Head, "--jq", ".merge_base_commit.sha")
+		base, err := mergeBase(v)
 		if err != nil {
 			return "", err
 		}
@@ -138,19 +142,35 @@ func devBump(v prView) gate {
 	}
 }
 
+// mergeBase is the commit the PR's head and base share, which GitHub's file
+// list compares the head with.
+func mergeBase(v prView) (string, error) {
+	return actions.Gh("api", actions.RepoPath()+"/compare/"+v.Base+"..."+v.Head, "--jq", ".merge_base_commit.sha")
+}
+
 // readSide reads package.json and package-lock.json at commit sha. A file
 // missing there reads as {}; any other error fails the step.
 func readSide(sha string) (npmSide, error) {
 	var files [2][]byte
 	for i, file := range []string{"package.json", "package-lock.json"} {
-		out, problem, err := actions.Call{}.Quiet("gh", "api", "-H", "Accept: application/vnd.github.raw+json", actions.RepoPath()+"/contents/"+file+"?ref="+sha)
-		if err != nil && !strings.Contains(problem, "HTTP 404") {
-			return npmSide{}, actions.Fail(fmt.Sprintf("Could not read %s at %s: %s", file, sha, problem))
+		out, err := fileAt(file, sha)
+		if err != nil {
+			return npmSide{}, err
 		}
-		// gh prints GitHub's error body on a 404, so a missing file reads as {}.
-		files[i] = []byte(cmpOr(onlyIf(err == nil, out), "{}"))
+		files[i] = []byte(cmpOr(out, "{}"))
 	}
 	return readNPMSide(files[0], files[1])
+}
+
+// fileAt reads file at commit sha, or "" when the commit lacks it; any other
+// error fails the step.
+func fileAt(file, sha string) (string, error) {
+	out, problem, err := actions.Call{}.Quiet("gh", "api", "-H", "Accept: application/vnd.github.raw+json", actions.RepoPath()+"/contents/"+file+"?ref="+sha)
+	if err != nil && !strings.Contains(problem, "HTTP 404") {
+		return "", actions.Fail(fmt.Sprintf("Could not read %s at %s: %s", file, sha, problem))
+	}
+	// gh prints GitHub's error body on a 404, so a missing file reads as "".
+	return onlyIf(err == nil, out), nil
 }
 
 // onlyIf is s when ok holds, else "".

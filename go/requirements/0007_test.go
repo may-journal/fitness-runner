@@ -1050,20 +1050,20 @@ func Test0007_7(t *testing.T) {
 				t.Errorf("a bump that also changes a workflow went on: output %q, gh calls %q", written, rp.calls("gh"))
 			}
 		}},
-		{"a caller passing kind `dependency`, one passing no kind, then one misspelling it", func(t *testing.T) {
+		{"a caller passing kind `dependency` or `engine`, one passing no kind, then one misspelling it", func(t *testing.T) {
 			t.Parallel()
 			_, out, code, _ := runReleaseApprove(t, "Check the approver token", nil, "KIND=dependencies", "TOKEN=token")
-			sees(t, out, code, 1, "::error::The approve workflow got kind 'dependencies'; pass release, dependency or dependabot.")
+			sees(t, out, code, 1, "::error::The approve workflow got kind 'dependencies'; pass release, dependency, engine or dependabot.")
 			// Actions fills in the input's default when a caller passes none.
-			for kind, want := range map[string]string{"dependency": "Check the dependency bump", defaultDepApprove(t): "Check the release PR"} {
-				for _, step := range []string{"Check the dependency bump", "Check the release PR"} {
+			for kind, want := range map[string]string{"dependency": "Check the dependency bump", "engine": "Check the engine bump", defaultDepApprove(t): "Check the release PR"} {
+				for _, step := range []string{"Check the dependency bump", "Check the engine bump", "Check the release PR"} {
 					if got := runsReleaseApprove(t, step, map[string]string{"secrets.ready": "true", "inputs.kind": kind}); got != (step == want) {
 						t.Errorf("with kind %q, step %q runs = %v", kind, step, got)
 					}
 				}
 			}
 		}},
-	}, dependabotApproveCases()...).run(t)
+	}, append(dependabotApproveCases(), engineApproveCases()...)...).run(t)
 }
 
 func Test0007_8(t *testing.T) {

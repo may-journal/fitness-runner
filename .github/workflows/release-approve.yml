@@ -2,7 +2,7 @@
 name: Release approve
 # A machine user with write access approves with APPROVER_TOKEN, since a bot
 # cannot approve its own PR and only writers count (may-journal/.github#125).
-# It approves a green release PR or dev bump per
+# It approves a green release PR, dev bump or engine bump per
 # https://github.com/may-journal/fitness-runner/blob/main/docs/requirements/0007-github-run-fitness-on-github.md
 # and leaves every other PR to a person.
 on:
@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       kind:
-        description: release for a Release Please PR, dependency for a dev-dependency bump.
+        description: release for a Release Please PR, dependency for a dev-dependency bump, engine for a fitness-runner bump.
         required: false
         default: release
         type: string
@@ -82,17 +82,31 @@ jobs:
         uses: $/.github/actions/fitness-ci
         with:
           command: check-dependency-bump
+      # An engine bump qualifies when the automation App opened it from a
+      # deps/fitness-runner-* branch and GitHub signed every commit. Its go.mod
+      # and go.sum may move only the engine, keeping its major number.
+      - name: Check the engine bump
+        id: engine
+        if: ${{ steps.secrets.outputs.ready == 'true' && inputs.kind == 'engine' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+          AUTHOR: app/may-journal-automation
+        uses: $/.github/actions/fitness-ci
+        with:
+          command: check-engine-bump
       # Every check but this run's own, known by its run link, must pass. A
       # red or cancelled check, a new push, or checks still running after the
       # last try leave the PR for a person.
       - name: Wait for green checks
         id: checks
-        if: ${{ steps.guard.outputs.sha != '' || steps.bump.outputs.sha != '' }}
+        if: ${{ steps.guard.outputs.sha != '' || steps.bump.outputs.sha != '' || steps.engine.outputs.sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
-          SHA: ${{ steps.guard.outputs.sha || steps.bump.outputs.sha }}
+          SHA: ${{ steps.guard.outputs.sha || steps.bump.outputs.sha || steps.engine.outputs.sha }}
           TRIES: 19
           WAIT_SECONDS: 30
         uses: $/.github/actions/fitness-ci
@@ -106,7 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}
           PR: ${{ inputs.pr }}
-          SHA: ${{ steps.guard.outputs.sha || steps.bump.outputs.sha }}
+          SHA: ${{ steps.guard.outputs.sha || steps.bump.outputs.sha || steps.engine.outputs.sha }}
           BOT: ${{ steps.secrets.outputs.login }}
         uses: $/.github/actions/fitness-ci
         with:
