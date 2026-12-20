@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
-	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/report"
 )
@@ -39,24 +38,38 @@ func postVerdict(gh Client, t Target, errs []string) error {
 	if err != nil {
 		return err
 	}
-	keep, err := liveVerdict(gh, t.Number, kind, errs, markers(kind, t.Body), prior)
+	keep, err := liveVerdict(gh, t, errs, markers(kind, t.Body), prior)
 	if err != nil {
 		return err
 	}
 	return hideOlder(gh, prior, keep)
 }
 
-// liveVerdict returns the index of this body version's verdict, writing one
-// when none exists, or -1 for a new comment.
-func liveVerdict(gh Client, n int, kind string, errs, marks []string, prior []Verdict) (int, error) {
-	if i := sameVerdict(prior, marks, errs); i >= 0 {
+// liveVerdict returns the index of the verdict it keeps current, or -1 for
+// a new comment.
+func liveVerdict(gh Client, t Target, errs, marks []string, prior []Verdict) (int, error) {
+	body := verdictComment(kindOf(t), errs, t.Run, marks[0])
+	i, same := rewritable(prior, marks, errs)
+	switch {
+	case i < 0:
+		return -1, gh.Comment(t.Number, body)
+	case prior[i].Body == body, same && !t.Run.refreshes():
 		return i, nil
+	}
+	return i, gh.EditComment(prior[i].ID, body)
+}
+
+// rewritable is the verdict to rewrite in place, or -1. It is this body
+// version's saying errs, which same reports, else the newest when both pass.
+func rewritable(prior []Verdict, marks, errs []string) (int, bool) {
+	if i := sameVerdict(prior, marks, errs); i >= 0 {
+		return i, true
 	}
 	last := len(prior) - 1
 	if len(errs) == 0 && last >= 0 && strings.HasPrefix(prior[last].Body, passIcon) {
-		return last, gh.EditComment(prior[last].ID, validatedComment(marks[0]))
+		return last, false
 	}
-	return -1, gh.Comment(n, verdictComment(kind, errs, marks[0]))
+	return -1, false
 }
 
 // sameVerdict is the newest verdict on this body version when it says what
@@ -210,27 +223,24 @@ func shortHash(text string) string {
 // passIcon starts every passing verdict.
 const passIcon = "✅"
 
-// validatedComment replaces a passing verdict when a later body passes too.
-func validatedComment(mark string) string {
-	return passIcon + " Validated (updated " + time.Now().UTC().Format("2006-01-02 15:04 UTC") + ")" + footer(mark)
-}
-
-// verdictComment is the verdict comment for an issue body of kind. It keeps
-// errs whole as one list, which says matches.
-func verdictComment(kind string, errs []string, mark string) string {
+// verdictComment is the verdict comment for an issue body of kind, judged by
+// run. It keeps errs whole as one list, which says matches, and names the
+// kind whether it is new or rewritten.
+func verdictComment(kind string, errs []string, run *LastRun, mark string) string {
 	head := "❌ " + kind + " needs work:\n"
 	switch {
 	case len(errs) == 0:
-		return passIcon + " " + kind + " looks good." + footer(mark)
+		return passIcon + " " + kind + " looks good." + footer(run, mark)
 	case NoneRan(errs):
 		head = "⚠️ The " + kind + " checks could not run, so they did not judge it. Nothing found it breaking a rule:\n"
 	}
-	return head + strings.TrimSuffix(BulletList(errs), "\n") + footer(mark)
+	return head + strings.TrimSuffix(BulletList(errs), "\n") + footer(run, mark)
 }
 
-// footer ends a verdict with its attribution and the body-version marker.
-func footer(mark string) string {
-	return "\n\n" + attribution() + "\n\n" + mark
+// footer ends a verdict with its last run, its attribution and the
+// body-version marker; a nil run leaves out the last run.
+func footer(run *LastRun, mark string) string {
+	return "\n\n" + attribution(run) + "\n\n" + mark
 }
 
 // BulletList renders errs as a markdown list.

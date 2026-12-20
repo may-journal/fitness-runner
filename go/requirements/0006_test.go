@@ -318,8 +318,8 @@ func Test0006_3(t *testing.T) {
 			t.Parallel()
 			out, code, rp := judgeComment(t, eventComment(sloppy, "dev", "User"), commentGitHub(commentNotice(sloppyError)))
 			sees(t, out, code, 1, "Update:")
-			if rp.called("gh", "body=") {
-				t.Errorf("want no comment written, got gh calls %q", rp.calls("gh"))
+			if commentedOn(rp, "9") || !rp.called("gh", "-X PATCH", "Last run ", " · comment posted · ", "issues/comments/41") {
+				t.Errorf("want the one reply rewritten with its last run, got gh calls %q", rp.calls("gh"))
 			}
 		}},
 		{"a failing comment that is then fixed", func(t *testing.T) {
@@ -467,7 +467,7 @@ func Test0006_3(t *testing.T) {
 
 func Test0006_4(t *testing.T) {
 	cases{
-		{"a Plan that follows the template: the Plan shows one verdict, then one label", func(t *testing.T) {
+		{"a Plan that follows the template: it shows one verdict, then one label", func(t *testing.T) {
 			t.Parallel()
 			out, code, rp := judgePlan(t, planBody("- [ ] Write the tests."), planGitHub(""))
 			sees(t, out, code, 0, "Passed.")
@@ -508,15 +508,16 @@ func Test0006_4(t *testing.T) {
 				t.Errorf("want a passing verdict and the failed one hidden, got gh calls %q", rp.calls("gh"))
 			}
 		}},
-		{"a passing Plan edited so it still passes", func(t *testing.T) {
+		{"a passing Plan edited so it still passes: an edit rewrites the verdict with its new time and trigger", func(t *testing.T) {
 			t.Parallel()
 			passed := planVerdict("✅ Plan looks good.", planBody("- [ ] Write the tests."))
 			edited := planBody("- [ ] Write the tests.\n- [ ] Write the doc.")
 			out, code, rp := judgePlan(t, edited, planGitHub(passed, "fitness", "fitness-valid"))
-			sees(t, out, code, 0, "Passed.")
-			edit := rp.called("gh", "-X PATCH", "body=✅ Validated (updated ", "issues/comments/11")
-			if !edit || commented(rp) {
-				t.Errorf("want the passing verdict updated in place, got gh calls %q", rp.calls("gh"))
+			sees(t, out, code, 0, "Passed.", "Last run ", " · description edited · ")
+			edit := rp.called("gh", "-X PATCH", "body=✅ Plan looks good.", "Last run 20",
+				" · description edited · ", " checks judged it", "issues/comments/11")
+			if !edit || commented(rp) || rp.called("gh", "Validated") {
+				t.Errorf("want the passing verdict rewritten in place, keeping its kind and naming its last run, got gh calls %q", rp.calls("gh"))
 			}
 		}},
 		{"a manual workflow run", func(t *testing.T) {
@@ -678,8 +679,8 @@ func Test0006_5(t *testing.T) {
 			saved := planGitHub(planVerdict("✅ Plan looks good.", body), "fitness", "fitness-valid")
 			out, code, rp := ghRun(t, "issue-check", "issues", bodyEdit(issue), nil, saved)
 			sees(t, out, code, 0, "Passed.")
-			if rp.called("gh", "body=") {
-				t.Errorf("want no comment written, got gh calls %q", rp.calls("gh"))
+			if commented(rp) || !rp.called("gh", "-X PATCH", "body=✅ Plan looks good.", "Last run ", "issues/comments/11") {
+				t.Errorf("want that one verdict rewritten with its last run, got gh calls %q", rp.calls("gh"))
 			}
 		}},
 		{"a manual issue-check workflow run", func(t *testing.T) {

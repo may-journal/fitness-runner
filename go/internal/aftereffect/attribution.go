@@ -12,10 +12,14 @@ const runnerRepo = "https://github.com/may-journal/fitness-runner"
 // buildInfo reads the running binary's build details.
 var buildInfo = debug.ReadBuildInfo
 
-// attribution is the verdict footer naming the fitness-runner code that
-// judged the body and the Actions run that ran it.
-func attribution() string {
-	parts := []string{"Checked by fitness-runner " + codeLink()}
+// attribution is the verdict footer: run's last-run line, then the code and
+// the Actions run that judged the body.
+func attribution(run *LastRun) string {
+	var parts []string
+	if line := run.Line(); line != "" {
+		parts = append(parts, line)
+	}
+	parts = append(parts, "Checked by fitness-runner "+codeLink())
 	if url := runURL(); url != "" {
 		parts = append(parts, "[workflow run]("+url+")")
 	}

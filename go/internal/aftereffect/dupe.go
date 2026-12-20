@@ -43,11 +43,11 @@ func writeDupeNote(gh Client, t Target, prior *Notice) error {
 func putNote(gh Client, n int, prior *Notice, text, mark string) error {
 	switch {
 	case prior == nil:
-		return gh.Comment(n, text+footer(mark))
+		return gh.Comment(n, text+footer(nil, mark))
 	case strings.Contains(prior.Body, mark):
 		return nil
 	}
-	return gh.EditComment(prior.ID, text+footer(mark))
+	return gh.EditComment(prior.ID, text+footer(nil, mark))
 }
 
 // dupeText is the note: the matches, best first, or that none remain.

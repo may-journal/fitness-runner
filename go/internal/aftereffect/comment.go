@@ -55,33 +55,31 @@ func BotLogin() string {
 	return "github-actions[bot]"
 }
 
-// CommentReply keeps one reply per failing comment, naming its author and
-// violations, with a thumbs-down reaction. When the comment is fixed, the
-// reply becomes a passing note and the reaction goes; a comment that always
-// passed gets nothing.
+// CommentReply keeps one reply, stating its last run, per failing comment,
+// naming its author and violations, with a thumbs-down reaction. When the
+// comment is fixed, the reply becomes a passing note and the reaction goes; a
+// comment that always passed gets nothing.
 func CommentReply(gh Client, t Target, errs []string) error {
-	c := *t.Comment
-	prior, err := gh.notice(t.Number, c)
+	prior, err := gh.notice(t.Number, *t.Comment)
 	if err != nil {
 		return err
 	}
 	if len(errs) == 0 {
-		return passed(gh, c, prior)
+		return passed(gh, t, prior)
 	}
 	if NoneRan(errs) {
-		return notJudged(gh, t.Number, c, prior, errs)
+		return notJudged(gh, t, prior, errs)
 	}
-	return failed(gh, t.Number, c, prior, errs)
+	return failed(gh, t, prior, errs)
 }
 
 // notJudged writes or refreshes a reply saying the checks could not run and
 // why. It blames nothing, so it takes back an earlier thumbs-down.
-func notJudged(gh Client, n int, c Comment, prior *Notice, errs []string) error {
+func notJudged(gh Client, t Target, prior *Notice, errs []string) error {
+	c := *t.Comment
 	mark := noticeMarker(c.ID, "not run\n"+strings.Join(errs, "\n"))
-	if prior != nil && strings.Contains(prior.Body, mark) {
-		return nil
-	}
-	if err := gh.writeNotice(n, c, prior, notRunNotice(c, errs, mark), mark); err != nil || prior == nil {
+	same := prior != nil && strings.Contains(prior.Body, mark)
+	if err := gh.refreshNotice(t, prior, same, notRunNotice(c, errs, t.Run, mark)); err != nil || prior == nil || same {
 		return err
 	}
 	return gh.dropReaction(c)
@@ -89,18 +87,20 @@ func notJudged(gh Client, n int, c Comment, prior *Notice, errs []string) error 
 
 // notRunNotice names the checks that could not run and why, and promises
 // the next run with results replaces it.
-func notRunNotice(c Comment, errs []string, mark string) string {
+func notRunNotice(c Comment, errs []string, run *LastRun, mark string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "⚠️ The comment checks could not run, so they did not judge [this comment](%s). Nothing found it breaking a rule.\n\n", c.URL)
 	b.WriteString(BulletList(notRunList(errs)))
 	b.WriteString("\nRerun the failed job once that is fixed; the next run with results replaces this reply.")
-	return b.String() + footer(mark)
+	return b.String() + footer(run, mark)
 }
 
 // failed writes or refreshes the reply, then reacts.
-func failed(gh Client, n int, c Comment, prior *Notice, errs []string) error {
+func failed(gh Client, t Target, prior *Notice, errs []string) error {
+	c := *t.Comment
 	mark := noticeMarker(c.ID, strings.Join(errs, "\n"))
-	if err := gh.writeNotice(n, c, prior, failNotice(c, errs, mark), mark); err != nil {
+	same := prior != nil && strings.Contains(prior.Body, mark)
+	if err := gh.refreshNotice(t, prior, same, failNotice(c, errs, t.Run, mark)); err != nil {
 		return err
 	}
 	_, err := gh.api("-X", "POST", "--silent", "-f", "content=-1", c.path("reactions"))
@@ -109,22 +109,31 @@ func failed(gh Client, n int, c Comment, prior *Notice, errs []string) error {
 
 // passed turns an earlier failing reply into a passing note and removes the
 // reaction.
-func passed(gh Client, c Comment, prior *Notice) error {
+func passed(gh Client, t Target, prior *Notice) error {
 	if prior == nil {
 		return nil
 	}
-	mark := noticeMarker(c.ID, "pass")
-	if err := gh.writeNotice(0, c, prior, passNotice(c, mark), mark); err != nil {
+	c := *t.Comment
+	if err := gh.writeNotice(0, c, prior, passNotice(c, t.Run, noticeMarker(c.ID, "pass"))); err != nil {
 		return err
 	}
 	return gh.dropReaction(c)
 }
 
+// refreshNotice writes body over prior, unless prior already says the same
+// verdict and the run is a sweep.
+func (g Client) refreshNotice(t Target, prior *Notice, same bool, body string) error {
+	if same && !t.Run.refreshes() {
+		return nil
+	}
+	return g.writeNotice(t.Number, *t.Comment, prior, body)
+}
+
 // writeNotice edits prior to body, or posts body as a new reply, unless
-// prior already carries mark.
-func (g Client) writeNotice(n int, c Comment, prior *Notice, body, mark string) error {
+// prior already says body, last run and all.
+func (g Client) writeNotice(n int, c Comment, prior *Notice, body string) error {
 	switch {
-	case prior != nil && strings.Contains(prior.Body, mark):
+	case prior != nil && prior.Body == body:
 		return nil
 	case prior != nil:
 		_, err := g.api("-X", "PATCH", "-f", "body="+body, noticePath(c, prior.ID))
@@ -147,21 +156,21 @@ func noticeMarker(id int64, verdict string) string {
 }
 
 // failNotice lists the violations and mentions the author.
-func failNotice(c Comment, errs []string, mark string) string {
+func failNotice(c Comment, errs []string, run *LastRun, mark string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "❌ %s [This comment](%s) breaks the comment rules:\n\n", mentions(c.Author), c.URL)
 	b.WriteString(BulletList(errs))
 	b.WriteString("\n" + RecheckHint + " Then edit the comment; this reply follows the edit.")
-	return b.String() + footer(mark)
+	return b.String() + footer(run, mark)
 }
 
 // RecheckHint tells an author how to judge a draft before posting it.
 const RecheckHint = "Re-check a draft before posting with `fitness comment-check --blob -`, piping it in, or `fitness comment-check --blob \"<text>\"`."
 
-// passNotice replaces a failing reply once the comment is fixed.
-func passNotice(c Comment, mark string) string {
-	return fmt.Sprintf("%s [This comment](%s) now passes the comment rules (checked %s).", passIcon, c.URL,
-		time.Now().UTC().Format("2006-01-02 15:04 UTC")) + footer(mark)
+// passNotice replaces a failing reply once the comment is fixed; its last
+// run says when.
+func passNotice(c Comment, run *LastRun, mark string) string {
+	return fmt.Sprintf("%s [This comment](%s) now passes the comment rules.", passIcon, c.URL) + footer(run, mark)
 }
 
 // notice is the bot's reply already judging c, or nil.

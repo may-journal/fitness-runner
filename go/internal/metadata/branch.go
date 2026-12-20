@@ -214,7 +214,7 @@ func judgeBranchPR(pr *branchPR, gh aftereffect.Client, b blobChecker) []string 
 	rep := newTargetReport("pr-check", "pull")
 	rep.output = os.Stderr
 	errs := ghCommands["pr-check"].judge(pr.Target, gh, b)
-	rep.add(pr.Number, errs)
+	rep.add(pr.Number, errs, nil)
 	rep.finish()
 	if len(b.closedIssues(pr.Body)) == 0 {
 		fmt.Fprintln(os.Stderr, "branch-check: no closing issue links; PR closing-link rules still apply.")
@@ -233,7 +233,7 @@ func judgeBranchPlans(issues []linkedIssue, repo string, b blobChecker) []string
 			continue
 		}
 		findings := b.judge(checkkit.IssueBodyPath("Plan"), planChecks, issue.body)
-		rep.add(issue.number, findings)
+		rep.add(issue.number, findings, nil)
 		errs = append(errs, findings...)
 	}
 	if len(rep.targets) > 0 {

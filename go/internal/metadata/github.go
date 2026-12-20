@@ -99,6 +99,8 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync/atomic"
+	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/internal/report"
@@ -135,6 +137,10 @@ type ghCommand struct {
 	// describe, when set, reports each target as a notice that never fails
 	// the run, instead of by findings.
 	describe func(t target) string
+	// trigger names what started the run judging a target, and sweep marks
+	// a run by hand, as the event sets them.
+	trigger func(t target) string
+	sweep   bool
 }
 
 // PRBodyChecks are the checks pr-check gives a PR body, which the Claude
@@ -200,6 +206,7 @@ func (c ghCommand) run(name string, ev ghEvent, gh aftereffect.Client, b blobChe
 		return ghFailure(name, err)
 	}
 	kinds := c.kindsAt(b.root)
+	c.trigger, c.sweep = ev.trigger, ev.name == "workflow_dispatch"
 	rep := newTargetReport(name, c.kind)
 	rep.hint = c.hint
 	failed := false
@@ -231,11 +238,13 @@ func (c ghCommand) check(gh aftereffect.Client, b blobChecker, rep *targetReport
 		rep.gone(t.Number)
 		return false, nil
 	}
+	b.judged = new(atomic.Int64)
 	t, found, skip := c.findings(gh, b, t, kinds)
 	if skip != "" {
 		rep.note(t.Number, skip)
 		return false, nil
 	}
+	t.Run = &aftereffect.LastRun{At: time.Now(), Trigger: c.trigger(t), Checks: int(b.judged.Load()), Sweep: c.sweep}
 	errs, _ := splitInfo(found)
 	err := c.reactUnlessInfo(gh, t, found, errs)
 	if errors.Is(err, aftereffect.ErrIssueGone) {
@@ -246,7 +255,7 @@ func (c ghCommand) check(gh aftereffect.Client, b blobChecker, rep *targetReport
 		rep.note(t.Number, c.describe(t))
 		return false, err
 	}
-	rep.add(t.Number, found)
+	rep.add(t.Number, found, t.Run)
 	return len(errs) > 0, err
 }
 
@@ -290,6 +299,7 @@ func (c ghCommand) judge(t target, gh aftereffect.Client, b blobChecker) []strin
 	}
 	errs := b.judge(c.docOf(b.root, t), c.checks, t.Body)
 	if c.links != nil {
+		b.judged = nil // checks on linked issues judge them, not t
 		errs = append(errs, c.links(t, gh, b)...)
 	}
 	return errs
