@@ -32,3 +32,7 @@ runs whose release index lists a bundle
       1. WHEN I run fitness
          1. THEN nothing downloads
          2. THEN the CI cache keys hold the bundle's version
+4. Falls back on a major with no bundle
+   1. GIVEN Developer has a repo pinning a major the bundle index lacks
+      1. WHEN I prefetch its checks
+         1. THEN each check installs alone from its own release

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -45,10 +44,19 @@ func checkVersions(root string) (map[string]string, error) {
 	if cfg == nil || len(cfg.CheckVersions) == 0 {
 		return defaultPins()
 	}
-	if err := errors.Join(badPin(cfg.CheckVersions), loosePin(cfg.CheckVersions)); err != nil {
+	if err := wrongPin(cfg.CheckVersions); err != nil {
 		return nil, err
 	}
 	return withEveryCheck(cfg.CheckVersions)
+}
+
+// wrongPin says what is wrong with pins: a malformed one, else one of a
+// check alone. It reads the release index only for well-formed pins.
+func wrongPin(pins map[string]string) error {
+	if err := badPin(pins); err != nil {
+		return err
+	}
+	return loosePin(pins)
 }
 
 // loosePin fails the first pin of one check alone, in name order, once the

@@ -1,6 +1,7 @@
 package distribution
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -87,7 +88,7 @@ func (i *Installer) installChecksBundle(ctx context.Context, pins []CheckPin) (s
 	if err != nil {
 		return "", err
 	}
-	names := i.bundledNames(pins, got)
+	names := bundledNames(pins, got)
 	dir, err := bundleSet(i.Cache, got.Program, names)
 	if err == nil {
 		fmt.Fprintln(i.Log, "fitness: "+bundleDownloaded(got, start)+fmt.Sprintf("installed %d checks in %s", len(names), dir))
@@ -152,11 +153,11 @@ func (i *Installer) installIndexed(ctx context.Context, index *bundleIndex, pin 
 // major takes the newest cached bundle under it.
 func (i *Installer) bundleVersion(index *bundleIndex, pin string) (string, error) {
 	version := index.version(pin)
-	if cached := i.newestCachedBundle(pin); i.Unanswered && cached != "" {
-		version = cached
+	if i.Unanswered {
+		version = cmp.Or(i.newestCachedBundle(pin), version)
 	}
 	if version == "" {
-		return "", fmt.Errorf("no bundle of the checks matches %s; the release index lists majors %s", pin, strings.Join(slices.Sorted(maps.Keys(index.Majors)), ", "))
+		return "", fmt.Errorf("%w for %s; it lists majors %s", errNoBundle, pin, strings.Join(slices.Sorted(maps.Keys(index.Majors)), ", "))
 	}
 	return version, nil
 }
@@ -209,30 +210,26 @@ func (i *Installer) newestCachedBundle(pin string) string {
 	return newest
 }
 
-// cachedBundleVersion is the version of the intact bundle the cache folder
-// name holds, or "" when it is no such bundle.
+// cachedBundleVersion is the version of the bundle the cache folder name
+// holds, or "" when it is none. It marks no folder used, so a prune still
+// deletes old bundles.
 func (i *Installer) cachedBundleVersion(pattern *regexp.Regexp, name string) string {
 	match := pattern.FindStringSubmatch(name)
-	if match == nil {
-		return ""
-	}
-	if _, err := readBundle(filepath.Join(i.Cache, checksFolder, name), match[1]); err != nil {
+	if match == nil || !exists(filepath.Join(i.Cache, checksFolder, name, bundle.Program)) {
 		return ""
 	}
 	return match[1]
 }
 
-// bundledNames keeps each pinned check the bundle holds, warning once for
-// each one it lacks, so that check does not run.
-func (i *Installer) bundledNames(pins []CheckPin, got InstalledBundle) []string {
+// bundledNames keeps each pinned check the bundle holds. The pins spread
+// the "*" pin over the per-check index, which still names retired checks.
+func bundledNames(pins []CheckPin, got InstalledBundle) []string {
 	held := got.Index.Names()
 	var names []string
 	for _, pin := range pins {
-		if !slices.Contains(held, pin.Name) {
-			fmt.Fprintf(i.Log, "fitness: warning: bundle %s of the checks holds no %s, so it does not run\n", got.Index.Version, pin.Name)
-			continue
+		if slices.Contains(held, pin.Name) {
+			names = append(names, pin.Name)
 		}
-		names = append(names, pin.Name)
 	}
 	return names
 }

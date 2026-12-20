@@ -83,3 +83,21 @@ func Test0021_3(t *testing.T) {
 		}},
 	}.run(t)
 }
+
+func Test0021_4(t *testing.T) {
+	cases{
+		{"a repo pinning `\"*\": \"v2\"`, and a release index whose bundle has only major 1", func(t *testing.T) {
+			t.Parallel()
+			dir, _ := buildBundles(t)
+			b := serveIndexedBundle(t, dir)
+			cache := t.TempDir()
+			b.record(t, cache)
+			repo := repoBundlePinned(t, `{"checkVersions": {"*": "v2"}}`)
+			out, code := runPinnedBundle(t, repo, cache, filepath.Join(t.TempDir(), "pids"), "prefetch")
+			sees(t, out, code, 0, "no release of check todo-free matches v2", "installed 0 checks in ")
+			if got := b.downloaded(); got != 0 {
+				t.Errorf("a major the bundle lacks must install each check alone, not the bundle, got %d bundle downloads:\n%s", got, out)
+			}
+		}},
+	}.run(t)
+}

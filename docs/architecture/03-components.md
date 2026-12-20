@@ -233,7 +233,7 @@ Every check downloads in one bundle, and a repo pins the bundle in `.fitnessrc.j
 
 Unset or empty, the repo installs the bundle's current major, `v1`. The pin resolves through the release index, read again after 5 minutes, and the archive must match its SHA-256. The bundle's checks run in one process, and `fitness-check-<name>` links to the bundle for scripts calling a check by name.
 
-`fitness check-versions` prints each check with the bundle's pin, which older installers read to install each check alone. It fails on a malformed pin, and on a pin of one check once the index lists a bundle. Other commands ignore the key. While the index lists no bundle, each check installs from its own release as before.
+`fitness check-versions` prints each check with the bundle's pin, which older installers read to install each check alone. It fails on a malformed pin and on `local-branch`, which stays in the engine. Once the index lists a bundle, it fails on a pin of one check. While the index lists no bundle, each check installs from its own release as before.
 
 ## Git calls
 

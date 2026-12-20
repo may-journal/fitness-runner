@@ -64,7 +64,7 @@
 //
 // Every check downloads in one bundle, which checkVersions pins with its
 // "*" key. The pin resolves through the fitness-checks release index, and
-// an answer is reused for 5 minutes. The archive must match its SHA-256.
+// an index read is reused for 5 minutes. The archive must match its SHA-256.
 //
 // The installer hands the engine FITNESS_CHECKS_DIR, a folder linking each
 // pinned fitness-check-<name> to the bundle. The engine runs those checks

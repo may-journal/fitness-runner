@@ -280,7 +280,7 @@ func serveIndexedBundle(t *testing.T, dir string) *indexedBundle {
 }
 
 // record writes a fresh release index into cache, as GitHub would serve
-// it. It lists the fixture.s checks, and b as the bundle of major 1.
+// it. It lists the fixture's checks, and b as the bundle of major 1.
 func (b *indexedBundle) record(t *testing.T, cache string) {
 	t.Helper()
 	version := strings.TrimPrefix(versionBundles, "v")
