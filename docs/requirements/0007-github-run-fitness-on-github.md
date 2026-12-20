@@ -44,7 +44,7 @@ events
       1. WHEN Auto-merge runs
          1. THEN it merges or comments why it waits
          2. THEN a stack merges once its last running check passes
-         3. THEN a cancelled duplicate run holds no stack back
+         3. THEN a late or cancelled duplicate holds no stack back
          4. THEN a stack listed only under stacks merges
 7. Approves only a lone dependency change
    1. GIVEN Developer has a green release or dependency PR
