@@ -18,8 +18,8 @@ inputs:
 runs:
   using: composite
   steps:
-    # One event judges a few bodies, so the engine fetches only the checks
-    # they run. A manual sweep judges many, so it installs every pinned check.
+    # An event job leaves the engine to download the checks bundle as it
+    # starts. A manual sweep installs the pinned bundle up front.
     - name: Install fitness
       id: install
       uses: $/.github/actions/fitness-install

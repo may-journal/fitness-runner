@@ -161,7 +161,7 @@ jobs:
           cache-key: requirements
           save: ${{ matrix.shard == 1 }}
       # The smoke job already tests the release, so a shard only fills its
-      # cache: the unpublished bundle, then each pinned check.
+      # cache: the unpublished bundle, then the pinned checks bundle.
       - name: Fill the cache with fitness prefetch
         id: seed-cache
         env:

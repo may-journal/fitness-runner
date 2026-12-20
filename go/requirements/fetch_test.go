@@ -1,18 +1,9 @@
-// cspell:ignore Typeflag
-
 package requirements
 
 import (
-	"archive/tar"
-	"bytes"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"go/parser"
 	"go/token"
-	"maps"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -245,27 +235,10 @@ func pinLinesPins(out string) string {
 // installedInInstall matches the line naming the folder of installed checks.
 var installedInInstall = regexp.MustCompile(`installed (\d+) checks in (\S+)`)
 
-// tagsInstall serves tags as the check release tag lookup. It returns the
-// environment pointing the installer at it, with a private cache and no token.
-func tagsInstall(t *testing.T, tags ...string) []string {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		refs := make([]string, len(tags))
-		for i, tag := range tags {
-			refs[i] = fmt.Sprintf(`{"ref":"refs/tags/%s"}`, tag)
-		}
-		fmt.Fprint(w, "["+strings.Join(refs, ",")+"]")
-	}))
-	t.Cleanup(srv.Close)
-	cache := fiPrivateCache(t)
-	unbundledIndex(t, strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), time.Now())
-	return append(cache, "GITHUB_API_URL="+srv.URL, "GH_TOKEN=", "GITHUB_TOKEN=")
-}
-
-// unbundledIndex records into cache, as read at checked, the release index
-// the suite's cache holds, less its bundle. Only without a bundle may a repo
-// pin a check alone.
-func unbundledIndex(t *testing.T, cache string, checked time.Time) {
+// unbundledIndex records into cache the fresh release index the suite's
+// cache holds, less its bundle. fitness-checks served that before the
+// bundle, and only then may a repo pin a check alone.
+func unbundledIndex(t *testing.T, cache string) {
 	t.Helper()
 	suite := os.Getenv("FITNESS_CACHE_DIR")
 	if suite == "" {
@@ -279,19 +252,19 @@ func unbundledIndex(t *testing.T, cache string, checked time.Time) {
 	}
 	mustDo(t, json.Unmarshal(data, &record))
 	delete(record.Value, "bundle")
-	record.Checked = checked.Format(time.RFC3339)
+	record.Checked = time.Now().Format(time.RFC3339)
 	data, err = json.Marshal(record)
 	mustDo(t, err)
 	mustDo(t, os.MkdirAll(cache, 0o700))
 	mustDo(t, os.WriteFile(filepath.Join(cache, "check-index.json"), data, 0o600))
 }
 
-// unbundledCache is a private cache holding unbundledIndex read at checked,
-// for a run that pins a check alone.
-func unbundledCache(t *testing.T, checked time.Time) []string {
+// unbundledCache is a private cache holding unbundledIndex, for a run that
+// pins a check alone.
+func unbundledCache(t *testing.T) []string {
 	t.Helper()
 	cache := fiPrivateCache(t)
-	unbundledIndex(t, strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), checked)
+	unbundledIndex(t, strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="))
 	return cache
 }
 
@@ -328,211 +301,6 @@ func cleanHomeFetch(t *testing.T) []string {
 		return strings.HasPrefix(kv, "FITNESS_CACHE_DIR=") || strings.HasPrefix(kv, "FITNESS_CHECKS_DIR=") || strings.HasPrefix(kv, "XDG_CACHE_HOME=")
 	})
 	return append(env, "HOME="+t.TempDir())
-}
-
-// fieldsOnDemand are the index fields of each fake check. One is from before
-// checks declared fields, and yaml-files is new in a later index.
-var fieldsOnDemand = map[string]map[string]string{
-	"md-files":    {"files": `\.md$`},
-	"go-files":    {"files": `\.go$`, "exclude": `(^|/)vendor/`},
-	"swift-files": {"files": `\.swift$`},
-	"no-fields":   {},
-	"yaml-files":  {"files": `\.ya?ml$`},
-}
-
-// firstIndexOnDemand is the version of each check the first index publishes.
-var firstIndexOnDemand = map[string]string{"md-files": "1.0.0", "go-files": "1.0.0", "swift-files": "1.0.0", "no-fields": "1.0.0"}
-
-// pinsOnDemand pins every fake check at its major.
-const pinsOnDemand = `{"checkVersions": {"md-files": "v1", "go-files": "v1", "swift-files": "v1", "no-fields": "v1"}}`
-
-// checksOnDemand is the --checks flag that runs every fake check.
-const checksOnDemand = "--checks=md-files,go-files,swift-files,no-fields"
-
-// releasesOnDemand is the fake checks' server, which records which ones a run
-// downloads, and the private cache whose index names them.
-type releasesOnDemand struct {
-	url, cache string
-	archives   map[string][]byte
-	// published holds the describe line each release publishes by tag; a
-	// tag missing from it publishes none.
-	published map[string][]byte
-	// refused holds the status the first request for a check's archive
-	// gets; tries counts the requests for each archive.
-	refused map[string]int
-	tries   map[string]int
-	mu      sync.Mutex
-	fetched []string
-}
-
-// downloaded lists the checks downloaded so far, in name order.
-func (r *releasesOnDemand) downloaded() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return slices.Sorted(slices.Values(r.fetched))
-}
-
-// archiveOnDemand is a check release archive holding the program of name.
-func archiveOnDemand(t *testing.T, name string) []byte {
-	t.Helper()
-	return archiveProgram(t, name, scriptApplies(name, fmt.Sprintf(`{"name":%q}`, name)))
-}
-
-// archiveProgram is a check release archive holding script as name's program.
-func archiveProgram(t *testing.T, name, script string) []byte {
-	t.Helper()
-	program := []byte(script)
-	var buf bytes.Buffer
-	w := tar.NewWriter(&buf)
-	mustDo(t, w.WriteHeader(&tar.Header{Name: "fitness-check-" + name, Mode: 0o755, Size: int64(len(program)), Typeflag: tar.TypeReg}))
-	_, err := w.Write(program)
-	mustDo(t, err)
-	mustDo(t, w.Close())
-	return buf.Bytes()
-}
-
-// serveOnDemand serves the fake checks and seeds a fresh release index naming
-// them, with their fields, into a private cache. A name in tampered serves
-// bytes its SHA-256 does not match.
-func serveOnDemand(t *testing.T, tampered ...string) *releasesOnDemand {
-	t.Helper()
-	r := &releasesOnDemand{cache: t.TempDir(), archives: map[string][]byte{}, published: map[string][]byte{}, refused: map[string]int{}, tries: map[string]int{}}
-	for name := range fieldsOnDemand {
-		r.archives[name] = archiveOnDemand(t, name)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if tag, ok := strings.CutSuffix(strings.TrimPrefix(req.URL.Path, "/"), ".describe.json"); ok {
-			r.servePublished(w, tag)
-			return
-		}
-		name := strings.TrimSuffix(strings.TrimPrefix(req.URL.Path, "/"), ".tar")
-		if status := r.answer(name); status != http.StatusOK {
-			w.WriteHeader(status)
-			return
-		}
-		body := r.archives[name]
-		if slices.Contains(tampered, name) {
-			body = append(slices.Clone(body), 0)
-		}
-		_, _ = w.Write(body)
-	}))
-	t.Cleanup(srv.Close)
-	r.url = srv.URL
-	r.publish(t, firstIndexOnDemand, time.Now())
-	return r
-}
-
-// answer counts a request for name's archive. The first try gets the
-// refused status, if any; any other is 200 and recorded as fetched.
-func (r *releasesOnDemand) answer(name string) int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.tries[name]++
-	if status, ok := r.refused[name]; ok && r.tries[name] == 1 {
-		return status
-	}
-	r.fetched = append(r.fetched, name)
-	return http.StatusOK
-}
-
-// servePublished answers tag's published describe line, or 404 without one.
-func (r *releasesOnDemand) servePublished(w http.ResponseWriter, tag string) {
-	r.mu.Lock()
-	line, ok := r.published[tag]
-	r.mu.Unlock()
-	if !ok {
-		http.NotFound(w, nil)
-		return
-	}
-	_, _ = w.Write(line)
-}
-
-// publishDescribes has each fake check's release publish its describe line,
-// with its fields, and ship a program whose own --describe fails.
-func (r *releasesOnDemand) publishDescribes(t *testing.T) {
-	t.Helper()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for name, version := range firstIndexOnDemand {
-		line := map[string]string{"name": name}
-		for key, value := range fieldsOnDemand[name] {
-			line[key] = value
-		}
-		data, err := json.Marshal(line)
-		mustDo(t, err)
-		r.published["fitness-check-"+name+"-v"+version] = append(data, '\n')
-		r.archives[name] = archiveProgram(t, name, describeRefused(name))
-	}
-	r.publish(t, firstIndexOnDemand, time.Now())
-}
-
-// describeRefused is a check program that fails --describe and otherwise
-// fails naming itself.
-func describeRefused(name string) string {
-	return "#!/bin/sh\n[ \"$1\" = --describe ] && exit 1\n" +
-		"echo '{\"ok\":false,\"errors\":[\"" + name + " ran\"],\"filesChecked\":1}'\nexit 1\n"
-}
-
-// publish records in r's cache a release index read at checked. It names
-// each check in versions at its version, the newest of major 1.
-func (r *releasesOnDemand) publish(t *testing.T, versions map[string]string, checked time.Time) {
-	t.Helper()
-	checks := map[string]any{}
-	for name, number := range versions {
-		version := map[string]any{
-			"tag":       "fitness-check-" + name + "-v" + number,
-			"artifacts": map[string]any{runtime.GOOS + "-" + runtime.GOARCH: map[string]string{"url": r.url + "/" + name + ".tar", "sha256": fmt.Sprintf("%x", sha256.Sum256(r.archives[name]))}},
-		}
-		for key, value := range fieldsOnDemand[name] {
-			version[key] = value
-		}
-		checks[name] = map[string]any{"majors": map[string]string{"1": number}, "versions": map[string]any{number: version}}
-	}
-	record, err := json.Marshal(map[string]any{"value": map[string]any{"format": 1, "checks": checks}, "checked": checked.Format(time.RFC3339)})
-	mustDo(t, err)
-	mustDo(t, os.WriteFile(filepath.Join(r.cache, "check-index.json"), record, 0o600))
-}
-
-// stagedOnDemand is a repo pinning every fake check, with files staged.
-func stagedOnDemand(t *testing.T, files map[string]string) string {
-	t.Helper()
-	repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": pinsOnDemand})
-	write(t, repo, files)
-	git(t, repo, "add", "-A")
-	return repo
-}
-
-// fetchRunOnDemand runs the engine in repo with r's cache, as a clean machine
-// with no checks handed down.
-func fetchRunOnDemand(t *testing.T, r *releasesOnDemand, repo string, args ...string) (string, int) {
-	t.Helper()
-	return runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, append([]string{"--policy=external", checksOnDemand}, args...)...)
-}
-
-// fetchedOnly fails unless r downloaded exactly want.
-func fetchedOnly(t *testing.T, r *releasesOnDemand, out string, want ...string) {
-	t.Helper()
-	if got := r.downloaded(); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
-		t.Errorf("the run must download only %q, got %q:\n%s", want, got, out)
-	}
-}
-
-// hookedOnDemand is the environment the shared hooks give fitness-install, with
-// a private cache that holds the installed engine and r's index.
-func hookedOnDemand(t *testing.T, r *releasesOnDemand) []string {
-	t.Helper()
-	cache := fiPrivateCache(t)
-	mustDo(t, os.Rename(filepath.Join(r.cache, "check-index.json"), filepath.Join(strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), "check-index.json")))
-	return append(cache, "FITNESS_CHECKS_DIR=", "FITNESS_WITH_CHECKS=pinned")
-}
-
-// cachedOnDemand fails unless r's cache holds check name's program at version.
-func cachedOnDemand(t *testing.T, r *releasesOnDemand, name, version string) {
-	t.Helper()
-	tag := "fitness-check-" + name + "-v" + version
-	if _, err := os.Stat(filepath.Join(r.cache, "checks", tag+"-"+runtime.GOOS+"-"+runtime.GOARCH+".tar", "fitness-check-"+name)); err != nil {
-		t.Errorf("the cache must hold %s %s: %v", name, version, err)
-	}
 }
 
 // unusedCache is a time 31 days ago, past the 30 days a prune keeps an
@@ -688,32 +456,6 @@ func requiringCache(t *testing.T, requires map[string]string) (bundle, repo stri
 	}
 	repo = example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"checkVersions": {` + strings.Join(pins, ", ") + `}}`})
 	return bundle, repo
-}
-
-// onlineCache serves md-files and checks requiring github, network or
-// neither, and records a fresh index naming all four.
-func onlineCache(t *testing.T) *releasesOnDemand {
-	t.Helper()
-	r := serveOnDemand(t)
-	checks := map[string]any{}
-	for name, extra := range map[string]map[string]any{
-		"md-files":  {"files": `\.md$`},
-		"gh-reads":  {"requires": []string{"github"}},
-		"net-reads": {"requires": []string{"network"}},
-		"plain":     {},
-	} {
-		r.archives[name] = archiveOnDemand(t, name)
-		version := map[string]any{
-			"tag":       "fitness-check-" + name + "-v1.0.0",
-			"artifacts": map[string]any{platformCache: map[string]string{"url": r.url + "/" + name + ".tar", "sha256": fmt.Sprintf("%x", sha256.Sum256(r.archives[name]))}},
-		}
-		maps.Copy(version, extra)
-		checks[name] = map[string]any{"majors": map[string]string{"1": "1.0.0"}, "versions": map[string]any{"1.0.0": version}}
-	}
-	record, err := json.Marshal(map[string]any{"value": map[string]any{"format": 1, "checks": checks}, "checked": time.Now().Format(time.RFC3339)})
-	mustDo(t, err)
-	mustDo(t, os.WriteFile(filepath.Join(r.cache, "check-index.json"), record, 0o600))
-	return r
 }
 
 // twoDaysCache is a time two days ago. A prune keeps an unused release 30

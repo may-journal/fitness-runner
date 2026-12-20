@@ -55,10 +55,10 @@ releases
       1. WHEN the release checks its files
          1. THEN it tries again
 8. Logs each thing once
-   1. GIVEN Developer has a repo pinning checks
-      1. WHEN fitness installs every check
+   1. GIVEN Developer has a repo pinning the bundle
+      1. WHEN fitness installs it
          1. THEN it prints one summary line
-         2. THEN it names only a slow or retried or failed check
+         2. THEN it names only a retried or failed download
       2. WHEN CI fills its cache
          1. THEN `fitness prefetch` replaces smoke
          2. THEN it checks out no history

@@ -95,7 +95,7 @@ func ParseOptions(args []string, version string, output io.Writer) (Options, err
 		return options, fmt.Errorf("FITNESS_WITH_CHECKS: %w", err)
 	}
 	options.PinnedOnly = pinnedOnly
-	flags.BoolVar(&options.WithChecks, "with-checks", withChecks, "also install each check .fitnessrc.json pins, from its own verified release; FITNESS_WITH_CHECKS=true sets it, and pinned only where checkVersions is set")
+	flags.BoolVar(&options.WithChecks, "with-checks", withChecks, "also install the checks .fitnessrc.json pins, from the one verified bundle that holds them; FITNESS_WITH_CHECKS=true sets it, and pinned only where checkVersions is set")
 	flags.Func("claude-settings", "add the Fitness hooks to this Claude Code settings file, repeatable, without running checks", func(file string) error {
 		options.ClaudeSettings = append(options.ClaudeSettings, file)
 		return nil
@@ -188,9 +188,9 @@ func (options Options) InstallsChecks() bool {
 	return options.WithChecks && !options.InstallHook && !options.SetsUpAgents() && !options.FetchesOnDemand()
 }
 
-// FetchesOnDemand reports whether the engine this run starts fetches each
-// check its files reach, so nothing installs up front. Install-only and the
-// GitHub Action still install every pin for later steps.
+// FetchesOnDemand reports whether the engine this run starts downloads the
+// pinned bundle itself, so nothing installs up front. Install-only and the
+// GitHub Action still install the bundle for later steps.
 func (options Options) FetchesOnDemand() bool {
 	return !options.InstallOnly && !options.GitHubAction && suiteArgs(options.Args)
 }

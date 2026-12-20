@@ -25,15 +25,9 @@ func targetChecks(doc string) ([]string, error) {
 	return names, err
 }
 
-// reachable keeps the names in suite that are installed or fetched on
-// demand.
+// reachable keeps the names in suite that are installed.
 func reachable(suite []string) []string {
 	found, _ := installedChecks(suite)
-	for _, name := range suite {
-		if _, ok := standIn(name); ok {
-			found = append(found, name)
-		}
-	}
 	return found
 }
 

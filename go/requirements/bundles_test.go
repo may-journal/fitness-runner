@@ -248,13 +248,18 @@ func indexedBundles(t *testing.T, dir, platform string) {
 }
 
 // indexedBundle is a fake fitness-checks release serving the built
-// bundle's archive at the URL the release index lists, which counts each
-// download.
+// bundle's archive at the URL the release index lists. It counts each
+// request and download.
 type indexedBundle struct {
 	url       string
 	sum       string
 	mu        sync.Mutex
+	tries     int
 	downloads int
+	// refused is the status the first request gets, or 0 for none.
+	refused int
+	// tampered serves bytes the index's SHA-256 does not match.
+	tampered bool
 }
 
 // serveIndexedBundle serves this platform's built bundle of dir as the
@@ -269,9 +274,14 @@ func serveIndexedBundle(t *testing.T, dir string) *indexedBundle {
 			http.NotFound(w, req)
 			return
 		}
-		b.mu.Lock()
-		b.downloads++
-		b.mu.Unlock()
+		if status := b.answer(); status != http.StatusOK {
+			w.WriteHeader(status)
+			return
+		}
+		if b.tampered {
+			_, _ = w.Write(append(slices.Clone(archive), 0))
+			return
+		}
 		_, _ = w.Write(archive)
 	}))
 	t.Cleanup(srv.Close)
@@ -279,25 +289,53 @@ func serveIndexedBundle(t *testing.T, dir string) *indexedBundle {
 	return b
 }
 
+// answer counts a request. The first gets the refused status, if any; any
+// other is 200 and counted as a download.
+func (b *indexedBundle) answer() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.tries++
+	if b.refused != 0 && b.tries == 1 {
+		return b.refused
+	}
+	b.downloads++
+	return http.StatusOK
+}
+
 // record writes a fresh release index into cache, as GitHub would serve
 // it. It lists the fixture's checks, and b as the bundle of major 1.
 func (b *indexedBundle) record(t *testing.T, cache string) {
 	t.Helper()
-	version := strings.TrimPrefix(versionBundles, "v")
+	b.recordAt(t, cache, b.index(t, versionBundles), time.Now())
+}
+
+// recordAt writes index into cache as the release index read at checked.
+func (b *indexedBundle) recordAt(t *testing.T, cache string, index json.RawMessage, checked time.Time) {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"value": index, "checked": checked.Format(time.RFC3339)})
+	mustDo(t, err)
+	mustDo(t, os.MkdirAll(cache, 0o700))
+	mustDo(t, os.WriteFile(filepath.Join(cache, "check-index.json"), data, 0o600))
+}
+
+// index is a release index listing the fixture's checks, and b's archive
+// as the bundle of major 1 at version.
+func (b *indexedBundle) index(t *testing.T, version string) json.RawMessage {
+	t.Helper()
+	number := strings.TrimPrefix(version, "v")
 	checks := map[string]any{}
 	held := map[string]string{}
 	for _, name := range []string{"todo-free", "go-count", "crashes"} {
 		checks[name] = map[string]any{"majors": map[string]string{"1": "1.0.0"}, "versions": map[string]any{}}
 		held[name] = "1.0.0"
 	}
-	bundle := map[string]any{"latest": version, "majors": map[string]string{"1": version}, "versions": map[string]any{version: map[string]any{
-		"tag": "fitness-bundle-" + versionBundles, "checks": held,
+	bundle := map[string]any{"latest": number, "majors": map[string]string{"1": number}, "versions": map[string]any{number: map[string]any{
+		"tag": "fitness-bundle-" + version, "checks": held,
 		"artifacts": map[string]any{platformBundles: map[string]any{"url": b.url + "/bundle.tar", "sha256": b.sum}},
 	}}}
-	data, err := json.Marshal(map[string]any{"value": map[string]any{"format": 1, "checks": checks, "bundle": bundle}, "checked": time.Now().Format(time.RFC3339)})
+	data, err := json.Marshal(map[string]any{"format": 1, "checks": checks, "bundle": bundle})
 	mustDo(t, err)
-	mustDo(t, os.MkdirAll(cache, 0o700))
-	mustDo(t, os.WriteFile(filepath.Join(cache, "check-index.json"), data, 0o600))
+	return data
 }
 
 // downloaded is how many times b served the bundle.
@@ -305,6 +343,13 @@ func (b *indexedBundle) downloaded() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.downloads
+}
+
+// requests is how many times the bundle was asked for.
+func (b *indexedBundle) requests() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.tries
 }
 
 // repoBundlePinned is a repo pinning the bundle with config. Its files reach

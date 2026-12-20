@@ -1292,34 +1292,6 @@ func absent(t *testing.T, out string, ran ...string) {
 	}
 }
 
-// bodyOnlyPaths republishes r's index with the Markdown and Go checks and
-// open-questions, a check local-branch needs, whose files find only bodies.
-func bodyOnlyPaths(t *testing.T, r *releasesOnDemand) {
-	t.Helper()
-	r.archives["open-questions"] = archiveOnDemand(t, "open-questions")
-	r.publish(t, map[string]string{"md-files": "1.0.0", "go-files": "1.0.0", "open-questions": "1.0.0"}, time.Now())
-	path := filepath.Join(r.cache, "check-index.json")
-	data, err := os.ReadFile(path)
-	mustDo(t, err)
-	var record struct {
-		Value struct {
-			Format int                                   `json:"format"`
-			Checks map[string]map[string]json.RawMessage `json:"checks"`
-		} `json:"value"`
-		Checked string `json:"checked"`
-	}
-	mustDo(t, json.Unmarshal(data, &record))
-	var versions map[string]map[string]any
-	mustDo(t, json.Unmarshal(record.Value.Checks["open-questions"]["versions"], &versions))
-	versions["1.0.0"]["files"] = `^\.fitness/`
-	patched, err := json.Marshal(versions)
-	mustDo(t, err)
-	record.Value.Checks["open-questions"]["versions"] = patched
-	data, err = json.Marshal(record)
-	mustDo(t, err)
-	mustDo(t, os.WriteFile(path, data, 0o600))
-}
-
 // checksPaths are installed check programs, by name, whose --describe
 // declares the old scope and blob fields, with or without their own files.
 var checksPaths = map[string]string{

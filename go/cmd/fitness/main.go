@@ -77,7 +77,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/internal/metadata"
 	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -143,7 +142,7 @@ func catalog() ([]string, error) {
 }
 
 // catalogNames lists local-branch, unless noBuiltinsFlag turns it off, and
-// each installed check of another name, sorted.
+// each installed check of another name or one that failed to fetch, sorted.
 func catalogNames() []string {
 	var names []string
 	if !builtinsOff() {
@@ -154,9 +153,9 @@ func catalogNames() []string {
 			names = append(names, name)
 		}
 	}
-	names = append(names, pendingNames()...)
+	names = append(names, slices.Collect(maps.Keys(fetchFailures))...)
 	slices.Sort(names)
-	return names
+	return slices.Compact(names)
 }
 
 // emptyCatalog says why a run found no check at all, which only happens
@@ -179,9 +178,6 @@ type resolved struct {
 	// needs says why this fitness is too old for the check's minFitness,
 	// which stops a run before any check starts.
 	needs string
-	// pending marks a stand-in for a check not fetched yet, whose desc
-	// holds only the fields the release index copies.
-	pending bool
 	// required makes the check's internal error fail the run, as
 	// requiredChecks or --require asked.
 	required bool
@@ -545,7 +541,7 @@ type stageResult struct {
 // returns what it found. Any JSON the run asks for prints for its last
 // stage, or a failed earlier one.
 func runStage(root, perfPath string, checks []resolved, passthrough, env []string, cleanup func(), clock *runTotals, last bool) stageResult {
-	checks, env, tracked, err := readyStage(root, checks, env, cleanup)
+	checks, tracked, err := prepareRun(root, checks, cleanup)
 	if err != nil {
 		return setupFailed(err)
 	}
@@ -578,20 +574,6 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	}
 	code := finish(rows, found, perf, totals)
 	return stageResult{code: withPerfReport(perfPath, perf, code), rows: rows, found: found}
-}
-
-// readyStage prepares the run, then fetches the checks it reaches. On an
-// error, every file the run shared is removed.
-func readyStage(root string, checks []resolved, env []string, cleanup func()) ([]resolved, []string, walkfs.Shared, error) {
-	checks, tracked, err := prepareRun(root, checks, cleanup)
-	if err != nil {
-		return nil, nil, tracked, err
-	}
-	checks, env, err = fetchReached(root, checks, env, tracked.Paths)
-	if err != nil {
-		tracked.Remove()
-	}
-	return checks, env, tracked, err
 }
 
 // prepareRun drops the checks a commit leaves out and shares the
@@ -912,7 +894,7 @@ func resolveList(names []string) ([]resolved, error) {
 	prebuild(names)
 	progs := make([]checkkit.Program, len(names))
 	for i, name := range names {
-		if _, ok := standIn(name); ok {
+		if _, ok := failedFetch(name); ok {
 			continue
 		}
 		prog, err := programFor(name)
@@ -1002,8 +984,9 @@ func describeAll(names []string, progs []checkkit.Program) []resolved {
 			checks[i] = c
 			continue
 		}
-		if c, ok := standIn(name); ok {
-			checks[i] = c
+		if _, ok := failedFetch(name); ok {
+			// No program to ask, so the run keeps it out with its note.
+			checks[i] = resolved{name: name, desc: checkkit.Describe{Name: name}}
 			continue
 		}
 		spawned = append(spawned, i)
@@ -1058,14 +1041,9 @@ func describe(prog checkkit.Program) (d checkkit.Describe, note string, overran 
 // handshakes holds each answer this process read, by program path and name.
 var handshakes sync.Map
 
-// describeLine is prog's describe line: the one its release published beside
-// it, else the one it prints for --describe. note says why it gave none.
+// describeLine is the line prog prints for --describe. note says why it
+// gave none.
 func describeLine(prog checkkit.Program) (line []byte, note string, overran bool) {
-	if prog.Name == "" {
-		if line, ok := distribution.ReadPublished(prog.Path); ok {
-			return line, "", false
-		}
-	}
 	var stdout bytes.Buffer
 	cmd, err := checkkit.Start(func() *exec.Cmd {
 		cmd := prog.Command("--describe")

@@ -148,39 +148,24 @@ func skipReason(c resolved, paths []string, tracked *trackedList) string {
 	return ""
 }
 
-// runContext says whether a run has a change list, and names the GitHub host
-// its probe found silent, if any.
+// runContext says whether a run has a change list.
 type runContext struct {
-	diff    bool
-	offline string
+	diff bool
 }
 
 // runOf reads the run's context from env.
 func runOf(env []string) runContext {
 	diff := slices.ContainsFunc(env, func(entry string) bool { return strings.HasPrefix(entry, changedFilesEnv+"=") })
-	return runContext{diff: diff, offline: unreachableIn(env)}
+	return runContext{diff: diff}
 }
 
 // lackReason says why the run lacks what c requires, or "". Only a run of
-// changed files has a diff, and offline, a pending check needing the network
-// cannot be fetched.
+// changed files has a diff.
 func (run runContext) lackReason(c resolved) string {
 	if !run.diff && checkkit.Requiring(c.desc, checkkit.RequiresDiff) {
 		return noDiff
 	}
-	if !c.pending || run.offline == "" {
-		return ""
-	}
-	return offlineReason(onlineRequirement(c.desc), run.offline)
-}
-
-// offlineReason is the Skipped reason for a check requiring r when host did
-// not answer the probe, or "" for an empty r.
-func offlineReason(r checkkit.Requirement, host string) string {
-	if r == "" {
-		return ""
-	}
-	return fmt.Sprintf("requires %s, and this run is offline: %s did not answer", r, host)
+	return ""
 }
 
 // onlineRequirement is the first of github and network that desc requires,
@@ -190,17 +175,6 @@ func onlineRequirement(desc checkkit.Describe) checkkit.Requirement {
 	for _, r := range []checkkit.Requirement{checkkit.RequiresGitHub, checkkit.RequiresNetwork} {
 		if checkkit.Requiring(desc, r) {
 			return r
-		}
-	}
-	return ""
-}
-
-// unreachableIn is the host env's network entry names as unreachable, or ""
-// when the probe found it answering or nothing was probed.
-func unreachableIn(env []string) string {
-	for _, entry := range env {
-		if host, ok := strings.CutPrefix(entry, checkkit.UnreachableEnv("")); ok {
-			return host
 		}
 	}
 	return ""
