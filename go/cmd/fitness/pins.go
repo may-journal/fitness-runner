@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -12,8 +13,8 @@ import (
 	"github.com/may-journal/fitness-runner/go/internal/report"
 )
 
-// currentMajor is the major every check releases on today, which an unset
-// checkVersions pins each check to.
+// currentMajor is the major the checks and their bundle release on today.
+// An unset checkVersions pins each check, and so the bundle, to it.
 const currentMajor = "v1"
 
 // runCheckVersions prints each check the repo installs with its pin, one
@@ -44,10 +45,28 @@ func checkVersions(root string) (map[string]string, error) {
 	if cfg == nil || len(cfg.CheckVersions) == 0 {
 		return defaultPins()
 	}
-	if err := badPin(cfg.CheckVersions); err != nil {
+	if err := errors.Join(badPin(cfg.CheckVersions), loosePin(cfg.CheckVersions)); err != nil {
 		return nil, err
 	}
 	return withEveryCheck(cfg.CheckVersions)
+}
+
+// loosePin fails the first pin of one check alone, in name order, once the
+// release index lists a bundle. The bundle holds every check under "*".
+func loosePin(pins map[string]string) error {
+	for _, name := range slices.Sorted(maps.Keys(pins)) {
+		if name != everyCheck && listsBundle() {
+			return fmt.Errorf("checkVersions pins %s alone, but every check downloads in one bundle; pin the bundle with \"%s\", such as {\"%s\": \"%s\"}", name, everyCheck, everyCheck, currentMajor)
+		}
+	}
+	return nil
+}
+
+// listsBundle reports whether the fitness-checks release index lists a
+// bundle of the checks.
+func listsBundle() bool {
+	installer, err := distribution.New("", "", os.Stderr)
+	return err == nil && installer.ListsBundle(context.Background())
 }
 
 // everyCheck is the checkVersions name that pins every released check.

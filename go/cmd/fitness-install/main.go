@@ -60,15 +60,16 @@
 // checkVersions is set.
 //
 // A suite run or a hook leaves the checks to the engine, unless it passes
-// --install-only or --no-builtins or runs as the action. The engine fetches
-// only the checks the run's files reach, as the release index says. A full
-// run fetches every pinned check, and a reached check it cannot fetch is info.
+// --install-only or --no-builtins or runs as the action.
 //
-// Each pin resolves through the fitness-checks release index, or its tags
-// while no index exists, and an answer is reused for 10 minutes. Each
-// check archive must match its SHA-256 before its program is cached. The
-// installer hands the engine one folder of exactly the pinned checks as
-// FITNESS_CHECKS_DIR.
+// Every check downloads in one bundle, which checkVersions pins with its
+// "*" key. The pin resolves through the fitness-checks release index, and
+// an answer is reused for 5 minutes. The archive must match its SHA-256.
+//
+// The installer hands the engine FITNESS_CHECKS_DIR, a folder linking each
+// pinned fitness-check-<name> to the bundle. The engine runs those checks
+// in one process. While the index lists no bundle, each check installs from
+// its own release.
 //
 // The engine holds no check but local-branch, so an install that fails
 // offline fails the run. A pin with no matching release warns, and that

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -77,6 +78,40 @@ func addBundle(installer *distribution.Installer, b conf.Bundle) {
 		warnTaken(d.Name, b)
 		bundledChecks[d.Name] = bundledCheck{program: got.Program, desc: d}
 		installedPrograms[d.Name] = got.Program
+	}
+}
+
+// adoptLinkedChecks runs each installed check that links to a checks
+// bundle, as fitness-install and the fetch link them, from that bundle.
+// Those checks then share one process, but a named bundle keeps its own.
+func adoptLinkedChecks() {
+	found := map[string]distribution.InstalledBundle{}
+	for name, path := range installedPrograms {
+		if _, named := bundledChecks[name]; named {
+			continue
+		}
+		target, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			continue
+		}
+		// A program that is no bundle stays as it is, holding no check.
+		b, seen := found[target]
+		if !seen {
+			b, _ = distribution.LinkedBundle(path)
+			found[target] = b
+		}
+		adoptCheck(name, b)
+	}
+}
+
+// adoptCheck hands check name to the run from bundle b, when b holds it.
+func adoptCheck(name string, b distribution.InstalledBundle) {
+	for _, d := range b.Index.Checks {
+		if d.Name == name {
+			bundledChecks[name] = bundledCheck{program: b.Program, desc: d}
+			installedPrograms[name] = b.Program
+			return
+		}
 	}
 }
 

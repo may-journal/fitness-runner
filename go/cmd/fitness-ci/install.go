@@ -21,7 +21,7 @@ import (
 )
 
 func init() {
-	register("index-key", "Name the checks cache keys base, index and job from the SHA-256 of the release index; an unread index keys on the embedded one, else names none.", []string{"base", "index", "job"}, indexKey)
+	register("index-key", "Name the checks cache keys base, index and job from the bundle versions the release index lists, else its SHA-256; an unread index keys on the embedded one, else names none.", []string{"base", "index", "job"}, indexKey)
 	register("set-key", "Name the key the checks set saves under, first dropping each program an older index's set holds that this run did not link.", []string{"key"}, setKey)
 	register("install-source", "Build fitness from the source ref given and put it on PATH, building a merged PR's merge commit when its head is gone.", nil, installSource)
 	register("report-action-outcome", "Annotate a failed installation nobody annotated, and write the Fitness action's outcome to the job summary.", nil, reportActionOutcome)
@@ -65,10 +65,19 @@ func indexKey(step actions.Step, _ []string) error {
 		}
 		actions.Warning("Could not read the release index, so the checks cache keys on the index this release embeds.")
 	}
-	sum := sha256.Sum256(index)
 	base := "fitness-checks-" + env("RUNNER_OS") + "-" + env("RUNNER_ARCH") + "-"
-	key := base + hex.EncodeToString(sum[:]) + "-"
+	key := base + indexName(index) + "-"
 	return writeAll(step, "base", base, "index", key, "job", key+env("GITHUB_JOB")+"-")
+}
+
+// indexName names the bundle versions the release index lists, so the cache
+// keys the bundle by version. With no bundle listed, it is the SHA-256.
+func indexName(index []byte) string {
+	if name := distribution.BundleKey(index); name != "" {
+		return name
+	}
+	sum := sha256.Sum256(index)
+	return hex.EncodeToString(sum[:])
 }
 
 // fitnessCache is the folder fitness caches checks in.

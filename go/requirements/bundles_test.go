@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // versionBundles is the version every test bundle builds as.
@@ -244,4 +245,81 @@ func indexedBundles(t *testing.T, dir, platform string) {
 	if want := "1 v1.2.3 [{crashes \\.txt$ } {go-count \\.go$ tests} {todo-free \\.md$ }]"; got != want {
 		t.Errorf("the %s index = %s, want %s", platform, got, want)
 	}
+}
+
+// indexedBundle is a fake fitness-checks release serving the built
+// bundle's archive at the URL the release index lists, which counts each
+// download.
+type indexedBundle struct {
+	url       string
+	sum       string
+	mu        sync.Mutex
+	downloads int
+}
+
+// serveIndexedBundle serves this platform's built bundle of dir as the
+// checks bundle the release index lists.
+func serveIndexedBundle(t *testing.T, dir string) *indexedBundle {
+	t.Helper()
+	archive, err := os.ReadFile(filepath.Join(dir, "fitness-bundle-"+versionBundles+"-"+platformBundles+".tar"))
+	mustDo(t, err)
+	b := &indexedBundle{sum: fmt.Sprintf("%x", sha256.Sum256(archive))}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/bundle.tar" {
+			http.NotFound(w, req)
+			return
+		}
+		b.mu.Lock()
+		b.downloads++
+		b.mu.Unlock()
+		_, _ = w.Write(archive)
+	}))
+	t.Cleanup(srv.Close)
+	b.url = srv.URL
+	return b
+}
+
+// record writes a fresh release index into cache, as GitHub would serve
+// it. It lists the fixture.s checks, and b as the bundle of major 1.
+func (b *indexedBundle) record(t *testing.T, cache string) {
+	t.Helper()
+	version := strings.TrimPrefix(versionBundles, "v")
+	checks := map[string]any{}
+	held := map[string]string{}
+	for _, name := range []string{"todo-free", "go-count", "crashes"} {
+		checks[name] = map[string]any{"majors": map[string]string{"1": "1.0.0"}, "versions": map[string]any{}}
+		held[name] = "1.0.0"
+	}
+	bundle := map[string]any{"latest": version, "majors": map[string]string{"1": version}, "versions": map[string]any{version: map[string]any{
+		"tag": "fitness-bundle-" + versionBundles, "checks": held,
+		"artifacts": map[string]any{platformBundles: map[string]any{"url": b.url + "/bundle.tar", "sha256": b.sum}},
+	}}}
+	data, err := json.Marshal(map[string]any{"value": map[string]any{"format": 1, "checks": checks, "bundle": bundle}, "checked": time.Now().Format(time.RFC3339)})
+	mustDo(t, err)
+	mustDo(t, os.MkdirAll(cache, 0o700))
+	mustDo(t, os.WriteFile(filepath.Join(cache, "check-index.json"), data, 0o600))
+}
+
+// downloaded is how many times b served the bundle.
+func (b *indexedBundle) downloaded() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.downloads
+}
+
+// repoBundlePinned is a repo pinning the bundle with config. Its files reach
+// each fixture check, and its Markdown file holds a TODO.
+func repoBundlePinned(t *testing.T, config string) string {
+	t.Helper()
+	repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": config})
+	write(t, repo, map[string]string{"todo.md": "# Notes\n\nTODO: ship\n", "notes.txt": "plain\n", "tool/main.go": "package main\n\nfunc main() {}\n"})
+	git(t, repo, "add", "-A")
+	return repo
+}
+
+// runPinnedBundle runs the installed fitness on repo with cache, as a clean
+// machine with no checks handed down. Each check notes its process in pids.
+func runPinnedBundle(t *testing.T, repo, cache, pids string, args ...string) (string, int) {
+	t.Helper()
+	return runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + cache, "BUNDLE_PIDS=" + pids}, args...)
 }

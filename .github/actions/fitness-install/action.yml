@@ -9,15 +9,15 @@ inputs:
     default: ''
   with-checks:
     description: >-
-      Also install the checks .fitnessrc.json pins, each from its own release,
+      Also install the checks bundle .fitnessrc.json pins, in one download,
       and set FITNESS_CHECKS_DIR. Pass true for every pinned or default
       check, pinned only where checkVersions is set, and false for none. on-demand
-      installs none up front, and the engine fetches each check it runs.
+      installs none up front, and the engine downloads the bundle once it runs.
     required: false
     default: 'false'
 outputs:
   checks-index-key:
-    description: The prefix of this release index's checks sets, empty when the cache is off.
+    description: The prefix of the checks sets of this index's bundle version, empty when the cache is off.
     value: ${{ steps.index.outputs.index }}
   checks-job-key:
     description: The prefix of this job's checks sets, empty when the cache is off.
@@ -29,8 +29,9 @@ runs:
   using: composite
   steps:
     # A hosted runner starts empty, so it restores the newest checks set of
-    # its job, else of its index, else any.
-    - name: Hash the release index
+    # its job, else of its bundle version, else any. A restored bundle of
+    # the current version downloads nothing.
+    - name: Name the checks bundle
       id: index
       if: ${{ inputs.ref == '' && inputs.with-checks != 'false' && runner.environment == 'github-hosted' }}
       uses: $/.github/actions/fitness-ci
