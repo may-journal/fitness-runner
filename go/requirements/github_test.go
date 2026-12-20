@@ -426,6 +426,7 @@ func tokensReleaseApprove(t *testing.T) {
 	for step, token := range map[string]string{
 		"Check the release PR":      "github.token",
 		"Check the dependency bump": "github.token",
+		"Check the engine bump":     "github.token",
 		"Wait for green checks":     "github.token",
 		"Approve the PR":            "secrets.APPROVER_TOKEN",
 	} {
@@ -470,7 +471,7 @@ func runsApprove(t *testing.T, workflow, name string, outputs map[string]string)
 // but the report when the token is missing.
 func skipsAllButReportReleaseApprove(t *testing.T) {
 	t.Helper()
-	for _, step := range []string{"Check the release PR", "Check the dependency bump", "Wait for green checks", "Approve the PR"} {
+	for _, step := range []string{"Check the release PR", "Check the dependency bump", "Check the engine bump", "Wait for green checks", "Approve the PR"} {
 		if runsReleaseApprove(t, step, map[string]string{}) {
 			t.Errorf("without the approver token, step %q runs, want it skipped", step)
 		}

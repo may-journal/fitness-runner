@@ -11,6 +11,8 @@ dist
 
 # Compiled Go binaries; rebuilt from go/ sources, never committed
 go/bin/
+# fitness-ci that `go build ./cmd/fitness-ci` writes into go/
+go/fitness-ci
 # fitness-ci, which each workflow job builds once for its steps
 /bin/
 

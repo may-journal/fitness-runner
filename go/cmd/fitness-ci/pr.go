@@ -26,6 +26,7 @@ type prView struct {
 	Draft  bool   `json:"isDraft"`
 	Head   string `json:"headRefOid"`
 	Base   string `json:"baseRefOid"`
+	Branch string `json:"headRefName"`
 	Author struct {
 		Login string `json:"login"`
 	} `json:"author"`
@@ -74,13 +75,19 @@ func openAndReady(v prView) gate {
 type changedFile struct {
 	Filename string `json:"filename"`
 	Previous string `json:"previous_filename"`
+	Status   string `json:"status"`
+}
+
+// files lists the files the PR changes.
+func (p pullRequest) files() ([]changedFile, error) {
+	return actions.GhPages[changedFile]("api", p.path()+"/files", "--paginate")
 }
 
 // onlyChanges refuses a PR that changes no file, or one beyond allowed; a
 // rename counts both its names.
 func (p pullRequest) onlyChanges(what string, allowed ...string) gate {
 	return func() (string, error) {
-		files, err := actions.GhPages[changedFile]("api", p.path()+"/files", "--paginate")
+		files, err := p.files()
 		var names []string
 		for _, f := range files {
 			names = append(names, f.Filename, f.Previous)
