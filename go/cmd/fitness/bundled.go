@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -73,8 +74,17 @@ func addBundle(installer *distribution.Installer, b conf.Bundle) {
 		fmt.Fprintf(os.Stderr, "fitness: downloaded bundle %s %s with %d checks\n", b.Repo, b.Version, len(got.Index.Checks))
 	}
 	for _, d := range got.Index.Checks {
+		warnTaken(d.Name, b)
 		bundledChecks[d.Name] = bundledCheck{program: got.Program, desc: d}
 		installedPrograms[d.Name] = got.Program
+	}
+}
+
+// warnTaken says when bundle b's check name replaces another bundle's check
+// of that name. Replacing an installed program is what a bundle is for.
+func warnTaken(name string, b conf.Bundle) {
+	if _, ok := bundledChecks[name]; ok {
+		fmt.Fprintf(os.Stderr, "fitness: warning: bundle %s %s replaces the %s of an earlier bundle\n", b.Repo, b.Version, name)
 	}
 }
 
@@ -219,6 +229,7 @@ func (b *bundleRun) startProcess(jobs []bundle.Job) error {
 				b.replies <- reply
 			}
 		}
+		_, _ = io.Copy(io.Discard, stdout)
 		close(b.replies)
 		b.waited <- cmd.Wait()
 		done()

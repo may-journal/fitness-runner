@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/may-journal/fitness-runner/go/pkg/bundle"
@@ -41,12 +42,20 @@ type InstalledBundle struct {
 // BundleError says what is wrong with a bundle a repo names, or nil.
 func BundleError(repo, version string) error {
 	switch {
-	case !bundleRepoPattern.MatchString(repo):
+	case !repoName(repo):
 		return fmt.Errorf("bundles names repo %q; use owner/name", repo)
 	case !bundleVersionPattern.MatchString(version):
 		return fmt.Errorf("bundles names %s at %q; use an exact release such as v1.2.3", repo, version)
 	}
 	return nil
+}
+
+// repoName reports whether repo is an owner/name with no . or .. part, so
+// its cache path stays in the cache.
+func repoName(repo string) bool {
+	return bundleRepoPattern.MatchString(repo) && !slices.ContainsFunc(strings.Split(repo, "/"), func(part string) bool {
+		return strings.Trim(part, ".") == ""
+	})
 }
 
 // InstallBundle returns the cached bundle of repo at version, or downloads

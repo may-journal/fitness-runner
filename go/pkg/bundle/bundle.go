@@ -21,6 +21,7 @@ package bundle
 import (
 	"bufio"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -159,13 +160,17 @@ func runAlone(checks map[string]func(), name string, args []string, stderr io.Wr
 }
 
 // runMany runs the checks the Request on stdin names side by side, printing
-// each Reply as it ends.
+// each Reply as it ends. What a check prints goes to stderr, so stdout holds
+// only replies.
 func runMany(checks map[string]func(), stdin io.Reader, stdout, stderr io.Writer) int {
 	var req Request
 	if err := json.NewDecoder(stdin).Decode(&req); err != nil {
 		fmt.Fprintf(stderr, "fitness-bundle run: read the request: %v\n", err)
 		return 2
 	}
+	keep := os.Stdout
+	os.Stdout = os.Stderr
+	defer func() { os.Stdout = keep }()
 	found, err := captureAll(checks, req.Checks)
 	if err != nil {
 		fmt.Fprintf(stderr, "fitness-bundle run: %v\n", err)
@@ -190,7 +195,7 @@ func runMany(checks map[string]func(), stdin io.Reader, stdout, stderr io.Writer
 }
 
 // captureAll reads each job's Check from its program's main, one at a time,
-// since a check's main may read os.Args.
+// with the job's arguments in os.Args and fresh flags.
 func captureAll(checks map[string]func(), jobs []Job) ([]checkkit.Check, error) {
 	found := make([]checkkit.Check, len(jobs))
 	for i, job := range jobs {
@@ -198,7 +203,8 @@ func captureAll(checks map[string]func(), jobs []Job) ([]checkkit.Check, error) 
 		if !ok {
 			return nil, fmt.Errorf("no check %s in this bundle", job.Name)
 		}
-		os.Args = []string{checkkit.BinPrefix + job.Name}
+		os.Args = append([]string{checkkit.BinPrefix + job.Name}, job.Args...)
+		flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
 		c, ok := checkkit.CheckOf(main)
 		if !ok {
 			return nil, fmt.Errorf("check %s never reached checkkit.Main", job.Name)

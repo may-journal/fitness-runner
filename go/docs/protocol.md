@@ -22,7 +22,7 @@ The index holds its format, 1, the version, and each check's `--describe` line i
 
 `fitness-bundle run` reads `{"root": "<repo>", "checks": [{"name": "<name>", "args": ["<arg>"]}]}` on stdin. It runs each check side by side in its one process, with its own arguments.
 
-It prints `{"name": "<name>", "exit": 1, "ms": 12, "result": {...}}` as each check ends. The result and exit code are those of the check's own program.
+It prints `{"name": "<name>", "exit": 1, "ms": 12, "result": {...}}` as each check ends. The result and exit code are those of the check's own program. What a check prints goes to stderr.
 
 ## Bundle use
 
@@ -38,7 +38,7 @@ The run starts one process for all of a bundle's checks it reaches, each under i
 
 A check that leaves the process, by `os.Exit` or a crash, ends it. Each check left without a result then runs again alone, and its own row names the crash.
 
-Checks in one process share its memory and processor time. A check must not change state another reads, and the run counts no processor time for any.
+Checks in one process share its memory and processor time. A check must not change state another reads, and the run counts no processor time for any. Two that register one flag or handler name fail the build, which names it.
 
 ## SkipNeedsNoFile, SkipNoDiff
 

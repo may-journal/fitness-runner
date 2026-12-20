@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -44,12 +45,23 @@ func Test0020_2(t *testing.T) {
 			sees(t, alone, code, 1, `"errors":["todo.md: holds a TODO"]`)
 			pids := filepath.Join(t.TempDir(), "pids")
 			request := `{"root": "` + repo + `", "checks": [{"name": "todo-free"}, {"name": "go-count", "args": ["--fast", "x"]}]}`
-			many, code := execute(t, func() *exec.Cmd {
+			var many string
+			cmd := started(t, func() *exec.Cmd {
 				cmd := exec.Command(program, "run")
 				cmd.Stdin, cmd.Env = strings.NewReader(request), append(os.Environ(), "BUNDLE_PIDS="+pids)
 				return cmd
+			}, func(cmd *exec.Cmd) error {
+				out, err := cmd.Output()
+				many = string(out)
+				return err
 			})
-			sees(t, many, code, 0, `{"name":"todo-free","exit":1,`, `"errors":["todo.md: holds a TODO"]`, `{"name":"go-count","exit":0,`, `"info":["args: --fast x"]`)
+			sees(t, many, cmd.ProcessState.ExitCode(), 0, `"errors":["todo.md: holds a TODO"]`, `"info":["args: --fast x"]`)
+			absentText(t, many, "go-count counted")
+			for _, reply := range []string{`{"name":"todo-free","exit":1,`, `{"name":"go-count","exit":0,`} {
+				if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(reply)).MatchString(many) {
+					t.Errorf("each reply must start its own line of stdout, but %s does not:\n%s", reply, many)
+				}
+			}
 			oneProcessBundles(t, pids, many)
 		}},
 	}.run(t)
