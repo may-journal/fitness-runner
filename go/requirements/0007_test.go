@@ -652,6 +652,17 @@ func Test0007_6(t *testing.T) {
 			}
 			notedAllStack(t, rp, "Auto-merge merged stack #7 (#2 #3) into `main` through #3.")
 		}},
+		{"a native stack another approval's job already asked GitHub to merge", func(t *testing.T) {
+			t.Parallel()
+			// gh prints its status line straight after the JSON, with no newline, as recorded on a stack approved three times at once.
+			queued := response{Stdout: `{"status":"pending","details":{"message":"A merge request already exists for this pull request.","uuid":"u1","merge_method":"squash","bypass_rules":false}}`, Stderr: "gh: HTTP 409\n", Exit: 1}
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			rp, out, code := stackStack(t, approvedStack, queued, merged)
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			if !rp.called("gh", pullsStack+"/3/merge-async/u1") {
+				t.Fatalf("a stack already merging did not poll the running merge: %q", rp.calls("gh"))
+			}
+		}},
 		{"a native stack GitHub lists only under its stacks, not on its pull requests", func(t *testing.T) {
 			t.Parallel()
 			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}

@@ -397,9 +397,10 @@ type mergeResult struct {
 // mergeAnswer reads GitHub's JSON answer, dropping the CLI's own error line
 // after it, or returns an empty result.
 func mergeAnswer(answer string) mergeResult {
-	body, _, _ := strings.Cut(answer, "\ngh: ")
+	// gh may print its status line straight after the JSON, so only the
+	// first JSON value counts.
 	var result mergeResult
-	_ = json.Unmarshal([]byte(body), &result)
+	_ = json.NewDecoder(strings.NewReader(answer)).Decode(&result)
 	return result
 }
 
