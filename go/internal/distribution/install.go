@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sync/atomic"
 
 	"github.com/may-journal/fitness-runner/go/internal/report"
 )
@@ -23,17 +22,13 @@ type Installer struct {
 	// looks up nothing more and, unless it fills, downloads nothing.
 	Unanswered bool
 	// Fills is set when the run fills the cache, as every run under GitHub
-	// Actions outside a hook and `fitness prefetch` do. A check and its
-	// describe line then download even after a lookup got no answer.
+	// Actions outside a hook and `fitness prefetch` do. The checks bundle
+	// then downloads even after a lookup got no answer.
 	Fills bool
 	Log   io.Writer
-	// pinned lists each pin that resolved to a release, which check sets record.
-	pinned []CheckPin
 	// quiet holds back the lines each lookup and download prints while a
 	// check install runs, which prints one summary line instead.
 	quiet bool
-	// downloads counts the check archives a check install downloaded.
-	downloads atomic.Int32
 }
 
 // offline reports whether the run asks GitHub nothing more: a lookup got no

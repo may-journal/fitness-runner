@@ -13,16 +13,12 @@ import (
 )
 
 // networkEnv returns env entries (checkkit.NetworkEnv, GOPROXY=off) when a
-// check reads the network and GitHub's API host is silent. With every check
-// installed it leaves them to lateNetworkEnv, and an unscoped run starts the
-// probe here.
+// check reads the network and GitHub's API host is silent. It leaves them to
+// lateNetworkEnv, and an unscoped run starts the probe here.
 func networkEnv(root string, checks []resolved, msg string, scoped bool) []string {
 	lateProbe = probePlan{}
 	if !slices.ContainsFunc(checks, func(c resolved) bool { return readsNetwork(root, c, msg) }) {
 		return nil
-	}
-	if slices.ContainsFunc(checks, func(c resolved) bool { return c.pending }) {
-		return offlineEnv()
 	}
 	lateProbe = probePlan{owed: true, root: root, msg: msg}
 	if !scoped {

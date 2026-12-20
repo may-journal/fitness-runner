@@ -108,7 +108,7 @@ func (job jobSteps) timed(lines []string) ([]string, time.Duration) {
 }
 
 // prefetchCandidate fills the cache a requirement shard installs from: the
-// unpublished bundle, then each pinned check, with no smoke test.
+// unpublished bundle, then the pinned checks bundle, with no smoke test.
 func prefetchCandidate(actions.Step, []string) error {
 	if err := actions.RunTool(env("VERIFIER"), "seed"); err != nil {
 		return err

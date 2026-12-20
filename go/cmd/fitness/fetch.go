@@ -33,8 +33,7 @@ func fetchMissingChecks(args []string) {
 		fmt.Fprintf(os.Stderr, "fitness: warning: could not read the checks the repo pins: %v; install them with `fitness-install --with-checks`\n", err)
 		return
 	}
-	missing := hookPins(args, missingPins(pins))
-	if !fetchesLater(args, missing) {
+	if missing := hookPins(args, missingPins(pins)); len(missing) > 0 {
 		installMissing(missing)
 	}
 }
@@ -43,21 +42,52 @@ func fetchMissingChecks(args []string) {
 // or nil. A check then missing names it as why it could not run.
 var pinsError error
 
-// fetchesLater reports whether nothing installs now. Either none is missing,
-// or the command fetches each check once it reaches it, as defersFetch says.
-func fetchesLater(args []string, missing map[string]string) bool {
-	return len(missing) == 0 || defersFetch(args) && planFetches(missing)
-}
-
 // installMissing installs every missing pin and hands the checks to the run.
 func installMissing(missing map[string]string) {
 	dir, err := installPins(missing, false)
 	if err != nil {
 		pinsError = err
 		fmt.Fprintf(os.Stderr, "fitness: warning: could not install the checks the repo pins: %v; install them with `fitness-install --with-checks`\n", err)
+		noteFailedFetches(missing, err)
 		return
 	}
 	addFetched(dir)
+}
+
+// fetchFailures holds, by name, the info note of each pinned check the run
+// could not install. Its row then says why, and the run goes on.
+var fetchFailures = map[string]string{}
+
+// noteFailedFetches notes why each missing pin was not installed.
+func noteFailedFetches(missing map[string]string, why error) {
+	for name := range missing {
+		fetchFailures[name] = fmt.Sprintf("check %s could not be fetched, so it judged nothing: %v", name, why)
+	}
+}
+
+// failedFetch is the info note of check name when the run could not
+// fetch it. A local check of that name builds instead, so it has none.
+func failedFetch(name string) (string, bool) {
+	note, ok := fetchFailures[name]
+	if _, local := localBins[name]; local {
+		return "", false
+	}
+	return note, ok
+}
+
+// withoutFailedFetches keeps each check that could not be fetched out of
+// the run. It returns the rest, and the info note of each one kept out.
+func withoutFailedFetches(checks []resolved) ([]resolved, map[string]string) {
+	notes := map[string]string{}
+	var kept []resolved
+	for _, c := range checks {
+		if note, ok := failedFetch(c.name); ok {
+			notes[c.name] = note
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept, notes
 }
 
 // addFetched adds each program in dir that no installed program provides,
@@ -111,9 +141,9 @@ func missingPins(pins map[string]string) map[string]string {
 	return missing
 }
 
-// installPins installs each pinned check, verified by checksum, into the
-// user's cache, and returns the folder that holds them. fills downloads each
-// even when a lookup got no answer, for a command that fills the cache.
+// installPins installs the pinned checks bundle, verified by checksum, into
+// the user's cache, and returns the folder that links them. fills downloads
+// it even when a lookup got no answer, for a command that fills the cache.
 func installPins(pins map[string]string, fills bool) (string, error) {
 	installer, err := distribution.New("", "", os.Stderr)
 	if err != nil {
@@ -121,4 +151,19 @@ func installPins(pins map[string]string, fills bool) (string, error) {
 	}
 	installer.Fills = installer.Fills || fills
 	return installer.InstallChecks(context.Background(), pinList(pins))
+}
+
+// hookPins narrows missing to the checks a commit-msg hook runs, which
+// judge the message alone; any other command line keeps them all.
+func hookPins(argv []string, missing map[string]string) map[string]string {
+	if len(argv) < 2 || !slices.Equal(argv[:2], []string{"hook", "commit-msg"}) {
+		return missing
+	}
+	kept := map[string]string{}
+	for _, name := range commitMsgChecks() {
+		if pin, ok := missing[name]; ok {
+			kept[name] = pin
+		}
+	}
+	return kept
 }

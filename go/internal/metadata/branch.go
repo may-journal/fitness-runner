@@ -203,12 +203,6 @@ func branchReadResult(err error) checkkit.Result {
 	return checkkit.Fail(0, line)
 }
 
-// BranchChecks are the checks branch-check judges the branch's PR and Plan
-// with: the PR body's, its title's and links', and the Plan body's.
-func BranchChecks() []string {
-	return unique(slices.Concat(PRBodyChecks, []string{"semantic-commit", "pr-closes-issue", "issue-checklist"}, planChecks))
-}
-
 func judgeBranchPR(pr *branchPR, gh aftereffect.Client, b blobChecker) []string {
 	fmt.Fprintf(os.Stderr, "PR: %s\n", pr.URL)
 	rep := newTargetReport("pr-check", "pull")

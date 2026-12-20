@@ -3,14 +3,12 @@ package requirements
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -297,20 +295,25 @@ func servedRelease(t *testing.T, assets map[string]string, flaky map[string]func
 }
 
 func Test0016_8(t *testing.T) {
-	t.Run("0016.8.1 four pinned checks, one GitHub first answers with HTTP 502, then one it cannot serve", func(t *testing.T) {
+	t.Run("0016.8.1 a repo pinning the bundle, whose download GitHub first answers with HTTP 502, then one it cannot serve", func(t *testing.T) {
 		t.Parallel()
-		r := serveOnDemand(t)
-		r.refused["go-files"] = http.StatusBadGateway
-		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": pinsOnDemand})
-		out, code := runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, "prefetch")
-		sees(t, out, code, 0, "tries again")
-		if lines := checkLinesRelease(out); len(lines) != 2 || !strings.Contains(lines[0], "go-files") || !installedInInstall.MatchString(lines[1]) {
-			t.Errorf("installing every check must print one summary line, naming only the retried check:\n%s", out)
+		dir, _ := buildBundles(t)
+		repo := repoBundlePinned(t, pinnedBundle)
+		prefetch := func(status int) (string, int) {
+			b := serveIndexedBundle(t, dir)
+			b.refused = status
+			cache := t.TempDir()
+			b.record(t, cache)
+			return runPinnedBundle(t, repo, cache, filepath.Join(t.TempDir(), "pids"), "prefetch")
 		}
-		r = serveOnDemand(t)
-		r.refused["md-files"] = http.StatusNotFound
-		out, code = runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, "prefetch")
-		sees(t, out, code, 1, "md-files.tar: HTTP 404")
+		out, code := prefetch(http.StatusBadGateway)
+		sees(t, out, code, 0, "tries again")
+		if lines := bundleLinesRelease(out); len(lines) != 2 || !strings.Contains(lines[0], "tries again") || !installedInInstall.MatchString(lines[1]) {
+			t.Errorf("installing the bundle must print one summary line, naming only the retried download:\n%s", out)
+		}
+		out, code = prefetch(http.StatusNotFound)
+		sees(t, out, code, 1, "HTTP 404")
+		absentText(t, out, "installed")
 	})
 	t.Run("0016.8.2 a requirement shard filling its cache", func(t *testing.T) {
 		t.Parallel()
@@ -325,85 +328,72 @@ func Test0016_8(t *testing.T) {
 		writeTools(t, dir, map[string]string{"out/fitness-release-linux-amd64": tool("verifier"), "out/fitness-install-1.2.3-linux-amd64": tool("installer")})
 		run := runFitnessCI(t, ciStep{file: "distribution.yml", command: "prefetch-candidate", dir: dir, env: []string{"VERIFIER=out/fitness-release-linux-amd64", "PLATFORM=linux-amd64"}})
 		sees(t, run.out, run.code, 0, "verifier seed", "installer -- prefetch")
+	})
+	t.Run("0016.8.2 a requirement shard's cache, with GitHub silent on the index", func(t *testing.T) {
+		t.Parallel()
+		// A shard's empty cache, with GitHub silent on the index, still downloads the bundle.
+		built, _ := buildBundles(t)
+		b := serveIndexedBundle(t, built)
+		repo := repoBundlePinned(t, pinnedBundle)
+		out, code := silentRun(t, b.index(t, versionBundles), repo, []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true"}, "prefetch")
+		sees(t, out, code, 0, "so this run works offline against the index embedded in this release", "installed 3 checks in ")
+		if got := b.downloaded(); got != 1 {
+			t.Errorf("a shard's empty cache must download the bundle, got %d downloads:\n%s", got, out)
+		}
 
-		// A shard's empty cache, with GitHub silent on the index, still downloads every check.
-		r := serveOnDemand(t)
-		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": pinsOnDemand})
-		out, code := silentPrefetch(t, r, repo, "FITNESS_CACHE_DIR="+t.TempDir())
-		sees(t, out, code, 0, "so this run works offline against the index embedded in this release", "installed 4 checks in ")
-		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
-
-		// A cache restored from a newer index keeps its release, and downloads nothing.
-		r = serveOnDemand(t)
-		r.publish(t, map[string]string{"md-files": "1.1.0", "go-files": "1.0.0", "swift-files": "1.0.0", "no-fields": "1.0.0"}, time.Now())
-		out, code = runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + r.cache}, "prefetch")
-		sees(t, out, code, 0, "installed 4 checks in ")
-		r.publish(t, firstIndexOnDemand, time.Now())
+		// A cache restored from a newer index keeps its bundle, and downloads nothing.
+		first := t.TempDir()
+		b.record(t, first)
+		out, code = runPinnedBundle(t, repo, first, filepath.Join(t.TempDir(), "pids"), "prefetch")
+		sees(t, out, code, 0, "installed 3 checks in ")
 		restored := t.TempDir()
-		mustDo(t, os.CopyFS(filepath.Join(restored, "checks"), os.DirFS(filepath.Join(r.cache, "checks"))))
-		out, code = silentPrefetch(t, r, repo, "FITNESS_CACHE_DIR="+restored)
-		sees(t, out, code, 0, "installed 4 checks in ")
-		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
+		mustDo(t, os.CopyFS(filepath.Join(restored, "checks"), os.DirFS(filepath.Join(first, "checks"))))
+		before := b.downloaded()
+		out, code = silentRun(t, b.index(t, "v1.2.2"), repo, []string{"FITNESS_CACHE_DIR=" + restored, "CI=true", "GITHUB_ACTIONS=true"}, "prefetch")
+		sees(t, out, code, 0, "installed 3 checks in ")
+		if got := b.downloaded() - before; got != 0 {
+			t.Errorf("a restored bundle must download nothing, got %d downloads:\n%s", got, out)
+		}
 	})
 	t.Run("0016.8.2 `fitness-install --with-checks` in a GitHub job, with a stale cached index and GitHub silent", func(t *testing.T) {
 		t.Parallel()
-		r := serveOnDemand(t)
-		r.publishDescribes(t)
-		r.publish(t, firstIndexOnDemand, time.Now().Add(-time.Hour))
-		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": pinsOnDemand})
-		cache := fiPrivateCache(t)
-		mustDo(t, os.Rename(filepath.Join(r.cache, "check-index.json"), filepath.Join(strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), "check-index.json")))
-		out, code := fiRun(t, repo, slices.Concat(cache, silentEnv(t), fiAction(t.TempDir(), "FITNESS_CHECKS_DIR=")), "--with-checks", "--install-only")
-		sees(t, out, code, 0, "so this run works offline against the index cached", "installed 4 checks in ")
-		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
-		for name, version := range firstIndexOnDemand {
-			tag := "fitness-check-" + name + "-v" + version
-			program := filepath.Join(strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), "checks", tag+"-"+runtime.GOOS+"-"+runtime.GOARCH+".tar", "fitness-check-"+name)
-			if data, err := os.ReadFile(program + ".describe.json"); err != nil || len(data) == 0 {
-				t.Errorf("the cache must hold %s's published describe line: %v\n%s", name, err, out)
-			}
+		b, cache := bundledInstall(t)
+		b.recordAt(t, cacheDir(cache), b.index(t, versionBundles), time.Now().Add(-time.Hour))
+		out, code := fiRun(t, repoBundlePinned(t, pinnedBundle), slices.Concat(cache, silentEnv(t), fiAction(t.TempDir())), "--with-checks", "--install-only")
+		sees(t, out, code, 0, "so this run works offline against the index cached", "installed 3 checks in ")
+		if got := b.downloaded(); got != 1 {
+			t.Errorf("a GitHub job must download the bundle, got %d downloads:\n%s", got, out)
 		}
 	})
 	t.Run("0016.8.2 a run in a GitHub job, with GitHub silent on the index", func(t *testing.T) {
 		t.Parallel()
-		r := serveOnDemand(t)
-		r.publishDescribes(t)
-		staged := stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"})
-		out, code := silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true"}, "--policy=external", checksOnDemand)
-		sees(t, out, code, 1, "md-files ran", "no-fields ran")
-		absentText(t, out, "gave no metadata")
-		fetchedOnly(t, r, out, "go-files", "md-files", "no-fields", "swift-files")
+		dir, _ := buildBundles(t)
+		b := serveIndexedBundle(t, dir)
+		out, code := silentRun(t, b.index(t, versionBundles), repoBundlePinned(t, pinnedBundle), []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true"}, "--policy=external", "--all", checksBundles)
+		sees(t, out, code, 1, "todo.md: holds a TODO")
+		if got := b.downloaded(); got != 1 {
+			t.Errorf("a run in a GitHub job must download the bundle, got %d downloads:\n%s", got, out)
+		}
 	})
 	t.Run("0016.8.2 a pre-commit hook in a GitHub job, with GitHub silent on the index", func(t *testing.T) {
 		t.Parallel()
-		r := serveOnDemand(t)
-		r.publishDescribes(t)
-		staged := stagedOnDemand(t, map[string]string{"notes/plan.md": "# Plan\n"})
-		out, code := silentRun(t, r, staged, []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true", "FITNESS_INTERNAL_HOOK=pre-commit"}, "--policy=external", checksOnDemand)
-		sees(t, out, code, 0, "GitHub did not answer")
-		absent(t, out, "md-files", "no-fields")
-		fetchedOnly(t, r, out)
+		dir, _ := buildBundles(t)
+		b := serveIndexedBundle(t, dir)
+		env := []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true", "FITNESS_INTERNAL_HOOK=pre-commit"}
+		out, code := silentRun(t, b.index(t, versionBundles), repoBundlePinned(t, pinnedBundle), env, "--policy=external", "--all", checksBundles)
+		sees(t, out, code, 0, "GitHub did not answer", "check todo-free could not be fetched, so it judged nothing")
+		absentText(t, out, "todo.md: holds a TODO")
+		if got := b.requests(); got != 0 {
+			t.Errorf("a hook must skip the download when GitHub is silent, asked %d times:\n%s", got, out)
+		}
 	})
 }
 
-// silentPrefetch runs `fitness prefetch` in repo as a CI shard does, behind a
-// proxy that never answers. The release embeds the index r's cache records.
-func silentPrefetch(t *testing.T, r *releasesOnDemand, repo, cache string) (string, int) {
-	t.Helper()
-	return silentRun(t, r, repo, []string{cache, "CI=true", "GITHUB_ACTIONS=true"}, "prefetch")
-}
-
 // silentRun runs fitness in repo with env added, behind a proxy that never
-// answers. The release embeds the index r's cache records.
-func silentRun(t *testing.T, r *releasesOnDemand, repo string, env []string, args ...string) (string, int) {
+// answers. The release embeds index.
+func silentRun(t *testing.T, index []byte, repo string, env []string, args ...string) (string, int) {
 	t.Helper()
-	var record struct {
-		Value json.RawMessage `json:"value"`
-	}
-	data, err := os.ReadFile(filepath.Join(r.cache, "check-index.json"))
-	mustDo(t, err)
-	mustDo(t, json.Unmarshal(data, &record))
-	return runDiscovery(t, bundleEmbedding(t, record.Value), repo, append(silentEnv(t), env...), args...)
+	return runDiscovery(t, bundleEmbedding(t, index), repo, append(silentEnv(t), env...), args...)
 }
 
 // silentEnv sends every HTTPS request through a proxy that never answers.
@@ -412,12 +402,12 @@ func silentEnv(t *testing.T) []string {
 	return []string{"HTTPS_PROXY=" + silentListener(t), "NO_PROXY=", "no_proxy="}
 }
 
-// checkLinesRelease is each line of out that names a check or the checks
-// installed, leaving out the summary of the run.
-func checkLinesRelease(out string) []string {
+// bundleLinesRelease is each line of out that names the bundle or the
+// checks installed, leaving out the summary of the run.
+func bundleLinesRelease(out string) []string {
 	var lines []string
 	for _, line := range strings.Split(out, "\n") {
-		if strings.Contains(line, "fitness-check-") || strings.Contains(line, " checks in ") {
+		if strings.Contains(line, "fitness-bundle-") || strings.Contains(line, " checks in ") {
 			lines = append(lines, line)
 		}
 	}

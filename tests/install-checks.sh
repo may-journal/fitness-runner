@@ -1,7 +1,7 @@
 #!/bin/sh
-# Prints the folder of checks the requirement tests run. The checks ship from
-# fitness-checks, so the candidate installer at FITNESS_INSTALL fetches each
-# one's newest v1 release, as a repo without checkVersions does.
+# Prints the folder of checks the requirement tests run. The candidate
+# installer at FITNESS_INSTALL installs the newest v1 bundle from
+# fitness-checks, as a repo without checkVersions does.
 set -eu
 : "${FITNESS_INSTALL:?set FITNESS_INSTALL to the candidate fitness-install}"
 pins="$(mktemp -d)"

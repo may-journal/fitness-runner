@@ -94,9 +94,10 @@ func Test0021_4(t *testing.T) {
 			b.record(t, cache)
 			repo := repoBundlePinned(t, `{"checkVersions": {"*": "v2"}}`)
 			out, code := runPinnedBundle(t, repo, cache, filepath.Join(t.TempDir(), "pids"), "prefetch")
-			sees(t, out, code, 0, "no release of check todo-free matches v2", "installed 0 checks in ")
+			sees(t, out, code, 1, "the fitness-checks release index lists no bundle for v2; it lists majors 1")
+			absentText(t, out, "downloading fitness-check-")
 			if got := b.downloaded(); got != 0 {
-				t.Errorf("a major the bundle lacks must install each check alone, not the bundle, got %d bundle downloads:\n%s", got, out)
+				t.Errorf("a major the bundle lacks must download nothing, got %d bundle downloads:\n%s", got, out)
 			}
 		}},
 	}.run(t)

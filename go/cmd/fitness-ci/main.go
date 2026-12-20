@@ -64,8 +64,8 @@
 // # Checks on demand
 //
 // An issue, comment or PR event installs no check up front. fitness-command
-// passes with-checks on-demand, so the engine fetches each check the first
-// time its command runs it. A manual sweep installs every pinned check, as
+// passes with-checks on-demand, so the engine downloads the checks bundle
+// once its command needs a check. A manual sweep installs the bundle, as
 // the suite does on a push to main.
 //
 // On hosted runners fitness-install restores the newest checks set of its

@@ -163,3 +163,16 @@ func exactPrefixes(sets []string) []string {
 	}
 	return prefixes
 }
+
+// setPins lists the `<name> <pin>` lines the pins file beside set records.
+// Only sets an older fitness linked check by check have one.
+func setPins(set string) []string {
+	data, _ := os.ReadFile(set + pinsSuffix)
+	var lines []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}

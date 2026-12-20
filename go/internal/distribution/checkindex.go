@@ -10,11 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
-
-	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 )
 
 // checkIndexURL is the release index fitness-checks republishes with every
@@ -24,48 +21,24 @@ const checkIndexURL = checksRoot + "/download/fitness-check-index/index.json"
 // checkIndexName is the cache file recording the last index read.
 const checkIndexName = "check-index.json"
 
-// errNoIndex says fitness-checks publishes no release index yet, so pins
-// resolve through the check tags instead.
+// errNoIndex says fitness-checks publishes no release index, so no bundle
+// is listed and no check installs.
 var errNoIndex = errors.New("fitness-checks publishes no release index")
 
 // errUnanswered marks an index read that got no answer from the network.
 var errUnanswered = errors.New("GitHub did not answer the check release index")
 
-// checkRelease is one check release to install. URL and SHA256 are empty
-// when tags resolved it, and the release's own files give them.
-type checkRelease struct {
-	Tag, URL, SHA256 string
-}
-
-// checkIndex is the shape of the release index, format 1. Bundle is nil
-// while fitness-checks publishes no bundle.
+// checkIndex is what fitness reads of the release index, format 1: each
+// released check, and the bundle holding them. Bundle is nil until one is.
 type checkIndex struct {
-	Format int `json:"format"`
-	Checks map[string]struct {
-		Majors   map[string]string       `json:"majors"`
-		Versions map[string]checkVersion `json:"versions"`
-	} `json:"checks"`
-	Bundle *bundleIndex `json:"bundle,omitempty"`
+	Format int                 `json:"format"`
+	Checks map[string]struct{} `json:"checks"`
+	Bundle *bundleIndex        `json:"bundle,omitempty"`
 }
 
 // indexFresh is how long a recorded index read stands without asking
 // again, so a new check release reaches runs within it.
 const indexFresh = 5 * time.Minute
-
-// checkVersion is one check version in the index: its tag, its artifact
-// per platform, and the fields its --describe declares. A version listed
-// before checks declared fields has none, so every file reaches it.
-type checkVersion struct {
-	Tag       string `json:"tag"`
-	Artifacts map[string]struct {
-		URL    string `json:"url"`
-		SHA256 string `json:"sha256"`
-	} `json:"artifacts"`
-	Files    string                 `json:"files"`
-	Exclude  string                 `json:"exclude"`
-	Needs    string                 `json:"needs"`
-	Requires []checkkit.Requirement `json:"requires"`
-}
 
 // freshRecord is one answer from GitHub and when it came.
 type freshRecord[T any] struct {
@@ -92,107 +65,17 @@ func recordFresh[T any](cache, name string, value T) {
 }
 
 // ReleasedChecks names every check the fitness-checks release index lists,
-// in name order. Only the index lists them all, so a read that fails says
-// to pin each check instead.
+// in name order. Only the index lists them and the bundle that holds them,
+// so a read that fails installs no check.
 func (i *Installer) ReleasedChecks(ctx context.Context) ([]string, error) {
 	index, err := i.readIndex(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("read the fitness-checks release index: %w; pin each check in checkVersions instead", err)
+		return nil, fmt.Errorf("read the fitness-checks release index: %w, so no check installs", err)
 	}
 	return slices.Sorted(maps.Keys(index.Checks)), nil
 }
 
-// resolvePins turns each pin into its release, in order: through the release
-// index, else through the check tags while fitness-checks publishes none.
-func (i *Installer) resolvePins(ctx context.Context, pins []CheckPin) ([]checkRelease, error) {
-	index, err := i.readIndex(ctx)
-	// Unanswered, the run looks up nothing more, so only exact pins of
-	// cached checks install, unless the run fills the cache.
-	i.Unanswered = i.Unanswered || errors.Is(err, errUnanswered)
-	if errors.Is(err, errNoIndex) || errors.Is(err, errUnanswered) {
-		return i.resolveByTags(ctx, pins)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return i.releases(index, pins), nil
-}
-
-// releases resolves each pin through index, preferring cached releases
-// offline.
-func (i *Installer) releases(index checkIndex, pins []CheckPin) []checkRelease {
-	releases := index.releases(pins, i.Platform)
-	if i.Unanswered {
-		i.preferCached(pins, releases)
-	}
-	return releases
-}
-
-// preferCached gives each major pin whose release is uncached the newest
-// cached release under it. A CI cache restored from a newer index holds it.
-func (i *Installer) preferCached(pins []CheckPin, releases []checkRelease) {
-	cached := i.cachedTags()
-	for k, pin := range pins {
-		if tag := newestUnder(cached, pin.Name, pin.Pin); tag != "" && i.uncachedMajor(pin, releases[k]) {
-			releases[k] = checkRelease{Tag: tag}
-		}
-	}
-}
-
-// uncachedMajor reports whether pin names a major and the cache lacks the
-// program of release.
-func (i *Installer) uncachedMajor(pin CheckPin, release checkRelease) bool {
-	return !exactPin.MatchString(pin.Pin) && (release.Tag == "" || !exists(i.checkPath(pin.Name, release)))
-}
-
-// cachedTags names each check release whose program the cache holds for
-// this platform.
-func (i *Installer) cachedTags() []string {
-	suffix := "-" + i.Platform + ".tar"
-	folders, _ := filepath.Glob(filepath.Join(i.Cache, checksFolder, "*"+suffix))
-	tags := make([]string, len(folders))
-	for k, folder := range folders {
-		tags[k] = strings.TrimSuffix(filepath.Base(folder), suffix)
-	}
-	return tags
-}
-
-// releases resolves each pin through the index, in order.
-func (index checkIndex) releases(pins []CheckPin, platform string) []checkRelease {
-	releases := make([]checkRelease, len(pins))
-	for k, pin := range pins {
-		releases[k] = index.release(pin, platform)
-	}
-	return releases
-}
-
-// release finds pin's artifact for platform: an exact version, or the
-// version the index names for a major. An exact pin the index lacks takes
-// its tag's own files; a major it lacks resolves to nothing.
-func (index checkIndex) release(pin CheckPin, platform string) checkRelease {
-	version := index.version(pin)
-	artifact, ok := version.Artifacts[platform]
-	switch {
-	case ok && version.Tag != "":
-		return checkRelease{Tag: version.Tag, URL: artifact.URL, SHA256: artifact.SHA256}
-	case exactPin.MatchString(pin.Pin):
-		return checkRelease{Tag: checkPrefix + pin.Name + "-" + pin.Pin}
-	}
-	return checkRelease{}
-}
-
-// version is the index entry pin names: an exact version, or the version
-// the index names for a major. A pin the index lacks gets the zero entry.
-func (index checkIndex) version(pin CheckPin) checkVersion {
-	check := index.Checks[pin.Name]
-	version := strings.TrimPrefix(pin.Pin, "v")
-	if !exactPin.MatchString(pin.Pin) {
-		version = check.Majors[version]
-	}
-	return check.Versions[version]
-}
-
-// checkLookupTimeout bounds each read of the check index or tags, like the
+// checkLookupTimeout bounds each read of the check index, like the
 // runner's GitHub probe. A silent network then delays a hook little.
 const checkLookupTimeout = 2 * time.Second
 

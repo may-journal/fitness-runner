@@ -4,23 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"sync/atomic"
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
-
-// fetchSpent counts the nanoseconds this run spent downloading checks,
-// which the run budget leaves out, since a download is no judging.
-var fetchSpent atomic.Int64
-
-// timedFetch runs fetch and adds its time to fetchSpent.
-func timedFetch[T any](fetch func() (T, error)) (T, error) {
-	start := time.Now()
-	defer func() { fetchSpent.Add(int64(time.Since(start))) }()
-	return fetch()
-}
 
 // budgeted is a `fitness` run from the command line, held to runBudgetMs.
 // A hook runs the suite through run, under its own stage totals instead.
@@ -35,12 +23,12 @@ func budgeted(argv []string) int {
 }
 
 // withinBudget fails a local run over the repo's runBudgetMs, counting wall
-// time since start less downloads and test runners past the fast checks. It
-// records that time in the `--json` report, and in CI it only prints it.
+// time since start less test runners past the fast checks. It records that
+// time in the `--json` report, and in CI it only prints it.
 func withinBudget(start time.Time, code int, perfPath string) int {
 	root, _ := os.Getwd()
 	speed, _ := conf.Speed(root) // setup already failed on a bad config
-	took := (time.Since(start) - time.Duration(fetchSpent.Load()+testsPast.Load())).Milliseconds()
+	took := (time.Since(start) - time.Duration(testsPast.Load())).Milliseconds()
 	if past := testsPast.Load(); past > 0 {
 		fmt.Fprintf(os.Stderr, "fitness: the test runners took %d ms, %d ms past the fast checks, which runBudgetMs in %s leaves out.\n",
 			time.Duration(testsTook.Load()).Milliseconds(), time.Duration(past).Milliseconds(), conf.FileName)

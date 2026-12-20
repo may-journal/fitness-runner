@@ -21,13 +21,12 @@ import (
 // bundle.
 const checksRepo = "may-journal/fitness-checks"
 
-// errNoBundle says the release index lists no bundle of the checks, so
-// each pin installs on its own, as before fitness-checks published one.
-var errNoBundle = errors.New("the fitness-checks release index lists no bundle")
+// exactPin matches a pin naming one release, such as v1.2.3.
+var exactPin = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
-// errBundled says the release index lists a bundle. The run then installs
-// it up front, not each check as it reaches it.
-var errBundled = errors.New("the fitness-checks release index lists a bundle")
+// errNoBundle says the release index lists no bundle the pins share, so no
+// check installs. Checks download only as a bundle.
+var errNoBundle = errors.New("the fitness-checks release index lists no bundle")
 
 // bundleIndex is the "bundle" key of the release index: the newest bundle
 // of each major, and what each holds.
@@ -77,7 +76,7 @@ func (b *bundleIndex) version(pin string) string {
 
 // installChecksBundle installs the bundle the pins share and returns a
 // folder linking each pinned check it holds to its program. errNoBundle
-// means the index lists none, or the pins differ, so each installs alone.
+// means the index lists none, or the pins differ.
 func (i *Installer) installChecksBundle(ctx context.Context, pins []CheckPin) (string, error) {
 	index, pin, err := i.pinnedBundle(ctx, pins)
 	if err != nil {
@@ -108,11 +107,13 @@ func (i *Installer) pinnedBundle(ctx context.Context, pins []CheckPin) (*bundleI
 }
 
 // bundleIndex is the bundle key of the release index, or errNoBundle when
-// it lists none. An index that cannot be read lists none, so each check
-// installs as before, through the tags.
+// it lists none or cannot be read.
 func (i *Installer) bundleIndex(ctx context.Context) (*bundleIndex, error) {
 	index, err := i.readIndex(ctx)
-	if err != nil || index.Bundle == nil {
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errNoBundle, err)
+	}
+	if index.Bundle == nil {
 		return nil, errNoBundle
 	}
 	return index.Bundle, nil
