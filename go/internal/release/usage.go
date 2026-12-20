@@ -169,10 +169,6 @@ func usageComment(group *ast.CommentGroup, names map[string]bool) (e usageEntry,
 // fitness binary is built with, relative to the repository root.
 const usageFile = "go/cmd/fitness/usage.go"
 
-// llmsFile is the llms page at the repository root, which each release
-// also ships.
-const llmsFile = "llms.txt"
-
 // usageSource lays out the usage file: the forms that run checks and the
 // subcommands.
 func usageSource(u usageDoc) ([]byte, error) {

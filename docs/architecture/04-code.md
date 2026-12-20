@@ -113,6 +113,9 @@ classDiagram
     }
     Result --> Call : DD
     checkkitMain --> Call : EE
+    resolveChecks --> Check : FF
+    runPool --> Program : GG
+    runPool --> Result : HH
 
     style CheckBinary fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style Describe fill:#6d28d9,stroke:#4c1d95,color:#ffffff
@@ -209,6 +212,9 @@ Numbers on classes and letters on relationships match the callout table.
 | CC  | The pool starts the checks that require GitHub or the network first. | They wait on an answer and use no core, so the run never ends late for them. |
 | DD  | A result lists the tool calls its check made. | The runner takes the calls' CPU out of the check's own. |
 | EE  | The scaffolding adds each tool call `Exec` recorded to the Result. | A check never lists its own calls. |
+| FF  | Resolution reads a bundled check's metadata from its bundle's index, which the bundle took from each check. | A bundle's checks need no handshake. |
+| GG  | The pool groups the checks one bundle program starts, so they share its process. | One process starts for many checks. |
+| HH  | A bundle's process replies with each check's Result as it ends. | A crash leaves only its own check without a result. |
 
 ## Monorepo layout
 
@@ -226,7 +232,7 @@ fitness-runner/
     cmd/fitness-release/       the release tool and doc generator
     cmd/fitness-ci/            the workflow steps, one subcommand each
     pkg/                       public packages fitness-checks links: checkkit,
-                               par, walkfs, gitx, mdx, mermaid, render, conf,
+                               bundle, par, walkfs, gitx, mdx, mermaid, render, conf,
                                runtimes, codemodel, goal (the shared coverage
                                goal)
     internal/                  packages only this module imports: the
@@ -280,7 +286,7 @@ Before any check starts, a run builds a code view and a comment view of each fil
 
 People edit the runner's docs as Markdown in [go/docs](../../go/docs), which the binary embeds. That holds the topics, the llms page, and the rule of `local-branch`. Only the code's own facts are generated, by one command: `go -C go generate ./cmd/fitness`.
 
-It writes the command line into `fitness`. It fills the marked regions that list the commands, the checks the engine runs itself, the topics and the config keys. Those regions sit in the llms page, the README and [components](03-components.md), and `llms.txt` copies the llms page.
+It writes the command line into `fitness`. It fills the marked regions that list the commands, the checks the engine runs itself, the topics and the config keys. Those regions sit in the llms page, the README and [components](03-components.md). Each release attaches the llms page as `llms.txt`.
 
 Edit the Markdown or the usage comment, never a generated region. The local [generated check](../../fitness/generated/README.md) fails a generated file that is stale or edited by hand. Each subcommand needs a `//fitness:usage` line in its comment, which `fitness --help` prints, or generation fails. Two tests of requirement 0003.7 fail on a stale region, or on a subcommand or config key without a section.
 

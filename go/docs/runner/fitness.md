@@ -18,7 +18,7 @@ The pre-push hook passes a feature push only when its PR closes an approved Plan
 
 ## Learn the rest
 
-`fitness llms` prints this page, which llms.txt copies. `fitness list` names every check, `fitness explain <check>` says why one exists and how to pass it, and `fitness docs` serves the guides. This page and the guides are Markdown in go/docs.
+`fitness llms` prints this page, which each release attaches as llms.txt. `fitness list` names every check, `fitness explain <check>` says why one exists and how to pass it, and `fitness docs` serves the guides. This page and the guides are Markdown in go/docs.
 
 ## Run checks
 
@@ -49,6 +49,7 @@ The pre-push hook passes a feature push only when its PR closes an approved Plan
 | --- | --- |
 | `fitness llms` | Prints a page that teaches an AI the whole CLI. |
 | `fitness list [--json]` | Names every check with its summary, scope, stage, and whether this repo enables it. |
+| `fitness bundle --version=<v1.2.3> [--module=.] [--checks=<glob>] [--out=dist] [--platform=<os-arch>]` | Builds a Go module's check programs into one bundle archive per platform, each holding one program and the index of its checks. |
 | `fitness check-versions` | Prints each check the repo installs with its version pin, as checkVersions in .fitnessrc.json sets them. |
 | `fitness prefetch` | Downloads and verifies every check the repo pins, at every pinned version, so later runs and CI caches need no network. |
 | `fitness explain <check> [--json]` | Prints why a check exists, what it judges, and the config keys it reads. |
@@ -101,6 +102,5 @@ Every other check installs from fitness-checks, which lists them all in its [cmd
 - `fitness docs hooks`: `fitness init` installs the canonical may-journal git hooks, which go/internal/hooks embeds, into a consumer repo.
 - `fitness docs languages`: A language module brings its checks and tools to a run, and go/pkg/lang orders what the modules claim.
 - `fitness docs local-checks`: go/pkg/repocheck finds a repo's own checks and builds the Go ones, as ADR 0009, ADR 0012 and the go/check package doc describe.
-- `fitness docs protocol`: A check binary talks to the fitness runner by printing one JSON Result on stdout, under the contract go/pkg/checkkit holds.
 
 <!-- end fitness topics -->

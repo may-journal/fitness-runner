@@ -1,4 +1,4 @@
-// Package checkkit is the contract between the runner and a check binary: its JSON result, its exit codes and its Main (go/docs/protocol.md).
+// Package checkkit is the contract between the runner and a check binary: its JSON result, its exit codes and its Main.
 package checkkit
 
 import (
@@ -311,24 +311,49 @@ func Document(summary string) {
 	documented = summary
 }
 
-// describing, while DescribeOf runs, takes the Describe that Main receives
-// so the runner reads a built-in check's metadata without starting it.
-var describing func(Describe)
+// capturing, while CheckOf runs, takes the Check that Main receives. A
+// caller then reads or runs the check without starting a process.
+var capturing func(Check)
 
 // DescribeOf returns the Describe main hands Main without running the
 // check, or ok false when main never reached Main. Calls must not overlap.
 func DescribeOf(main func()) (d Describe, ok bool) {
-	describing = func(got Describe) { d, ok = got, true }
-	defer func() { describing = nil }()
+	c, ok := CheckOf(main)
+	return c.Describe, ok
+}
+
+// CheckOf returns the Check main hands Main without running it, or ok false
+// when main never reached Main. Calls must not overlap.
+func CheckOf(main func()) (c Check, ok bool) {
+	capturing = func(got Check) { c, ok = got, true }
+	defer func() { capturing = nil }()
 	main()
-	return d, ok
+	return c, ok
+}
+
+// RunCheck runs c on root with args in this process and returns its Result
+// and exit code, as Main would print them. A panic or error gives info with
+// ExitInternal, and no Calls, since checks in one process share its calls.
+func RunCheck(c Check, root string, args []string) (Result, int) {
+	result, err := safeRun(c, root, args)
+	if err != nil {
+		return Info(-1, err.Error()), ExitInternal
+	}
+	result = withExplain(result, c.Describe.Name)
+	if result.Errors == nil {
+		result.Errors = []string{}
+	}
+	if result.Ok {
+		return result, 0
+	}
+	return result, 1
 }
 
 // Main is the entry point every check binary delegates to: it parses
 // --root/--describe, runs the check, and emits the protocol JSON.
 func Main(c Check) {
-	if describing != nil {
-		describing(c.Describe)
+	if capturing != nil {
+		capturing(c)
 		return
 	}
 	shareCPUs()

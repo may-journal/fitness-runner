@@ -28,8 +28,8 @@
 //
 // # Usage
 //
-// `fitness llms` prints one page that explains the whole CLI, which llms.txt
-// copies, and `fitness --help` prints its command list. On a terminal, a long
+// `fitness llms` prints one page that explains the whole CLI, which each
+// release attaches as llms.txt, and `fitness --help` prints its command list. On a terminal, a long
 // run names each running check with its elapsed time and limit every five
 // seconds. Off a terminal, it names a check once at half its limit.
 //
@@ -233,8 +233,10 @@ func main() {
 }
 
 // loadChecks readies the checks a command line needs before it runs. It
-// fetches the missing ones, prunes the cache and lists the catalog.
+// installs the bundles the repo names, fetches the missing checks, prunes the
+// cache and lists the catalog.
 func loadChecks(args []string) {
+	loadBundles(args)
 	fetchMissingChecks(args)
 	pruneCache(args)
 	allChecks, installErr = catalog()
@@ -326,6 +328,10 @@ func init() {
 		// repo enables it.
 		//fitness:usage list [--json]
 		"list": runList,
+		// Builds a Go module's check programs into one bundle archive per
+		// platform, each holding one program and the index of its checks.
+		//fitness:usage bundle --version=<v1.2.3> [--module=.] [--checks=<glob>] [--out=dist] [--platform=<os-arch>]
+		"bundle": runBundle,
 		// Prints each check the repo installs with its version pin, as
 		// checkVersions in .fitnessrc.json sets them.
 		//fitness:usage check-versions
@@ -1031,6 +1037,9 @@ const describeFailed = "--describe gave no metadata, so the check ran with defau
 // describe asks a program once per process for its metadata, or gives a note.
 // overran reports a handshake its short budget killed.
 func describe(prog checkkit.Program) (d checkkit.Describe, note string, overran bool) {
+	if d, ok := bundledDescribe(prog); ok {
+		return d, "", false
+	}
 	key := prog.Path + "\x00" + prog.Name
 	if saved, ok := handshakes.Load(key); ok {
 		return saved.(checkkit.Describe), "", false
@@ -1280,8 +1289,8 @@ func inlineMatch(args []string, i int, argName string) (value string, consumed i
 	return "", 1
 }
 
-// runPool starts every check inside ends at once in startOrder, so none
-// waits for a slot. It prints the progress line as each starts and the
+// runPool starts every check inside ends at once in startOrder, a bundle's
+// checks in one process. It prints the progress line as each starts and the
 // heartbeat while they run, and outcomes stay in catalog order.
 func runPool(root string, checks []resolved, passthrough, env []string, ends stageEnds) []outcome {
 	outcomes := make([]outcome, len(checks))
@@ -1291,8 +1300,20 @@ func runPool(root string, checks []resolved, passthrough, env []string, ends sta
 		defer startHeartbeat(heartbeatEvery)()
 	}
 	var wg sync.WaitGroup
+	groups := bundleGroups(checks)
+	for _, group := range groups {
+		wg.Go(func() {
+			for i, o := range runBundled(root, checks, group, ends, passthrough, env, out, heartbeat) {
+				outcomes[i] = o
+				out.finish(i)
+			}
+		})
+	}
 	for _, i := range startOrder(checks) {
 		fmt.Fprintf(os.Stderr, "  → %s\n", checks[i].name)
+		if inBundle(groups, i) {
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

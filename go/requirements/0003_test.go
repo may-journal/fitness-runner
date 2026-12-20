@@ -850,9 +850,9 @@ func Test0003_7(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
 			out, code := fitness(t, repo, nil, "docs")
-			sees(t, out, code, 0, "protocol", "config")
+			sees(t, out, code, 0, "hooks", "config")
 			names := topicNames(out)
-			for _, want := range []string{"config", "coverage", "github", "hooks", "languages", "local-checks", "protocol"} {
+			for _, want := range []string{"config", "coverage", "github", "hooks", "languages", "local-checks"} {
 				if !slices.Contains(names, want) {
 					t.Fatalf("fitness docs lists %q, not topic %q:\n%s", names, want, out)
 				}
@@ -864,20 +864,20 @@ func Test0003_7(t *testing.T) {
 		{"asks for a topic that does not exist", func(t *testing.T) {
 			t.Parallel()
 			out, code := fitness(t, example(t, "happyRepo", nil), nil, "docs", "nope")
-			sees(t, out, code, 2, `no topic named "nope"; the topics are:`, "protocol", "config")
+			sees(t, out, code, 2, `no topic named "nope"; the topics are:`, "hooks", "config")
 		}},
 		{"passes `docs` a flag, as `list` and `explain` take `--json`", func(t *testing.T) {
 			t.Parallel()
 			out, code := fitness(t, example(t, "happyRepo", nil), nil, "docs", "--json")
 			sees(t, out, code, 2, "name one topic, as `fitness docs [topic]`")
 		}},
-		{"a repo with fitness installed: the page, which llms.txt copies from `go/docs/runner/fitness.md`, explains fitness, its exit codes, every subcommand, the check the engine runs itself, where every installable check is listed, and every docs topic", func(t *testing.T) {
+		{"a repo with fitness installed: the page from `go/docs/runner/fitness.md`, which each release attaches as llms.txt, explains fitness, its exit codes, every subcommand, the check the engine runs itself, where every installable check is listed, and every docs topic", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
 			page, code := fitness(t, repo, nil, "llms")
 			sees(t, page, code, 0, "# fitness", "## Exit codes", "## Commands", "## Checks", "## Topics", "(https://github.com/may-journal/fitness-checks/tree/main/cmd)")
-			if source := repoFile(t, "go/docs/runner/fitness.md"); !strings.HasSuffix("\n"+page, "\n"+source) || repoFile(t, "llms.txt") != source {
-				t.Errorf("fitness llms and llms.txt do not both print go/docs/runner/fitness.md:\n%s", page)
+			if source := repoFile(t, "go/docs/runner/fitness.md"); !strings.HasSuffix("\n"+page, "\n"+source) {
+				t.Errorf("fitness llms does not print go/docs/runner/fitness.md:\n%s", page)
 			}
 			for _, name := range subcommands {
 				sees(t, page, code, 0, "`fitness "+name)
@@ -923,20 +923,20 @@ func Test0003_7(t *testing.T) {
 				}
 			}
 		}},
-		{"a fitness checkout: rebuilding llms.txt and every generated region from the code and `go/docs` changes no committed file", func(t *testing.T) {
+		{"a fitness checkout: rebuilding usage.go and every generated region from the code and `go/docs` changes no committed file", func(t *testing.T) {
 			t.Parallel()
 			out, code := rebuildDocs(t, filepath.Join("..", ".."))
 			sees(t, out, code, 0, `"ok":true`)
 		}},
-		{"a fitness checkout whose llms.txt was edited by hand and whose topic summary changed: the rebuild names each file that drifted", func(t *testing.T) {
+		{"a fitness checkout whose usage.go was edited by hand and whose topic summary changed: the rebuild names each file that drifted", func(t *testing.T) {
 			t.Parallel()
 			root := docsSources(t)
 			write(t, root, map[string]string{
-				"llms.txt":         repoFile(t, "llms.txt") + "\nA line edited by hand.\n",
-				"go/docs/hooks.md": strings.Replace(repoFile(t, "go/docs/hooks.md"), "installs the canonical", "installs the shared", 1),
+				"go/cmd/fitness/usage.go": repoFile(t, "go/cmd/fitness/usage.go") + "\n// A line edited by hand.\n",
+				"go/docs/hooks.md":        strings.Replace(repoFile(t, "go/docs/hooks.md"), "installs the canonical", "installs the shared", 1),
 			})
 			out, code := rebuildDocs(t, root)
-			sees(t, out, code, 1, "llms.txt: stale or edited by hand", "go/docs/runner/fitness.md: stale or edited by hand")
+			sees(t, out, code, 1, "go/cmd/fitness/usage.go: stale or edited by hand", "go/docs/runner/fitness.md: stale or edited by hand")
 		}},
 		{"a fitness checkout: every subcommand `fitness --help` lists and every key of `.fitnessrc.json` has a section in the Markdown people edit", func(t *testing.T) {
 			t.Parallel()
@@ -952,7 +952,7 @@ func Test0003_7(t *testing.T) {
 			root := docsSources(t)
 			old, edited := "Prints a page that teaches an AI the whole CLI.", "Prints a page, e.g. for an AI, that teaches the whole CLI."
 			files := map[string]string{}
-			for _, name := range []string{"llms.txt", "go/docs/runner/fitness.md", "go/cmd/fitness/usage.go", "go/cmd/fitness/help.go", "go/cmd/fitness/main.go"} {
+			for _, name := range []string{"go/docs/runner/fitness.md", "go/cmd/fitness/usage.go", "go/cmd/fitness/help.go", "go/cmd/fitness/main.go"} {
 				files[name] = strings.ReplaceAll(repoFile(t, name), old, edited)
 			}
 			write(t, root, files)
@@ -967,10 +967,10 @@ func Test0003_7(t *testing.T) {
 			out, code := rebuildDocs(t, root)
 			sees(t, out, code, 0, `"ok":true`)
 		}},
-		{"a fitness checkout: every exported name of go/pkg/checkkit has a heading in go/docs/protocol.md", func(t *testing.T) {
+		{"a fitness checkout: every exported name of go/pkg/checkkit has a Go doc comment", func(t *testing.T) {
 			t.Parallel()
 			if missing := undocumentedAPI(t); len(missing) > 0 {
-				t.Errorf("go/docs/protocol.md has no heading for these go/pkg/checkkit names: %q", missing)
+				t.Errorf("these go/pkg/checkkit names have no Go doc comment: %q", missing)
 			}
 		}},
 	}.run(t)

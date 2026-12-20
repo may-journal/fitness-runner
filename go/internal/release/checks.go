@@ -16,7 +16,7 @@ import (
 )
 
 // WriteChecks rewrites every file Generated returns, so no one keeps the
-// generated Go file, the marked regions and llms.txt by hand.
+// generated Go file or the marked regions by hand.
 func (c Config) WriteChecks() error {
 	files, err := c.Generated()
 	if err != nil {
@@ -91,8 +91,7 @@ func (c Config) readSources() (s sources, err error) {
 	return s, errors.Join(linked, err, runnerErr, usageErr, keysErr)
 }
 
-// render lays out every generated file: usage.go, the marked regions, and
-// llms.txt, a copy of the llms page.
+// render lays out every generated file: usage.go and the marked regions.
 func (c Config) render(s sources) (map[string][]byte, error) {
 	usage, err := usageSource(s.usage)
 	checks := checkList(s.runner)
@@ -109,14 +108,14 @@ func (c Config) render(s sources) (map[string][]byte, error) {
 	if err := errors.Join(err, pageErr, configErr, checksErr); err != nil {
 		return nil, err
 	}
-	return map[string][]byte{usageFile: usage, llmsPage: page, llmsFile: page, configDocFile: config, checksDocFile: checksDoc}, nil
+	return map[string][]byte{usageFile: usage, llmsPage: page, configDocFile: config, checksDocFile: checksDoc}, nil
 }
 
 // docsFolder holds the runner's Markdown, relative to the repository root.
 const docsFolder = "go/docs"
 
-// llmsPage is the page `fitness llms` prints, which llms.txt copies,
-// relative to the repository root.
+// llmsPage is the page `fitness llms` prints, which each release attaches
+// as llms.txt, relative to the repository root.
 var llmsPage = path.Join(docsFolder, docs.RunnerFolder, "fitness.md")
 
 // configDocFile is the config topic, which lists the config file's top-level
@@ -186,8 +185,7 @@ func topicList(topics []docs.Topic) string {
 // Input reports whether a changed path can change the generator's output:
 // a Go source, Markdown in go/docs, or a file it writes.
 func Input(path string) bool {
-	written := []string{llmsFile, checksDocFile}
-	return strings.HasSuffix(path, ".go") || strings.HasPrefix(path, docsFolder+"/") || slices.Contains(written, path)
+	return strings.HasSuffix(path, ".go") || strings.HasPrefix(path, docsFolder+"/") || path == checksDocFile
 }
 
 // runnerPages are the pages the binary reads from go/docs/runner by name.

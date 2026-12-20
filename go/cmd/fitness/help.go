@@ -41,7 +41,7 @@ func writeEntries(w io.Writer, entries []usageEntry) {
 }
 
 // runLLMs handles `fitness llms`: the page that teaches an AI the whole CLI,
-// the same one llms.txt holds.
+// the same one each release attaches as llms.txt.
 func runLLMs(args []string) int {
 	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr, "fitness llms: takes no arguments")

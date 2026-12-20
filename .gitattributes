@@ -1,5 +1,4 @@
 # Files `go generate` writes from the code; their sources are checked.
-llms.txt linguist-generated text eol=lf
 go/cmd/fitness/usage.go linguist-generated text eol=lf
 # Files a script or CI writes whole; edit what they come from instead.
 tests/requirement-times.tsv linguist-generated text eol=lf
