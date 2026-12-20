@@ -2,6 +2,44 @@
 
 A check binary talks to the fitness runner by printing one JSON Result on stdout, under the contract go/pkg/checkkit holds.
 
+## Bundles
+
+A bundle holds many checks in one program, which a run starts once for every check of it the run reaches. go/pkg/bundle runs it, and the bundle ADR, https://github.com/may-journal/fitness-runner/issues/1348, decides why.
+
+`fitness bundle --version=v1.2.3` builds each `cmd/fitness-check-<name>` program of the Go module in this folder into one program per platform. `--module`, `--checks`, `--out` and each `--platform` change the module, the glob of check folders, the output folder and the platforms.
+
+The module must require a fitness-runner/go release that holds go/pkg/bundle. Each check stays a `package main` program, so it still builds and runs alone.
+
+## Bundle archive
+
+Each platform gets `fitness-bundle-<version>-<os>-<arch>.tar` and its `.sha256` file, as `sha256sum` prints it. The archive holds the program, `fitness-bundle`, and its index, `index.json`.
+
+The index holds its format, 1, the version, and each check's `--describe` line in name order. That line names the check, the patterns of the files it reads and its stage.
+
+## Bundle program
+
+`fitness-bundle check <name> [args]` runs one check as its own program would, as does the program started as `fitness-check-<name>`. `fitness-bundle list` prints each check's name.
+
+`fitness-bundle run` reads `{"root": "<repo>", "checks": [{"name": "<name>", "args": ["<arg>"]}]}` on stdin. It runs each check side by side in its one process, with its own arguments.
+
+It prints `{"name": "<name>", "exit": 1, "ms": 12, "result": {...}}` as each check ends. The result and exit code are those of the check's own program.
+
+## Bundle use
+
+The `bundles` key of `.fitnessrc.json` names each bundle by the repo whose releases hold it and its exact version. A run reads release `fitness-bundle-<version>` through the GitHub releases API, with the run's token.
+
+It downloads this platform's archive once and fails it unless its SHA-256 file matches. It caches the bundle by repo, version and platform.
+
+Each bundle check stands in for a pinned check of its name, and its index line for its `--describe`. A repo's own check of that name still wins.
+
+## Bundle run
+
+The run starts one process for all of a bundle's checks it reaches, each under its stage's total. Once every check has a result or ran past its total, the process stops.
+
+A check that leaves the process, by `os.Exit` or a crash, ends it. Each check left without a result then runs again alone, and its own row names the crash.
+
+Checks in one process share its memory and processor time. A check must not change state another reads, and the run counts no processor time for any.
+
 ## SkipNeedsNoFile, SkipNoDiff
 
 The Skipped reasons a run gives for a check it leaves out, which the release smoke test also expects.
@@ -137,6 +175,14 @@ A scoped run skips the check when no document it judges matches `files`.
 ## DescribeOf
 
 DescribeOf returns the Describe main hands Main without running the check, or ok false when main never reached Main. Calls must not overlap.
+
+## CheckOf
+
+CheckOf returns the Check main hands Main without running it, or ok false when main never reached Main. Calls must not overlap.
+
+## RunCheck
+
+RunCheck runs a check in this process and returns its Result and exit code, as Main would print them. A panic or error gives info with ExitInternal, and no Calls, since checks in one process share its calls.
 
 ## Effective
 

@@ -49,6 +49,7 @@ The pre-push hook passes a feature push only when its PR closes an approved Plan
 | --- | --- |
 | `fitness llms` | Prints a page that teaches an AI the whole CLI. |
 | `fitness list [--json]` | Names every check with its summary, scope, stage, and whether this repo enables it. |
+| `fitness bundle --version=<v1.2.3> [--module=.] [--checks=<glob>] [--out=dist] [--platform=<os-arch>]` | Builds a Go module's check programs into one bundle archive per platform, each holding one program and the index of its checks. |
 | `fitness check-versions` | Prints each check the repo installs with its version pin, as checkVersions in .fitnessrc.json sets them. |
 | `fitness prefetch` | Downloads and verifies every check the repo pins, at every pinned version, so later runs and CI caches need no network. |
 | `fitness explain <check> [--json]` | Prints why a check exists, what it judges, and the config keys it reads. |

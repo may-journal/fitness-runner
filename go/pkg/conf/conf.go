@@ -32,6 +32,10 @@ type Config struct {
 	// or a major such as v1; a "*" key pins all. Unset or empty, the repo uses
 	// every check at its current major.
 	CheckVersions map[string]string `json:"checkVersions"`
+	// Bundles names check bundles by the GitHub repo that releases them and
+	// an exact version such as v1.2.3. Each bundle's checks run in one
+	// process, and a bundle check stands in for a pinned one of its name.
+	Bundles []Bundle `json:"bundles"`
 	// PlanApprovers lists the GitHub logins whose comment saying approve
 	// approves a Plan for the pre-push gate, under either policy. Unset, the
 	// repo's owner and its org's members may approve, as GitHub reports each
@@ -97,6 +101,25 @@ type TokenPrices struct {
 	CacheRead float64 `json:"cacheRead"`
 	// Output prices the tokens the model wrote.
 	Output float64 `json:"output"`
+}
+
+// Bundle is one check bundle a repo names: the repo whose releases hold it,
+// and its version. A private repo's bundle downloads with the run's GitHub
+// token.
+type Bundle struct {
+	// Repo is the owner/name of the GitHub repo whose releases hold the
+	// bundle.
+	Repo string `json:"repo"`
+	// Version is the bundle's exact release, such as v1.2.3.
+	Version string `json:"version"`
+}
+
+// BundlesOf lists the bundles a config names, or none for a nil config.
+func (c *Config) BundlesOf() []Bundle {
+	if c == nil {
+		return nil
+	}
+	return c.Bundles
 }
 
 // BugSet holds the bugSet keys of a repo's config.

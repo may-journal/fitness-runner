@@ -232,6 +232,9 @@ func engineProgram(name string) (checkkit.Program, bool) {
 // built-ins off a missing one names its install.
 func installedProgram(name string) (checkkit.Program, error) {
 	if bin, ok := installedPrograms[name]; ok {
+		if prog, bundled := bundledProgram(name, bin); bundled {
+			return prog, nil
+		}
 		return checkkit.Program{Path: bin}, nil
 	}
 	if pinsError != nil {
