@@ -18,10 +18,10 @@ import (
 	"github.com/may-journal/fitness-runner/go/internal/acceptance"
 )
 
-// allPassedWith is the summary of an all-passing run with extra checks beyond
-// the bundled catalog (negative when some are off).
+// allPassedWith is the summary count of a run with extra checks, with or
+// without an info note.
 func allPassedWith(extra int) string {
-	return fmt.Sprintf("All %d checks passed", len(strings.Fields(catalogRows))+extra)
+	return fmt.Sprintf(" %d checks passed", len(strings.Fields(catalogRows))+extra)
 }
 
 // disabling is a config that turns markdown-no-bold-italic off.
