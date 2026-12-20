@@ -14,7 +14,13 @@ type LastRun struct {
 	Trigger string
 	// Checks counts the checks that ran on the target and judged it.
 	Checks int
+	// Sweep marks a run over many targets, which leaves an unchanged
+	// verdict as it is to spare the API limit.
+	Sweep bool
 }
+
+// refreshes reports whether the run rewrites a verdict that says the same.
+func (r *LastRun) refreshes() bool { return r != nil && !r.Sweep }
 
 // Line is the last-run line a verdict and a run summary show, or "" for no
 // run.

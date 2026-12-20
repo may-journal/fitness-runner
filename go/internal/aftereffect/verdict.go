@@ -45,32 +45,31 @@ func postVerdict(gh Client, t Target, errs []string) error {
 	return hideOlder(gh, prior, keep)
 }
 
-// liveVerdict returns the index of this body version's verdict, or -1 for a
-// new comment. The same verdict, or a pass after a pass, is rewritten in
-// place so its last-run line stays current.
+// liveVerdict returns the index of the verdict it keeps current, or -1 for
+// a new comment.
 func liveVerdict(gh Client, t Target, errs, marks []string, prior []Verdict) (int, error) {
 	body := verdictComment(kindOf(t), errs, t.Run, marks[0])
-	i := rewritable(prior, marks, errs)
+	i, same := rewritable(prior, marks, errs)
 	switch {
 	case i < 0:
 		return -1, gh.Comment(t.Number, body)
-	case prior[i].Body == body:
+	case prior[i].Body == body, same && !t.Run.refreshes():
 		return i, nil
 	}
 	return i, gh.EditComment(prior[i].ID, body)
 }
 
-// rewritable is the verdict to rewrite in place, or -1: this body version's
-// saying errs, else the newest one when both pass.
-func rewritable(prior []Verdict, marks, errs []string) int {
+// rewritable is the verdict to rewrite in place, or -1. It is this body
+// version's saying errs, which same reports, else the newest when both pass.
+func rewritable(prior []Verdict, marks, errs []string) (int, bool) {
 	if i := sameVerdict(prior, marks, errs); i >= 0 {
-		return i
+		return i, true
 	}
 	last := len(prior) - 1
 	if len(errs) == 0 && last >= 0 && strings.HasPrefix(prior[last].Body, passIcon) {
-		return last
+		return last, false
 	}
-	return -1
+	return -1, false
 }
 
 // sameVerdict is the newest verdict on this body version when it says what

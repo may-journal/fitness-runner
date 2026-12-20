@@ -79,7 +79,7 @@ func notJudged(gh Client, t Target, prior *Notice, errs []string) error {
 	c := *t.Comment
 	mark := noticeMarker(c.ID, "not run\n"+strings.Join(errs, "\n"))
 	same := prior != nil && strings.Contains(prior.Body, mark)
-	if err := gh.writeNotice(t.Number, c, prior, notRunNotice(c, errs, t.Run, mark)); err != nil || prior == nil || same {
+	if err := gh.refreshNotice(t, prior, same, notRunNotice(c, errs, t.Run, mark)); err != nil || prior == nil || same {
 		return err
 	}
 	return gh.dropReaction(c)
@@ -99,7 +99,8 @@ func notRunNotice(c Comment, errs []string, run *LastRun, mark string) string {
 func failed(gh Client, t Target, prior *Notice, errs []string) error {
 	c := *t.Comment
 	mark := noticeMarker(c.ID, strings.Join(errs, "\n"))
-	if err := gh.writeNotice(t.Number, c, prior, failNotice(c, errs, t.Run, mark)); err != nil {
+	same := prior != nil && strings.Contains(prior.Body, mark)
+	if err := gh.refreshNotice(t, prior, same, failNotice(c, errs, t.Run, mark)); err != nil {
 		return err
 	}
 	_, err := gh.api("-X", "POST", "--silent", "-f", "content=-1", c.path("reactions"))
@@ -117,6 +118,15 @@ func passed(gh Client, t Target, prior *Notice) error {
 		return err
 	}
 	return gh.dropReaction(c)
+}
+
+// refreshNotice writes body over prior, unless prior already says the same
+// verdict and the run is a sweep.
+func (g Client) refreshNotice(t Target, prior *Notice, same bool, body string) error {
+	if same && !t.Run.refreshes() {
+		return nil
+	}
+	return g.writeNotice(t.Number, *t.Comment, prior, body)
 }
 
 // writeNotice edits prior to body, or posts body as a new reply, unless

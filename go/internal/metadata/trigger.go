@@ -5,16 +5,24 @@ import (
 	"strings"
 )
 
-// trigger names in words what started the run that judges target n, such
-// as "description edited", for its verdict's last-run line. An issue judged
-// for another, such as a parent its sub-issue closing rejudges, names that
-// issue.
-func (ev ghEvent) trigger(n int) string {
-	what := ev.action()
-	if ev.Issue != nil && ev.Issue.Number != n && ev.Comment == nil {
-		return fmt.Sprintf("#%d %s", ev.Issue.Number, what)
+// trigger names in words what started the run that judges t, such as
+// "description edited", for its verdict's last-run line. A target judged
+// for another, such as a parent its sub-issue closing rejudges or a comment
+// a cancelled run missed, names that other.
+func (ev ghEvent) trigger(t target) string {
+	if ev.missed(t) {
+		return "a newer comment's run"
 	}
-	return what
+	if t.Comment == nil && ev.Issue != nil && ev.Issue.Number != t.Number {
+		return fmt.Sprintf("#%d %s", ev.Issue.Number, ev.action())
+	}
+	return ev.action()
+}
+
+// missed reports a comment target other than the event's own, which a
+// cancelled run never judged.
+func (ev ghEvent) missed(t target) bool {
+	return t.Comment != nil && ev.Comment != nil && t.Comment.ID != ev.Comment.ID
 }
 
 // action is what the event did, in words.

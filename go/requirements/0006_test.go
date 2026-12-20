@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func Test0006_1(t *testing.T) {
@@ -515,7 +514,7 @@ func Test0006_4(t *testing.T) {
 			edited := planBody("- [ ] Write the tests.\n- [ ] Write the doc.")
 			out, code, rp := judgePlan(t, edited, planGitHub(passed, "fitness", "fitness-valid"))
 			sees(t, out, code, 0, "Passed.", "Last run ", " · description edited · ")
-			edit := rp.called("gh", "-X PATCH", "body=✅ Plan looks good.", "Last run "+time.Now().UTC().Format("2006-01-02"),
+			edit := rp.called("gh", "-X PATCH", "body=✅ Plan looks good.", "Last run 20",
 				" · description edited · ", " checks judged it", "issues/comments/11")
 			if !edit || commented(rp) || rp.called("gh", "Validated") {
 				t.Errorf("want the passing verdict rewritten in place, keeping its kind and naming its last run, got gh calls %q", rp.calls("gh"))

@@ -21,7 +21,7 @@ posted comments and bodies
          2. THEN the exit code says whether it passes
 2. Denies a red post from Claude
    1. GIVEN Developer has Claude drafting a post in a fitness repo
-      1. WHEN Claude posts it
+      1. WHEN Claude tries posting it
          1. THEN a red comment or body is denied with its findings
 3. Replies once to a comment
    1. GIVEN Developer has a comment on GitHub
@@ -39,7 +39,7 @@ posted comments and bodies
 5. Shows one issue verdict
    1. GIVEN Developer has a labeled issue
       1. WHEN issue-check judges it
-         1. THEN one current verdict judges it by its kind's rules
+         1. THEN one current verdict applies its kind's rules
          2. THEN a listed cross-repo issue counts by its parent
          3. THEN an unreadable listed issue is info or a finding
          4. THEN a closed sub-issue rejudges its parent
