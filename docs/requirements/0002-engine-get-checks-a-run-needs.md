@@ -42,10 +42,10 @@ runs
       1. WHEN I run `fitness prefetch` or a command that needs every check
          1. THEN the bundle downloads before any check runs
 6. Runs a cached bundle offline
-   1. GIVEN Developer has no network
+   1. GIVEN Developer has a failing or stalling network
       1. WHEN I run fitness
          1. THEN a cached bundle runs
-         2. THEN each check of an uncached one says it could not be fetched
+         2. THEN each uncached check says it was not fetched
          3. THEN a restored bundle runs against the index its release embeds
 7. Prunes unused releases
    1. GIVEN Developer has a cache of unused releases

@@ -19,8 +19,10 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -350,6 +352,64 @@ func (b *indexedBundle) requests() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.tries
+}
+
+// cachedBundle is a repo pinning the bundle, and a cache a prefetch filled
+// with that bundle and a fresh index.
+func cachedBundle(t *testing.T) (b *indexedBundle, repo, cache string) {
+	t.Helper()
+	dir, _ := buildBundles(t)
+	b, repo, cache = serveIndexedBundle(t, dir), repoBundlePinned(t, pinnedBundle), t.TempDir()
+	b.record(t, cache)
+	out, code := runPinnedBundle(t, repo, cache, filepath.Join(t.TempDir(), "pids"), "prefetch")
+	sees(t, out, code, 0, "installed 3 checks in ")
+	return b, repo, cache
+}
+
+// indexEnding is what a server does after sending half the release index.
+type indexEnding int
+
+const (
+	// stalls sends nothing more and keeps the connection open.
+	stalls indexEnding = iota
+	// drops closes the connection.
+	drops
+)
+
+// wholeIndexes serves each body whole, one per read in order, and returns
+// the URL.
+func wholeIndexes(t *testing.T, bodies ...string) string {
+	t.Helper()
+	var reads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		read := int(reads.Add(1)) - 1
+		if read >= len(bodies) {
+			http.NotFound(w, req)
+			return
+		}
+		_, _ = w.Write([]byte(bodies[read]))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// cutIndex serves the first half of index, then the given ending. It
+// returns the URL, and a count of the reads so far.
+func cutIndex(t *testing.T, index []byte, ending indexEnding) (url string, asked func() int) {
+	t.Helper()
+	var reads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		reads.Add(1)
+		w.Header().Set("Content-Length", strconv.Itoa(len(index)))
+		_, _ = w.Write(index[:len(index)/2])
+		_ = http.NewResponseController(w).Flush()
+		if ending == drops {
+			panic(http.ErrAbortHandler)
+		}
+		<-req.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func() int { return int(reads.Load()) }
 }
 
 // repoBundlePinned is a repo pinning the bundle with config. Its files reach
