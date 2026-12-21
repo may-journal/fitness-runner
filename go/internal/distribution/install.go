@@ -95,7 +95,7 @@ func (i *Installer) archive(ctx context.Context, key, version, asset, digest str
 		return nil, err
 	}
 	if contentHash(data) != digest {
-		return nil, fmt.Errorf("checksum mismatch for %s", asset)
+		return nil, fmt.Errorf("%w for %s", ErrChecksum, asset)
 	}
 	if err := writeAtomic(path, data); err != nil {
 		return nil, err

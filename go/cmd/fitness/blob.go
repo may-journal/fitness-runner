@@ -68,7 +68,7 @@ func runBlob(argv []string) int {
 		report.Error("fitness --blob", err)
 		return usageExit
 	}
-	root, _, suite, err := blobConfig()
+	root, suite, err := blobSuite()
 	if err != nil {
 		report.Error("fitness --blob", err)
 		return 1
@@ -79,6 +79,16 @@ func runBlob(argv []string) int {
 		return usageExit
 	}
 	return judgeBlob(root, req, run, skipped, blobEnv(run, req.checks != nil))
+}
+
+// blobSuite is blobConfig's root and suite. A fetch that failed the run
+// instead returns why no pinned check judges the text.
+func blobSuite() (string, []string, error) {
+	if fetchFatal != nil {
+		return "", nil, fmt.Errorf("the checks the repo pins could not be fetched, so none judges the text: %w", fetchFatal)
+	}
+	root, _, suite, err := blobConfig()
+	return root, suite, err
 }
 
 // blobConfig returns the suite the repo's config and local checks leave, so a

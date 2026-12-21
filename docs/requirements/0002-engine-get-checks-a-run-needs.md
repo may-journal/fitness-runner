@@ -35,7 +35,7 @@ runs
    2. GIVEN none is cached
       1. WHEN I run fitness from a hook or a home with no cache
          1. THEN its checks run from the downloaded bundle
-         2. THEN a bundle failing its SHA-256 runs no check
+         2. THEN a tampered bundle fails it
          3. THEN a GitHub command reads the index once
 5. Downloads the whole bundle up front
    1. GIVEN Developer has a repo pinning the bundle
@@ -57,3 +57,4 @@ runs
       1. WHEN I run fitness
          1. THEN a 5xx is tried again
          2. THEN a 4xx fails at once
+         3. THEN it fails CI

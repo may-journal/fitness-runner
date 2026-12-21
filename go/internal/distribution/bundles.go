@@ -154,10 +154,14 @@ func (i *Installer) verifiedBundle(ctx context.Context, repo, tag, asset string)
 	return data, matching(data, err, want, asset)
 }
 
+// ErrChecksum marks a download whose bytes miss the SHA-256 its release
+// lists. A run then tells tampering from a network failure.
+var ErrChecksum = errors.New("checksum mismatch")
+
 // matching is err, else a mismatch when data's SHA-256 is not want.
 func matching(data []byte, err error, want, asset string) error {
 	if err == nil && contentHash(data) != want {
-		return fmt.Errorf("checksum mismatch for %s", asset)
+		return fmt.Errorf("%w for %s", ErrChecksum, asset)
 	}
 	return err
 }
