@@ -813,13 +813,15 @@ func oneRunPerThread(t *testing.T) {
 	workflows := filepath.Join("..", "..", ".github", "workflows")
 	reusable, err := os.ReadFile(filepath.Join(workflows, "comment-check-reusable.yml"))
 	mustDo(t, err)
-	caller, err := os.ReadFile(filepath.Join(workflows, "comment-check.yml"))
+	router, err := os.ReadFile(filepath.Join(workflows, "router.yml"))
+	mustDo(t, err)
+	caller, err := os.ReadFile(filepath.Join(workflows, "fitness-router.yml"))
 	mustDo(t, err)
 	for _, want := range []string{"runs-on: ubuntu-24.04-arm", "cancel-in-progress: true", "one-run-per-thread:",
 		"inputs.one-run-per-thread &&", "format('thread-{0}', github.event.issue.number || github.event.pull_request.number)",
-		"actions: read", "one-run-per-thread: true",
-		`run-name: "Comment check #${{ github.event.issue.number || github.event.pull_request.number }}"`} {
-		if !strings.Contains(string(reusable)+string(caller), want) {
+		"actions: read", "one-run-per-thread: ${{ inputs.one-run-per-thread }}", "one-run-per-thread: true",
+		"run-name: >-", "format('Comment check #{0}', github.event.issue.number || github.event.pull_request.number)"} {
+		if !strings.Contains(string(reusable)+string(router)+string(caller), want) {
 			t.Errorf("want one named run per issue or PR on a hosted runner, missing %q", want)
 		}
 	}

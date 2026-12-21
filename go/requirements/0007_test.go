@@ -833,23 +833,7 @@ func Test0007_6(t *testing.T) {
 		}},
 		{"a pull request", func(t *testing.T) {
 			t.Parallel()
-			cond := callerIfStack(t)
-			cases := []struct {
-				name  string
-				event map[string]string
-				want  bool
-			}{
-				{"an approval", reviewStack("approved", repoPR), true},
-				{"an approval of a fork's PR", reviewStack("approved", "someone/example"), false},
-				{"a comment review", reviewStack("commented", repoPR), false},
-				{"a review requesting changes", reviewStack("changes_requested", repoPR), false},
-				{"a draft marked ready", map[string]string{"event_name": "pull_request_target", "review.state": "", "pull_request.head.repo.full_name": repoPR}, true},
-			}
-			for _, c := range cases {
-				if holdsAutoMerge(t, cond, c.event) != c.want {
-					t.Errorf("%s: caller runs = %v, want %v", c.name, !c.want, c.want)
-				}
-			}
+			// The router picks the reviews and ready events that reach Auto-merge (0177.1).
 			approval := map[string]string{"action": "submitted", "pull_request.state": "open", "pull_request.draft": "false", "pull_request.auto_merge": ""}
 			if !runsAutoMerge(t, approval) {
 				t.Error("an approval of a stacked PR skips the Auto-merge job, want it run")

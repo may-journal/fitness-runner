@@ -1,0 +1,123 @@
+name: Router (reusable)
+
+# A repo's one caller hands this every event, and each job starts on its own
+# events and narrows the token. A job given a secret never builds a ref.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Optional source ref to compile for the jobs that get no secret; empty uses the pinned binary release.
+        type: string
+        default: ''
+      one-run-per-thread:
+        description: Keep one comment check run per issue or PR. The caller also grants actions read and gives each comment run the comment check run-name.
+        type: boolean
+        default: false
+    secrets:
+      AUTOMATION_APP_ID:
+        required: false
+      AUTOMATION_APP_KEY:
+        required: false
+      APPROVER_TOKEN:
+        required: false
+
+jobs:
+  # A new, edited, labeled, reopened or closed issue, or a dispatch that asks
+  # for it, which sweeps every open issue.
+  issue-check:
+    if: github.event_name == 'issues' || (github.event_name == 'workflow_dispatch' && github.event.inputs.check == 'issue-check')
+    permissions:
+      contents: read
+      issues: write
+    uses: may-journal/fitness-runner/.github/workflows/issue-check-reusable.yml@v1
+    with:
+      ref: ${{ inputs.ref }}
+
+  # A closed issue, which reopens when it closed with unchecked items.
+  close-check:
+    if: github.event_name == 'issues' && github.event.action == 'closed'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: may-journal/fitness-runner/.github/workflows/close-check-reusable.yml@v1
+    with:
+      ref: ${{ inputs.ref }}
+
+  # A comment, a submitted review or an edited review comment, or a dispatch
+  # that asks for it.
+  comment-check:
+    if: github.event_name == 'issue_comment' || github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment' || (github.event_name == 'workflow_dispatch' && github.event.inputs.check == 'comment-check')
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      # The newest run reads its workflow's run history to find a burst's cancelled runs.
+      actions: read
+    uses: may-journal/fitness-runner/.github/workflows/comment-check-reusable.yml@v1
+    with:
+      ref: ${{ inputs.ref }}
+      one-run-per-thread: ${{ inputs.one-run-per-thread }}
+
+  # Auto-merge on a ready draft, a base moved onto main, or an approval, for
+  # this repo's branches alone.
+  # It skips its own run's checks, so an approval waits here for its comment check.
+  auto-merge:
+    needs: comment-check
+    if: github.event.pull_request.head.repo.full_name == github.repository && ((github.event_name == 'pull_request' && (github.event.action == 'ready_for_review' || (github.event.action == 'edited' && github.event.changes.base && github.event.pull_request.base.ref == github.event.repository.default_branch))) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved')) && !cancelled() && needs.comment-check.result != 'failure'
+    permissions:
+      contents: read
+    uses: may-journal/fitness-runner/.github/workflows/auto-merge.yml@v1
+    # auto-merge.yml declares no secrets, so it takes the three this workflow
+    # was handed, and reads only the App's.
+    secrets: inherit
+
+  # The suite on a pull request stacked on another branch, which the ruleset
+  # skips. It builds the pull request's code, so it gets no secret, and
+  # comments each failed check's findings page as the ruleset suite does.
+  org-fitness:
+    if: github.event_name == 'pull_request' && github.event.action != 'ready_for_review' && github.event.pull_request.base.ref != github.event.repository.default_branch
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+    # A newer push or edit judges the pull request again, so it cancels the
+    # run it supersedes.
+    concurrency:
+      group: fitness-suite-stacked-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    uses: may-journal/fitness-runner/.github/workflows/ci-reusable.yml@v1
+    with:
+      pr-check: true
+      ref: ${{ inputs.ref }}
+      # The ruleset suite's runner rule: only a standard macos-* or xcode-*
+      # label from FITNESS_RUNS_ON counts.
+      runs-on: ${{ (startsWith(vars.FITNESS_RUNS_ON, 'macos-') || startsWith(vars.FITNESS_RUNS_ON, 'xcode-')) && !endsWith(vars.FITNESS_RUNS_ON, 'large') && vars.FITNESS_RUNS_ON || '' }}
+
+  # Dependabot writes none of what PR check asks for, so this completes its
+  # pull requests. It runs the pinned release, never a ref, since Dependabot's
+  # runs read the App secrets.
+  dependabot-pr:
+    if: github.event_name == 'pull_request' && github.event.action != 'edited' && github.event.action != 'ready_for_review' && github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: read
+    uses: may-journal/fitness-runner/.github/workflows/dependabot-pr-reusable.yml@v1
+    secrets:
+      AUTOMATION_APP_ID: ${{ secrets.AUTOMATION_APP_ID }}
+      AUTOMATION_APP_KEY: ${{ secrets.AUTOMATION_APP_KEY }}
+
+  # The approver approves a green Dependabot PR and the App turns on
+  # auto-merge. Only runs that read APPROVER_TOKEN approve, such as the one the
+  # App's changelog push starts.
+  dependabot-approve:
+    if: github.event_name == 'pull_request' && github.event.action != 'edited' && github.event.action != 'ready_for_review' && github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      statuses: read
+    uses: may-journal/fitness-runner/.github/workflows/dependabot-approve.yml@v1
+    secrets:
+      APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      AUTOMATION_APP_ID: ${{ secrets.AUTOMATION_APP_ID }}
+      AUTOMATION_APP_KEY: ${{ secrets.AUTOMATION_APP_KEY }}

@@ -40,7 +40,7 @@ events
       1. WHEN dupe-check judges it
          1. THEN it points to the first issue once
 6. Merges a ready pull request
-   1. GIVEN Developer has a ready PR or stack
+   1. GIVEN Developer has a ready or approved PR
       1. WHEN Auto-merge runs
          1. THEN it merges or comments why it waits
          2. THEN a stack merges once its last running check passes

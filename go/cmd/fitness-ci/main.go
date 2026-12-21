@@ -116,6 +116,10 @@
 // runs one fitness step from a pinned binary release, so consumers need no Go
 // toolchain. An explicit ref keeps the source-build path with GOPROXY=direct.
 //
+// router.yml calls them by event, so one caller can stand in for the per-check
+// callers below. This repo's .github/workflows/fitness-router.yml is that
+// caller.
+//
 // A repo's .github/workflows/pr-check.yml:
 //
 //	name: PR check
