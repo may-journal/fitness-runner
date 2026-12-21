@@ -50,7 +50,7 @@ func (g skipGroups) reasons() map[string]string {
 }
 
 // leftOut are the checks a run did not start. Skipped ones are grouped by
-// why, and a failed fetch maps the check to its info note.
+// why, and a failed fetch maps the check to the note its row shows.
 type leftOut struct {
 	skipped       skipGroups
 	failedFetches map[string]string
@@ -61,7 +61,9 @@ func (l leftOut) row(name string, why map[string]string) (render.Row, bool) {
 	if reason, ok := why[name]; ok {
 		return render.Row{Name: name, Ok: true, FilesChecked: -1, Skipped: reason}, true
 	}
-	if note, ok := l.failedFetches[name]; ok {
+	if note, ok := l.failedFetches[name]; ok && fetchFatal != nil {
+		return render.Row{Name: name, FilesChecked: -1, Errors: []string{note + "; this fails the run"}}, true
+	} else if ok {
 		return render.Row{Name: name, Ok: true, FilesChecked: -1, Info: []string{note}}, true
 	}
 	return render.Row{}, false

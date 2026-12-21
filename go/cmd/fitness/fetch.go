@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,7 +35,7 @@ func fetchMissingChecks(args []string) {
 		return
 	}
 	if missing := hookPins(args, missingPins(pins)); len(missing) > 0 {
-		installMissing(missing)
+		installMissing(missing, len(args) > 0 && args[0] == "hook")
 	}
 }
 
@@ -43,19 +44,33 @@ func fetchMissingChecks(args []string) {
 var pinsError error
 
 // installMissing installs every missing pin and hands the checks to the run.
-func installMissing(missing map[string]string) {
+// hook says a `fitness hook` command line asked for them.
+func installMissing(missing map[string]string, hook bool) {
 	dir, err := installPins(missing, false)
 	if err != nil {
 		pinsError = err
 		fmt.Fprintf(os.Stderr, "fitness: warning: could not install the checks the repo pins: %v; install them with `fitness-install --with-checks`\n", err)
 		noteFailedFetches(missing, err)
+		if failsRun(err, hook) {
+			fetchFatal = err
+		}
 		return
 	}
 	addFetched(dir)
 }
 
-// fetchFailures holds, by name, the info note of each pinned check the run
-// could not install. Its row then says why, and the run goes on.
+// fetchFatal is why the pinned checks that failed to install fail the run.
+// It is nil when their info rows let the run go on.
+var fetchFatal error
+
+// failsRun reports whether err, from installing the pinned checks, fails the
+// run. A bundle failing its SHA-256 does anywhere, any other failure in CI outside a hook.
+func failsRun(err error, hook bool) bool {
+	return errors.Is(err, distribution.ErrChecksum) || (inCI() && !hook && os.Getenv("FITNESS_INTERNAL_HOOK") == "")
+}
+
+// fetchFailures holds, by name, the note of each pinned check the run could
+// not install. Its row says why, as info, or failed when fetchFatal is set.
 var fetchFailures = map[string]string{}
 
 // noteFailedFetches notes why each missing pin was not installed.

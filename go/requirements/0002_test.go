@@ -371,9 +371,9 @@ func Test0002_4(t *testing.T) {
 			cache, pids := t.TempDir(), filepath.Join(t.TempDir(), "pids")
 			b.record(t, cache)
 			out, code := runPinnedBundle(t, repoBundlePinned(t, pinnedBundle), cache, pids, "--policy=external", "--all", checksBundles)
-			sees(t, out, code, 0, "check todo-free could not be fetched, so it judged nothing", "checksum mismatch")
-			if !strings.Contains(row(out, "todo-free"), "info") {
-				t.Errorf("a check that could not be fetched must be an info row, never a pass:\n%s", out)
+			sees(t, out, code, 1, "check todo-free could not be fetched, so it judged nothing", "checksum mismatch", "this fails the run")
+			if !strings.Contains(row(out, "todo-free"), "failed") {
+				t.Errorf("a check a tampered bundle kept out must be a failed row, never a pass:\n%s", out)
 			}
 			absentText(t, out, "todo.md: holds a TODO")
 			if _, err := os.Stat(pids); err == nil {
@@ -654,25 +654,33 @@ func describedAnew(t *testing.T, row, now, before string) {
 
 func Test0002_8(t *testing.T) {
 	cases{
-		{"a repo pinning the bundle none has cached, whose first download GitHub answers 504 or 404: a 5xx is tried again, a 4xx fails at once", func(t *testing.T) {
+		{"a repo pinning the bundle none has cached, whose first download GitHub answers 504 or 404: a 5xx is tried again, a 4xx fails at once, a CI run fails", func(t *testing.T) {
 			t.Parallel()
-			for status, want := range map[int][]string{
-				http.StatusGatewayTimeout: {"todo.md: holds a TODO", "failed in a way that may pass, so it tries again in 2s"},
-				http.StatusNotFound:       {"check todo-free could not be fetched, so it judged nothing", "HTTP 404"},
+			all := []string{"--policy=external", "--all", checksBundles}
+			ci := []string{"CI=true", "GITHUB_ACTIONS=true"}
+			for name, run := range map[string]struct {
+				status, code, tries int
+				env, args, want     []string
+			}{
+				// A bundle it cannot get leaves each check an info row, so locally only a TODO fails the run.
+				"504":       {http.StatusGatewayTimeout, 1, 2, nil, all, []string{"todo.md: holds a TODO", "failed in a way that may pass, so it tries again in 2s"}},
+				"404":       {http.StatusNotFound, 0, 1, nil, all, []string{"check todo-free could not be fetched, so it judged nothing", "HTTP 404"}},
+				"404 in CI": {http.StatusNotFound, 1, 1, ci, all, []string{"HTTP 404", "this fails the run"}},
+				// A hook a CI job runs still notes why and goes on.
+				"404 in a CI hook": {http.StatusNotFound, 0, 1, append(ci, "FITNESS_INTERNAL_HOOK=pre-commit"), all, []string{"HTTP 404", "could not be fetched, so it judged nothing"}},
 			} {
-				t.Run(strconv.Itoa(status), func(t *testing.T) {
+				t.Run(name, func(t *testing.T) {
 					t.Parallel()
 					dir, _ := buildBundles(t)
 					b := serveIndexedBundle(t, dir)
-					b.refused = status
+					b.refused = run.status
 					cache := t.TempDir()
 					b.record(t, cache)
-					out, code := runPinnedBundle(t, repoBundlePinned(t, pinnedBundle), cache, filepath.Join(t.TempDir(), "pids"), "--policy=external", "--all", checksBundles)
-					// A bundle it cannot get leaves each check an info row, so only a TODO fails the run.
-					sees(t, out, code, map[int]int{http.StatusGatewayTimeout: 1, http.StatusNotFound: 0}[status], want...)
-					tries := map[int]int{http.StatusGatewayTimeout: 2, http.StatusNotFound: 1}[status]
-					if got := b.requests(); got != tries {
-						t.Errorf("after HTTP %d the bundle must be asked for %d times, got %d:\n%s", status, tries, got, out)
+					env := append([]string{"FITNESS_CACHE_DIR=" + cache, "BUNDLE_PIDS=" + filepath.Join(t.TempDir(), "pids")}, run.env...)
+					out, code := runDiscovery(t, bundleDiscovery(t), repoBundlePinned(t, pinnedBundle), env, run.args...)
+					sees(t, out, code, run.code, run.want...)
+					if got := b.requests(); got != run.tries {
+						t.Errorf("after HTTP %d the bundle must be asked for %d times, got %d:\n%s", run.status, run.tries, got, out)
 					}
 				})
 			}
