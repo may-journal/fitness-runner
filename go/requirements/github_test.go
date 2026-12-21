@@ -739,31 +739,6 @@ func refusedStack(t *testing.T, rp replays, out string, code int, why, note stri
 	}
 }
 
-// callerStack is the caller that runs Auto-merge on ready and on reviews.
-const callerStack = "../../.github/workflows/auto-merge-on-ready.yml"
-
-// callerIfStack returns the caller's job-level condition, failing unless
-// it runs on submitted reviews.
-func callerIfStack(t *testing.T) string {
-	t.Helper()
-	raw, err := os.ReadFile(callerStack)
-	mustDo(t, err)
-	text := string(raw)
-	_, cond, ok := strings.Cut(text, "    if: ")
-	if !ok || !strings.Contains(text, "  pull_request_review:\n    types: [submitted]\n") {
-		t.Fatalf("%s does not run on submitted reviews behind a job-level if", callerStack)
-	}
-	cond, _, _ = strings.Cut(cond, "\n")
-	// holdsAutoMerge reads only event fields, so the repository is filled in here.
-	cond = strings.ReplaceAll(cond, "github.repository", `"`+repoPR+`"`)
-	return cond
-}
-
-// reviewStack is a submitted review event in state on a branch of repo.
-func reviewStack(state, repo string) map[string]string {
-	return map[string]string{"event_name": "pull_request_review", "review.state": state, "pull_request.head.repo.full_name": repo}
-}
-
 // actionsJob is one job as the run's job list prints it: conclusion, start
 // and end, tab-separated.
 func actionsJob(conclusion, start, end string) string {

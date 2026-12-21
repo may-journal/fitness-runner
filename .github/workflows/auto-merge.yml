@@ -2,7 +2,7 @@ name: Auto-merge
 # The org ruleset runs this workflow, public so private repos can call it, to
 # turn on squash auto-merge for each ready pull request. It uses the automation
 # App token because GitHub starts no workflows from GITHUB_TOKEN pushes, and
-# auto-merge-on-ready.yml adds the events the ruleset skips.
+# router.yml adds the events the ruleset skips.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -10,7 +10,7 @@ on:
   # Each of this repo's PR workflows that passes judges its stack again, so a
   # stack approved mid-run merges.
   workflow_run:
-    workflows: [Binary distribution, CI, Comment check, Fitness suite, PR check, PR check (reusable)]
+    workflows: [Binary distribution, CI, Fitness router, Fitness suite, PR check, PR check (reusable)]
     types: [completed]
 
 permissions:
@@ -19,10 +19,11 @@ permissions:
 jobs:
   auto-merge:
     # An open, ready PR needs it only without auto-merge or when reopened, since
-    # closing turns auto-merge off. Only a passing PR workflow run can ready a stack.
+    # closing turns auto-merge off. Only a passing PR workflow run can ready a
+    # stack, so a run on a push or an issue event starts no runner.
     if: >-
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event != 'push') ||
+      github.event.workflow_run.event != 'push' && github.event.workflow_run.event != 'issues') ||
       (github.event.pull_request.state == 'open' &&
       github.event.pull_request.draft == false &&
       (github.event.action == 'reopened' || github.event.pull_request.auto_merge == null))
