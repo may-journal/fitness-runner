@@ -497,6 +497,59 @@ func Test0002_6(t *testing.T) {
 			sees(t, out, code, 1, "read the fitness-checks release index", "so no check installs")
 			absentText(t, out, "todo.md: holds a TODO")
 		}},
+		{"a repo pinning the bundle, the bundle cached, and a release index that stalls partway", func(t *testing.T) {
+			t.Parallel()
+			b, repo, cache := cachedBundle(t)
+			b.recordAt(t, cache, b.index(t, versionBundles), time.Now().Add(-time.Hour))
+			url, _ := cutIndex(t, b.index(t, versionBundles), stalls)
+			out, code := runDiscovery(t, bundleReading(t, url, nil), repo, []string{"FITNESS_CACHE_DIR=" + cache}, "--policy=external", "--all", checksBundles)
+			sees(t, out, code, 1, "GitHub did not answer the check release index", "so this run works offline against the index cached", "todo.md: holds a TODO")
+		}},
+		{"a repo pinning the bundle, only the bundle cached, and a release index that stalls partway", func(t *testing.T) {
+			t.Parallel()
+			b, repo, cache := cachedBundle(t)
+			mustDo(t, os.Remove(filepath.Join(cache, "check-index.json")))
+			url, _ := cutIndex(t, b.index(t, versionBundles), stalls)
+			out, code := runDiscovery(t, bundleReading(t, url, b.index(t, versionBundles)), repo, []string{"FITNESS_CACHE_DIR=" + cache}, "--policy=external", "--all", checksBundles)
+			sees(t, out, code, 1, "so this run works offline against the index embedded in this release", "todo.md: holds a TODO")
+			if got := b.downloaded(); got != 1 {
+				t.Errorf("the cached bundle must run with no new download, got %d downloads:\n%s", got, out)
+			}
+		}},
+		{"a GitHub job with nothing cached, and a release index that stalls partway", func(t *testing.T) {
+			t.Parallel()
+			dir, _ := buildBundles(t)
+			b := serveIndexedBundle(t, dir)
+			url, _ := cutIndex(t, b.index(t, versionBundles), stalls)
+			env := []string{"FITNESS_CACHE_DIR=" + t.TempDir(), "CI=true", "GITHUB_ACTIONS=true"}
+			out, code := runDiscovery(t, bundleReading(t, url, b.index(t, versionBundles)), repoBundlePinned(t, pinnedBundle), env, "--policy=external", "--all", checksBundles)
+			sees(t, out, code, 1, "todo.md: holds a TODO")
+			if got := b.downloaded(); got != 1 {
+				t.Errorf("a GitHub job must download the bundle, got %d downloads:\n%s", got, out)
+			}
+		}},
+		{"a repo pinning the bundle, the bundle cached, and a connection dropped partway through each index read", func(t *testing.T) {
+			t.Parallel()
+			b, repo, cache := cachedBundle(t)
+			b.recordAt(t, cache, b.index(t, versionBundles), time.Now().Add(-time.Hour))
+			url, asked := cutIndex(t, b.index(t, versionBundles), drops)
+			out, code := runDiscovery(t, bundleReading(t, url, nil), repo, []string{"FITNESS_CACHE_DIR=" + cache}, "--policy=external", "--all", checksBundles)
+			sees(t, out, code, 1, "the check release index read failed in a way that may pass, so it tries again", "so this run works offline against the index cached", "todo.md: holds a TODO")
+			if got := asked(); got != 3 {
+				t.Errorf("a dropped index read must be tried 3 times, got %d:\n%s", got, out)
+			}
+		}},
+		{"a repo pinning the bundle, the bundle cached, and a release index GitHub sends whole but unusable", func(t *testing.T) {
+			t.Parallel()
+			b, repo, cache := cachedBundle(t)
+			b.recordAt(t, cache, b.index(t, versionBundles), time.Now().Add(-time.Hour))
+			runner := bundleReading(t, wholeIndexes(t, strings.Repeat(" ", 1<<20+1), "not JSON", `{"format": 2}`), nil)
+			for _, why := range []string{"download exceeds 1048576 bytes", "invalid character", "the check release index has format 2"} {
+				out, code := runDiscovery(t, runner, repo, []string{"FITNESS_CACHE_DIR=" + cache}, "--policy=external", "--all", checksBundles)
+				sees(t, out, code, 1, why, "so no check installs")
+				absentText(t, out, "works offline")
+			}
+		}},
 	}.run(t)
 }
 

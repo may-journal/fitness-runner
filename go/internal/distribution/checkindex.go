@@ -28,6 +28,9 @@ var errNoIndex = errors.New("fitness-checks publishes no release index")
 // errUnanswered marks an index read that got no answer from the network.
 var errUnanswered = errors.New("GitHub did not answer the check release index")
 
+// errCutOff marks an index read whose body stalled or dropped partway.
+var errCutOff = errors.New("the download stopped partway")
+
 // checkIndex is what fitness reads of the release index, format 1: each
 // released check, and the bundle holding them. Bundle is nil until one is.
 type checkIndex struct {
@@ -165,7 +168,8 @@ func publishedIndex(index checkIndex) error {
 }
 
 // fetchIndex reads the release index, trying again as retried allows and
-// refusing a format it does not know. A missing index is errNoIndex.
+// refusing a format it does not know. A missing index is errNoIndex, and one
+// still cut off after the tries is errUnanswered.
 func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
 	var index checkIndex
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, checkIndexURL, nil)
@@ -178,6 +182,10 @@ func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
 		index, err = indexAnswer(client, request)
 		return err
 	})
+	// Marked only after the tries, since retried never repeats an unanswered read.
+	if errors.Is(err, errCutOff) {
+		err = fmt.Errorf("%w: %w", errUnanswered, err)
+	}
 	return index, err
 }
 
@@ -200,8 +208,11 @@ func indexAnswer(client *http.Client, request *http.Request) (checkIndex, error)
 // decodeIndex reads a format 1 index from response.
 func decodeIndex(response *http.Response) (checkIndex, error) {
 	data, err := readBounded(response.Body, maxMetadataBytes)
-	if err != nil {
+	if errors.Is(err, errTooLarge) {
 		return checkIndex{}, fmt.Errorf("read the check release index: %w", err)
+	}
+	if err != nil {
+		return checkIndex{}, fmt.Errorf("%w: %w", errCutOff, err)
 	}
 	return decodeIndexBytes(data)
 }

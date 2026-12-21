@@ -1,3 +1,5 @@
+// cspell:ignore checkindex
+
 package requirements
 
 import (
@@ -187,16 +189,43 @@ func bundleEmbedding(t *testing.T, index []byte) string {
 // builtEmbedding builds command like bundleEmbedding.
 func builtEmbedding(t *testing.T, command string, index []byte) string {
 	t.Helper()
+	return builtReplacing(t, command, map[string][]byte{"embedded/index.json": index})
+}
+
+// indexURLLine is the source line naming where the runner reads the release
+// index. bundleReading points it at a test's own server.
+const indexURLLine = `const checkIndexURL = checksRoot + "/download/fitness-check-index/index.json"`
+
+// bundleReading builds the runner like bundleEmbedding, but reading the
+// release index from url, so a test decides how that read goes.
+func bundleReading(t *testing.T, url string, index []byte) string {
+	t.Helper()
+	source, err := os.ReadFile(filepath.Join("..", "internal", "distribution", "checkindex.go"))
+	mustDo(t, err)
+	if strings.Count(string(source), indexURLLine) != 1 {
+		t.Fatalf("checkindex.go must hold this line once, for the test to replace: %s", indexURLLine)
+	}
+	pointed := strings.Replace(string(source), indexURLLine, "const checkIndexURL = "+strconv.Quote(url), 1)
+	return builtReplacing(t, "fitness", map[string][]byte{"embedded/index.json": index, "checkindex.go": []byte(pointed)})
+}
+
+// builtReplacing builds command from source in a fresh folder with files of
+// the distribution package replaced, and returns the folder. A nil file is
+// left out of the build.
+func builtReplacing(t *testing.T, command string, files map[string][]byte) string {
+	t.Helper()
 	module, err := filepath.Abs("..")
 	mustDo(t, err)
-	replace := ""
-	if index != nil {
-		replace = filepath.Join(t.TempDir(), "index.json")
-		mustDo(t, os.WriteFile(replace, index, 0o600))
+	replaced := map[string]string{}
+	for name, data := range files {
+		path := ""
+		if data != nil {
+			path = filepath.Join(t.TempDir(), filepath.Base(name))
+			mustDo(t, os.WriteFile(path, data, 0o600))
+		}
+		replaced[filepath.Join(module, "internal", "distribution", filepath.FromSlash(name))] = path
 	}
-	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{
-		filepath.Join(module, "internal", "distribution", "embedded", "index.json"): replace,
-	}})
+	overlay, err := json.Marshal(map[string]any{"Replace": replaced})
 	mustDo(t, err)
 	file := filepath.Join(t.TempDir(), "overlay.json")
 	mustDo(t, os.WriteFile(file, overlay, 0o600))

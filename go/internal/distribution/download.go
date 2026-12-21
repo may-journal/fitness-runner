@@ -137,13 +137,16 @@ func size(bytes int64) string {
 	return fmt.Sprintf("%.1f MB", float64(bytes)/(1<<20))
 }
 
+// errTooLarge marks a download over its size limit, which no retry changes.
+var errTooLarge = errors.New("download exceeds")
+
 func readBounded(reader io.Reader, limit int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("download exceeds %d bytes", limit)
+		return nil, fmt.Errorf("%w %d bytes", errTooLarge, limit)
 	}
 	return data, nil
 }
