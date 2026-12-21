@@ -59,6 +59,7 @@ flowchart TB
         view[15 Draw findings before and after fix<br/>Req 0013]:::screen
         relations[(16 Relate code by its names<br/>Req 0014)]:::system
         cost[20 Show what fitness costs<br/>Req 0018]:::screen
+        template[(25 Hold docs to their template<br/>Req 0022)]:::system
     end
 
     subgraph github["On GitHub"]
@@ -113,6 +114,8 @@ flowchart TB
     single --> run
     judge -->|Y| router
     router --> actions
+    run -->|Z| template
+    template --> red
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -125,7 +128,7 @@ flowchart TB
     style github fill:#ffffff,stroke:#e2e8f0,color:#475569,stroke-width:1px
 ```
 
-Numbers match the callout table. System context: [01-system-context.md](01-system-context.md). Components: [03-components.md](03-components.md#resolve-check-specs-priority). Code: [04-code.md](04-code.md).
+Numbers match the callout table. System context: [01-system-context.md](01-system-context.md). Components: [03-components.md](03-components.md). Code: [04-code.md](04-code.md).
 
 | #   | Description                                                   | Type      | Why                                                                |
 | --- | ------------------------------------------------------------- | --------- | ------------------------------------------------------------------ |
@@ -142,7 +145,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 11  | Each case a requirement test runs, shared with the checks.    | System    | A requirement step ties to the case that proves it.                |
 | 12  | The `packages` setting naming a monorepo's package folders.   | System    | Every check gets the package roots from one setting.               |
 | 13  | Bash commands and issue titles handed to the checks they name. | System  | A rule lives in a check, and the runner only routes its input.     |
-| 14  | The run budget, the reuse proof and the CI speed reports.     | System    | Every run judges afresh, fast, and no PR is slower than main.      |
+| 14  | Each check and test's budget, the reuse proof and the CI speed reports.     | System    | Every run judges afresh, fast, and no PR is slower than main.      |
 | 15  | A failed check's findings page, from `fitness view` or CI.    | Screen    | Each flagged line sits beside its rule and the fix that cuts it.   |
 | 16  | The code view each name in the code reaches.                  | System    | A use ties to the declaration it means, even a nested one.         |
 | 17  | `pr-check` asking GitHub about a PR that says it is stacked.  | System    | A stacked PR sits in a native stack, so it merges in order.        |
@@ -153,6 +156,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 22  | A bundle a repo names, run in one process.                    | System    | One download and one process serve many checks.                    |
 | 23  | Fitness's own checks, downloaded as one bundle.             | System    | One verified download and one process serve every check.           |
 | 24  | `router.yml`, called by a repo's one caller workflow.         | System    | Each event starts only the checks it needs.                        |
+| 25  | The shared reader of a doc's sections, used by `doc-template`. | System  | Each fact stays in the place that owns it.                         |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -178,3 +182,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | W   | The repo names a bundle of checks.                            | Connector | Its checks download as one file and start as one process.          |
 | X   | The release index lists a bundle of the checks.               | Connector | Every install and run downloads it once, not each check.          |
 | Y   | An issue, comment or pull request event reaches the repo.     | Connector | One caller hands every event to the router.                        |
+| Z   | A doc holds a section its template lacks.                     | Connector | The refusal names the line, so nobody adds freeform pages.         |

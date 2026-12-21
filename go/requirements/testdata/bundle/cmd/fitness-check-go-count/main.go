@@ -1,5 +1,6 @@
 // Command fitness-check-go-count passes, counting the Go files it reaches
 // and noting the arguments it was given. It prints text of its own first.
+// It runs a tool that prints BUNDLE_TEST_LOG, as a test runner would.
 // Given --stdin alone, it notes whether stdin holds a body, as a body check
 // reads one.
 package main
@@ -7,6 +8,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	bundled "example.com/bundled"
@@ -19,6 +21,7 @@ func main() {
 		Run: func(_ string, args []string) (checkkit.Result, error) {
 			bundled.NotePID()
 			fmt.Println("go-count counted")
+			checkkit.Exec(exec.Command("printf", "%s", os.Getenv("BUNDLE_TEST_LOG")))
 			if len(args) == 1 && args[0] == "--stdin" {
 				info, err := os.Stdin.Stat()
 				return checkkit.Info(0, fmt.Sprintf("stdin piped: %t", err == nil && info.Mode()&os.ModeCharDevice == 0)), nil

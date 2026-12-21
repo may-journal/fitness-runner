@@ -603,8 +603,19 @@ type perfCheck struct {
 	Calls           []toolCall `json:"calls"`
 	CallMs          float64    `json:"callMs"`
 	CallProcessorMs float64    `json:"callCpuMs"`
+	UseCases        int        `json:"useCases"`
+	BudgetMs        int64      `json:"budgetMs"`
+	Tests           []perfTest `json:"tests"`
 	Reused          bool       `json:"reused"`
 	Cached          bool       `json:"cached"`
+}
+
+// perfTest is one test of a test runner, as the `--json` report lists it.
+type perfTest struct {
+	Name     string  `json:"name"`
+	Ms       float64 `json:"ms"`
+	UseCases int     `json:"useCases"`
+	BudgetMs int64   `json:"budgetMs"`
 }
 
 // toolCall is one tool call a check made, as the `--json` report lists it.
@@ -618,7 +629,6 @@ type toolCall struct {
 type perfReport struct {
 	Start       time.Time   `json:"start"`
 	ElapsedMs   int64       `json:"elapsedMs"`
-	RunMs       int64       `json:"runMs"`
 	RunnerBytes int64       `json:"runnerBytes"`
 	Checks      []perfCheck `json:"checks"`
 }
@@ -1084,7 +1094,7 @@ func docsSources(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	patterns := []string{"go/cmd/fitness/*.go", "go/cmd/fitness-check-*/*.go", "go/internal/selection/*.go", "go/pkg/conf/conf.go",
-		"go/docs/*.md", "go/docs/runner/*.md", "README.md", "docs/architecture/03-components.md", "fitness/generated/check"}
+		"go/docs/*.md", "go/docs/runner/*.md", "README.md", "fitness/generated/check"}
 	files := map[string]string{}
 	for _, pattern := range patterns {
 		paths, err := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(pattern)))
@@ -1096,23 +1106,6 @@ func docsSources(t *testing.T) string {
 	}
 	write(t, root, files)
 	return root
-}
-
-// editedMarkdown is the Markdown of this checkout that people edit: the
-// README, docs and go/docs, without the regions the generator writes.
-func editedMarkdown(t *testing.T) string {
-	t.Helper()
-	var b strings.Builder
-	for _, pattern := range []string{"README.md", "docs/*.md", "docs/*/*.md", "go/docs/*.md", "go/docs/runner/*.md"} {
-		paths, err := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(pattern)))
-		mustDo(t, err)
-		for _, path := range paths {
-			data, err := os.ReadFile(path)
-			mustDo(t, err)
-			b.WriteString(withoutRegions(string(data)))
-		}
-	}
-	return b.String()
 }
 
 // withoutRegions drops each region the generator writes from a Markdown

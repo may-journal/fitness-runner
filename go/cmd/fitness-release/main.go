@@ -82,6 +82,13 @@
 // copies the outputs into out and writes metadata for the checks. Verifiers
 // remain CI artifacts; consumers only need the installer.
 //
+// # Generated docs
+//
+// `go -C go generate ./cmd/fitness` writes the command line into fitness. It
+// also fills the marked regions of the llms page, the README and the config
+// topic. Edit the usage comment or the Markdown around a region, never the
+// region. The generated check fails a stale one.
+//
 // # Commands
 //
 // Invoke a helper with `go -C go run ./cmd/fitness-release COMMAND --root ..`.

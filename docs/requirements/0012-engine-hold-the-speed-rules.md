@@ -14,12 +14,13 @@ runs and pull requests
 
 ## Requirements
 
-1. Fails a run past its budget
-   1. GIVEN Developer has a repo whose `.fitnessrc.json` budget is `runBudgetMs`
-      1. WHEN a fitness run takes longer
-         1. THEN the run is red naming its time
-         2. THEN it says why the budget exists
-         3. THEN it names the next step
+1. Fails a check past its budget
+   1. GIVEN Developer has a check slower than its use cases allow
+      1. WHEN fitness runs locally
+         1. THEN the run is red naming its time against its budget
+         2. THEN `firstUseCaseMs` sets the budget of one use case
+         3. THEN `useCaseScalePct` sets what each extra use case adds
+         4. THEN it names the next step
 2. Fails a result no process judged
    1. GIVEN Developer has a check whose result is marked reused
       1. WHEN fitness runs it
@@ -37,17 +38,16 @@ runs and pull requests
          2. THEN it saves each run's report
          3. THEN it refuses a report that does not prove each check ran afresh
          4. THEN it runs perf-vs-main over the reports once the pinned checks hold it
-5. Records the run budget in CI
-   1. GIVEN Developer has a CI job whose run passes `runBudgetMs`
+5. Records the budgets in CI
+   1. GIVEN Developer has a CI job with a slow check
       1. WHEN fitness runs there
-         1. THEN the run prints its time
-         2. THEN the `--json` report records it
-         3. THEN the run stays green
-6. Leaves test runners out of the run budget
-   1. GIVEN Developer has a test runner that takes longer than `runBudgetMs`
-      1. WHEN a local fitness run passes every check
-         1. THEN the run stays green
-         2. THEN it prints the test runners' time
+         1. THEN the `--json` report records its budget
+         2. THEN the run stays green
+6. Judges each test of a test runner
+   1. GIVEN Developer has a slow test runner
+      1. WHEN fitness runs locally
+         1. THEN only a test past its own budget makes it red
+         2. THEN it names a runner that times no test
 7. Times tool calls apart
    1. GIVEN Developer has a check that waits on tool calls
       1. WHEN fitness runs it with `--json`

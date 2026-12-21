@@ -17,7 +17,6 @@
   "checkVersions": {
     "*": "v1"
   },
-  "runBudgetMs": 2000,
   "packages": [
     ".",
     "go/pkg/lang/golang",

@@ -42,7 +42,7 @@ Every check keeps its truth in docs that already exist. Read them in this order,
 
 ## Read the failure
 
-The error names the check, such as `doc-template`. Find it in [the checks index](../../docs/architecture/03-components.md).
+The error names the check, such as `doc-template`. `fitness list` names every check this repo runs.
 
 ## Read the check
 
@@ -56,7 +56,7 @@ Open [docs/requirements](../../docs/requirements) and search for the check name.
 
 ## Read the architecture
 
-Open [docs/architecture](../../docs/architecture) for where the check sits. [The check protocol](../../docs/architecture/03-components.md) explains how checks report.
+Open [docs/architecture](../../docs/architecture) for where the check sits. [The components view](../../docs/architecture/03-components.md) shows its parts, and [the check protocol](../../go/pkg/checkkit/doc.go) explains how checks report.
 
 ## Fix and rerun
 

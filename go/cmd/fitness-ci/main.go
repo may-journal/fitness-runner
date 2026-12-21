@@ -235,6 +235,16 @@
 // GITHUB_TOKEN changes. Its shaping, linking and reopen steps skip when no
 // release PR stays open. This repo releases through its own CI and Release
 // workflows instead.
+//
+// # Speed job
+//
+// The speed job of ci.yml runs main's fitness and the pull request's over every
+// file by turns, perfRuns times each. The perf-vs-main check compares the
+// medians, posts the table and fails a check slower than main.
+//
+// Each run's report stays 90 days in a fitness-performance artifact, which
+// `gh run download` fetches. The smoke job adds each release asset's size and
+// its install time.
 package main
 
 import (

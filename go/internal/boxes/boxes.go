@@ -1,5 +1,12 @@
 // Package boxes draws a `fitness --json` report as a static HTML diagram with
-// one box per check, as docs/architecture/03-components.md#box-diagram describes.
+// one box per check.
+//
+// A box's area is its check's share of the chosen measure: runtime, binary size
+// or error lines. A check may print several lines for one problem, so the last
+// counts lines. Checks with nothing to measure sit in equal small boxes below.
+//
+// CI writes the page beside the report in each fitness-performance artifact,
+// which `gh run download` fetches. It opens in any browser with no network.
 package boxes
 
 import (
@@ -19,13 +26,10 @@ import (
 type Report struct {
 	// Start is when the run began to start its checks, where ElapsedMs
 	// counts from.
-	Start     time.Time `json:"start"`
-	ElapsedMs int64     `json:"elapsedMs"`
-	// RunMs is the whole command's wall time less downloads and test runners
-	// past the fast checks, which the run budget judges outside CI.
-	RunMs       int64   `json:"runMs,omitempty"`
-	RunnerBytes int64   `json:"runnerBytes"`
-	Checks      []Check `json:"checks"`
+	Start       time.Time `json:"start"`
+	ElapsedMs   int64     `json:"elapsedMs"`
+	RunnerBytes int64     `json:"runnerBytes"`
+	Checks      []Check   `json:"checks"`
 }
 
 // Check is one check's cost: wall time, stage, whether its stage's total
@@ -39,6 +43,13 @@ type Check struct {
 	FilesChecked int    `json:"filesChecked"`
 	BinaryBytes  int64  `json:"binaryBytes"`
 	ErrorLines   int    `json:"errorLines"`
+	// UseCases counts the use cases the check judged, and BudgetMs is the
+	// most wall time they give it in a local run. A test runner has neither,
+	// since each of its Tests has its own.
+	UseCases int   `json:"useCases,omitempty"`
+	BudgetMs int64 `json:"budgetMs,omitempty"`
+	// Tests lists each test a test runner timed.
+	Tests []Test `json:"tests,omitempty"`
 	// Start and End are when the check's process started and ended, so the
 	// run's checks can be drawn on one timeline. A check that never started
 	// has neither.
@@ -65,6 +76,13 @@ type Check struct {
 	// this run. Either fails the run, as Unproven says.
 	Reused bool `json:"reused,omitempty"`
 	Cached bool `json:"cached,omitempty"`
+}
+
+// Test is one test's time and use cases, and the most wall time they give it
+// in a local run.
+type Test struct {
+	checkkit.TestRun
+	BudgetMs int64 `json:"budgetMs"`
 }
 
 // Parse decodes a report, refusing JSON that holds no checks, since a

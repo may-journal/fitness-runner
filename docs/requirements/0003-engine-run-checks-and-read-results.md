@@ -50,7 +50,7 @@ runs
 7. Explains itself from the code
    1. GIVEN AI agent has fitness installed
       1. WHEN it runs `fitness list` or `explain` or `docs` or `llms` or `--help`
-         1. THEN it explains each command from its comment
+         1. THEN each command comes from its usage comment
          2. THEN pages come from Markdown or doc comments
          3. THEN a test fails stale generated pages
          4. THEN it prints no em dash

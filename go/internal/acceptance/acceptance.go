@@ -87,11 +87,11 @@ func Example(t *testing.T, name string, files map[string]string) string {
 	return repo
 }
 
-// testBudgetMs is the run budget of an example whose Given sets none. Many
+// testBudgetMs is the first use case budget of an example whose Given sets none. Many
 // runs at once measure the machine, not the repo, and 0012.1 proves budgets.
 const testBudgetMs = 120000
 
-// roomyBudget sets runBudgetMs to testBudgetMs in repo's config unless it
+// roomyBudget sets firstUseCaseMs to testBudgetMs in repo's config unless it
 // sets one. A missing config, or one that is no JSON object, stays as written.
 func roomyBudget(t *testing.T, repo string) {
 	t.Helper()
@@ -102,10 +102,10 @@ func roomyBudget(t *testing.T, repo string) {
 	}
 	MustDo(t, err)
 	var config map[string]json.RawMessage
-	if json.Unmarshal(raw, &config) != nil || config == nil || config["runBudgetMs"] != nil {
+	if json.Unmarshal(raw, &config) != nil || config == nil || config["firstUseCaseMs"] != nil {
 		return
 	}
-	config["runBudgetMs"] = json.RawMessage(strconv.Itoa(testBudgetMs))
+	config["firstUseCaseMs"] = json.RawMessage(strconv.Itoa(testBudgetMs))
 	data, err := json.MarshalIndent(config, "", "  ")
 	MustDo(t, err)
 	MustDo(t, os.WriteFile(path, append(data, '\n'), 0o644))

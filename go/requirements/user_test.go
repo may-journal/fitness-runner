@@ -1,5 +1,15 @@
 // Package requirements proves docs/requirements as a user meets them: each test
 // runs the installer at FITNESS_INSTALL in a copied example repo.
+//
+// `make requirements` builds the candidate for this machine and runs the suite
+// against it. CI splits the suite over two jobs per platform with
+// tests/requirements-shard.sh.
+//
+// Three helpers in traps_test.go stage what hangs a real machine:
+// promptingTools, silentListener and generatedTree. To time every check on
+// large trees, run this, which logs milliseconds per check:
+//
+//	FITNESS_TREE_SIZES=10000,100000,500000 sh tests/requirements.sh -run 'Test0001_14$' -v -timeout 90m
 package requirements
 
 import (

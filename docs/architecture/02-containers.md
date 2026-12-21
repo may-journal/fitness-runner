@@ -79,14 +79,3 @@ Numbers on nodes and letters on arrows match the callout table. Each container n
 | G   | Developer runs `fitness-install`; the pre-commit hook runs the suite.                            | One documented one-liner installs or runs the suite.        |
 | H   | `fitness-release` builds and publishes the bundles.                                              | Release and install share one versioned artifact set.       |
 | I   | The runner finds each check folder, builds a Go one into its cache, and runs it as its own process. | Repo checks speak the protocol installed checks speak. |
-
-## Consumer setup
-
-| Setup                           | Config         | What runs                                         |
-| ------------------------------- | -------------- | ------------------------------------------------- |
-| Fitness binary on PATH          | None           | Every check; one that does not apply passes clean |
-| Above + per-check options       | Tune one check | Every check, the tuned one with your options      |
-
-There is no list of checks to keep in sync: each check detects whether its language, tool, config, or input is present. A leftover `checks` key is ignored with a one-line warning.
-
-Install and usage: [README.md](../../README.md). Artifacts ship through GitHub Releases and the public Go module proxy; see [fitness-release](../../go/cmd/fitness-release/README.md).

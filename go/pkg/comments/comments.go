@@ -1,5 +1,18 @@
 // Package comments reads the comment blocks of source files, so every check
 // reads them the same way.
+//
+// # Shared views
+//
+// A run of several checks reads each file once and shares two views of it in
+// the folder ViewsEnv names. The code view blanks each comment to spaces, so
+// lines and columns stay put. It keeps the directives a tool reads there. The
+// comment view holds each block as prose, beside the code it describes.
+//
+// Code checks read the first through CodeFile, so commented-out code never
+// counts. Prose checks read the second through Judge. A view counts only while
+// its file keeps its time, and a check run alone builds its own.
+//
+// A check that hands a whole file to a compiler or formatter uses neither.
 package comments
 
 import (

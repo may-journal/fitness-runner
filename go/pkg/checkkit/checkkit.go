@@ -1,4 +1,3 @@
-// Package checkkit is the contract between the runner and a check binary: its JSON result, its exit codes and its Main.
 package checkkit
 
 import (
@@ -31,6 +30,13 @@ type Result struct {
 	// ExecCombined. The entry point fills it in, so the runner can judge
 	// the check on its own processor time.
 	Calls []Call `json:"calls,omitempty"`
+	// UseCases counts the use cases the check judged, each of which adds to
+	// its time budget. Unset, the check has one.
+	UseCases int `json:"useCases,omitempty"`
+	// Tests lists each test a test runner ran, whose own times are judged
+	// instead of the runner's. The entry point fills it in from the output
+	// of the tools it ran through Exec or ExecCombined.
+	Tests []TestRun `json:"tests,omitempty"`
 }
 
 // Finding is one problem a check found.
@@ -162,7 +168,7 @@ type Describe struct {
 	// apply, such as package.json; empty needs none.
 	Needs string `json:"needs,omitempty"`
 	// Requires lists what the check needs beyond the documents it judges, and
-	// a run lacking one skips the check: docs/architecture/03-components.md lists when.
+	// a run lacking one skips the check and says why.
 	Requires []Requirement `json:"requires,omitempty"`
 	// MinFitness is the oldest fitness release, as major.minor.patch, that runs
 	// the check as written. An older one stops the run and names the upgrade.
@@ -335,11 +341,12 @@ func CheckOf(main func()) (c Check, ok bool) {
 // and exit code, as Main would print them. A panic or error gives info with
 // ExitInternal, and no Calls, since checks in one process share its calls.
 func RunCheck(c Check, root string, args []string) (Result, int) {
+	recordTestsOf(c)
 	result, err := safeRun(c, root, args)
 	if err != nil {
 		return Info(-1, err.Error()), ExitInternal
 	}
-	result = withExplain(result, c.Describe.Name)
+	result = withTests(c, withExplain(result, c.Describe.Name))
 	if result.Errors == nil {
 		result.Errors = []string{}
 	}
@@ -376,6 +383,7 @@ func runMain(c Check, argv []string, stdout *os.File) int {
 	if root == "" {
 		root = mustGetwd()
 	}
+	recordTestsOf(c)
 	result, err := safeRun(c, root, args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", c.Describe.Name, err)
@@ -384,7 +392,7 @@ func runMain(c Check, argv []string, stdout *os.File) int {
 		_ = enc.Encode(failed)
 		return ExitInternal
 	}
-	return emitResult(enc, withExplain(result, c.Describe.Name))
+	return emitResult(enc, withTests(c, withExplain(result, c.Describe.Name)))
 }
 
 // withExplain points each finding that names no explain command at the

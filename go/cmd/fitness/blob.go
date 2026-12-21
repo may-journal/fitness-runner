@@ -62,21 +62,21 @@ func hasBlobFlag(argv []string) bool {
 // runBlob runs the blob-capable checks on the text argv names, listing the
 // checks that need files as skipped. Beyond the repo's config, it never
 // reads repo files, the staged diff, or a PR, so findings come from the text.
-func runBlob(argv []string) int {
+func runBlob(argv []string) stageResult {
 	req, err := parseBlob(argv, os.Stdin)
 	if err != nil {
 		report.Error("fitness --blob", err)
-		return usageExit
+		return stageResult{code: usageExit}
 	}
 	root, suite, err := blobSuite()
 	if err != nil {
 		report.Error("fitness --blob", err)
-		return 1
+		return stageResult{code: 1}
 	}
 	run, skipped, err := blobChecks(suite, req.checks, req.as)
 	if err != nil {
 		report.Error("fitness --blob", err)
-		return usageExit
+		return stageResult{code: usageExit}
 	}
 	return judgeBlob(root, req, run, skipped, blobEnv(run, req.checks != nil))
 }
@@ -129,11 +129,11 @@ func configuredChecks(cfg *conf.Config) (string, []string, error) {
 
 // judgeBlob saves the text for --body-file, runs the checks with env, and
 // prints the summary naming skipped checks plus any --json report.
-func judgeBlob(root string, req blobRequest, checks []resolved, skipped skipGroups, env []string) int {
+func judgeBlob(root string, req blobRequest, checks []resolved, skipped skipGroups, env []string) stageResult {
 	file, err := metadata.WriteDocument(req.text, req.as)
 	if err != nil {
 		report.Error("fitness --blob", err)
-		return 1
+		return stageResult{code: 1}
 	}
 	defer os.Remove(file)
 	start := time.Now()
@@ -149,7 +149,7 @@ func judgeBlob(root string, req blobRequest, checks []resolved, skipped skipGrou
 	skipped.list(out)
 	listSkipped(out, "does not apply to this text", notApplying)
 	perf := perfFor(wantsPerf(req.perfPath), start, checks, outcomes, rows, totals.Ms)
-	return withPerfReport(req.perfPath, perf, finish(rows, found, perf, totals))
+	return stageResult{code: withPerfReport(req.perfPath, perf, finish(rows, found, perf, totals)), perf: perf, rows: rows, found: found}
 }
 
 // applying drops the checks that passed inert with zero files, such as

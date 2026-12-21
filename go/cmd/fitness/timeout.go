@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -94,24 +93,6 @@ func (t *runTotals) spend(start time.Time, checks []resolved, outcomes []outcome
 	for stage, end := range last {
 		t.spent[stage] += max(end.Sub(start), 0)
 	}
-	noteTests(start, last)
-}
-
-// testsTook and testsPast count, in nanoseconds, how long a run's test
-// runners took and how long they ran past its fast checks. The run budget
-// leaves the second out, since a test suite takes minutes by design.
-var testsTook, testsPast atomic.Int64
-
-// noteTests adds a pool's test runner time, given when each stage's last
-// check in the pool ended, to testsTook and testsPast.
-func noteTests(start time.Time, last map[string]time.Time) {
-	end, ran := last[checkkit.StageTests]
-	if !ran {
-		return
-	}
-	fast := cmp.Or(last[checkkit.StageFast], start)
-	testsTook.Add(int64(max(end.Sub(start), 0)))
-	testsPast.Add(int64(max(end.Sub(fast), 0)))
 }
 
 // stages lists each stage, the test runners first, as a run reports them.
