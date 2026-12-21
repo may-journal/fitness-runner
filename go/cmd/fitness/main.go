@@ -56,6 +56,45 @@
 //
 // No hook runs the full scan a pull request adds, so a red main never
 // blocks a commit or a push. `fitness --all` runs that scan locally.
+//
+// # Which checks run
+//
+// A name on the command line runs only that check. Otherwise every installed
+// check runs, less those pkg/lang/ignores leaves out and those an external
+// policy's checks or disabledChecks keys leave out. Under org policy each
+// check runs, so a repo fixes its findings instead.
+//
+// A name resolves to the repo's own check first, then local-branch, then an
+// installed fitness-check-<name>. The runner looks for that in
+// FITNESS_CHECKS_DIR, beside itself and on PATH. A check that is not
+// installed fails the run with its install command.
+//
+// requiredChecks and --require name checks that must judge. One that cannot
+// then fails the run, where any other shows info. Naming a check the run
+// leaves out fails the setup.
+//
+// # How a run ends
+//
+// Every check starts at once: first those that wait on GitHub, then the test
+// runners, then the rest. The fast checks share one 60s total and the test
+// runners one 450s total. Past a total the run stops that stage's checks and
+// names the slowest.
+//
+// Every run judges afresh, so no verdict outlives it. A result marked reused
+// or cached fails, as does one with no process start and end.
+//
+// `fitness --format=json` prints each check's findings for an agent. With
+// --json=<file> the run writes each check's time, span and tool calls, which
+// `fitness perf` prints and `fitness boxes` draws.
+//
+// # Pull requests
+//
+// A pull request run takes two stages. The first judges the changed files, and
+// the second scans every file and lists what it finds in unchanged ones. A
+// repo too large for that sets scopedPullRequests, which skips the second.
+//
+// A named check, --dir or a diff git cannot compute keeps one stage, so check
+// out with fetch-depth 0.
 package main
 
 import (
@@ -456,7 +495,7 @@ func runResult(argv []string) stageResult {
 		return stageResult{code: 1, err: err}
 	}
 	if hasBlobFlag(argv) {
-		return stageResult{code: runBlob(argv)}
+		return runBlob(argv)
 	}
 	return runSuite(argv)
 }
@@ -492,7 +531,7 @@ func runSelected(s setup, argv []string) stageResult {
 		return setupFailed(err)
 	}
 	if changed := pullRequestChanges(s, argv, env); len(changed) > 0 {
-		return stageResult{code: runStages(s, checks, env, changed)}
+		return runStages(s, checks, env, changed)
 	}
 	return runStage(s.root, s.perfPath, checks, passthrough, env, s.cleanup, &runTotals{}, true)
 }
@@ -529,9 +568,11 @@ func runChecks(root, perfPath string, checks []resolved, passthrough, env []stri
 }
 
 // stageResult is what one pass over the checks found: the exit code, the
-// table rows, and each row's findings. err is why a run could not set up.
+// table rows, each row's findings, and each check's cost. err is why a run
+// could not set up.
 type stageResult struct {
 	code  int
+	perf  perfReport
 	rows  []render.Row
 	found [][]checkkit.Finding
 	err   error
@@ -573,7 +614,7 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 		printJSON(rows, found, totals)
 	}
 	code := finish(rows, found, perf, totals)
-	return stageResult{code: withPerfReport(perfPath, perf, code), rows: rows, found: found}
+	return stageResult{code: withPerfReport(perfPath, perf, code), perf: perf, rows: rows, found: found}
 }
 
 // prepareRun drops the checks a commit leaves out and shares the

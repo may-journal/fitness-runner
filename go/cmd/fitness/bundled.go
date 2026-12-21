@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,17 +152,26 @@ func bundledDescribe(prog checkkit.Program) (checkkit.Describe, bool) {
 // from it, for each bundle that runs two or more. One check runs alone.
 func bundleGroups(checks []resolved) map[string][]int {
 	groups := map[string][]int{}
+	testing := map[string]bool{}
 	for i, c := range checks {
-		if sharesBundle(c) {
+		if sharesBundle(c) && !secondTestRunner(c, testing) {
 			groups[c.prog.Path] = append(groups[c.prog.Path], i)
 		}
 	}
-	for program, group := range groups {
-		if len(group) < 2 {
-			delete(groups, program)
-		}
-	}
+	maps.DeleteFunc(groups, func(_ string, group []int) bool { return len(group) < 2 })
 	return groups
+}
+
+// secondTestRunner reports whether c is a test runner whose bundle already
+// has one, which testing notes. It runs alone, so each process times the
+// tests of one runner.
+func secondTestRunner(c resolved, testing map[string]bool) bool {
+	if stageOf(c) != checkkit.StageTests {
+		return false
+	}
+	second := testing[c.prog.Path]
+	testing[c.prog.Path] = true
+	return second
 }
 
 // sharesBundle reports whether c runs in its bundle's process. A body check

@@ -5,6 +5,13 @@
 // reports as info. The package-level functions keep their older shape and
 // read a failure as empty. Every call runs under Deadline.
 //
+// Checks run with NoPrompt's variables, so git, ssh and gh fail at once rather
+// than wait for a password. A user's own ssh command or credential helper still
+// answers.
+//
+// On macOS /usr/bin/git only finds the real git, again on every call. When
+// PATH holds no other, the package finds the real one once and starts that.
+//
 // It also reads the Plan and Issue references in commit messages and PR
 // bodies, which runs no git.
 package gitx

@@ -1,6 +1,7 @@
 package requirements
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -13,23 +14,90 @@ import (
 
 func Test0012_1(t *testing.T) {
 	cases{
-		{"a check that takes 1.5 s, with `runBudgetMs` left at 1000, then set to 20000", func(t *testing.T) {
+		{"a check that takes 1.5 s with one use case, then with 101, 11 at a scale of 1, 1 at 20000 ms and 3 at 200 ms and a scale of 50", func(t *testing.T) {
 			t.Parallel()
-			slow := with(localCheck("pause", passing), map[string]string{"checks/fitness-check-pause": pauseCheck("1.5")})
-			repo := example(t, "happyRepo", slow)
-			// The example gives the suite's roomy budget, so this Given takes it back out.
-			commit(t, repo, map[string]string{".fitnessrc.json": slow[".fitnessrc.json"]}, "chore(config): keep the default budget")
-			out, code := fitness(t, repo, nil, "--policy=external", "--checks=pause")
-			sees(t, out, code, 1, "fitness run budget: the run took", "over its 1000 ms budget (runBudgetMs in .fitnessrc.json)",
-				"so every change gets judged at once", "Next: run fitness --json=run.json, then fitness perf run.json, and make the slowest check faster", "never raise runBudgetMs to pass")
-			roomy := with(slow, map[string]string{".fitnessrc.json": `{"localChecks": "checks", "runBudgetMs": 20000}` + "\n"})
-			out, code = fitness(t, example(t, "happyRepo", roomy), nil, "--policy=external", "--checks=pause")
+			out, code, c := budgetOf(t, 0, "")
+			sees(t, out, code, 1, "fitness budget: pause took", "with 1 use case, over its 1000 ms budget", "gets 1000 ms, plus 10% for each use case after the first (firstUseCaseMs and useCaseScalePct in .fitnessrc.json)",
+				"so a slow one is named and nobody waits or skips the run", "Next: make each one named above faster", "never raise either key to pass")
+			hasBudget(t, c, 1, 1000)
+			out, code, c = budgetOf(t, 101, "")
 			sees(t, out, code, 0)
-			if strings.Contains(out, "fitness run budget") {
-				t.Errorf("a run inside its budget must not fail it:\n%s", out)
+			hasBudget(t, c, 101, 11000)
+			out, code, c = budgetOf(t, 11, `"useCaseScalePct": 1, `)
+			sees(t, out, code, 1, "with 11 use cases, over its 1100 ms budget", "plus 1% for each use case after the first")
+			hasBudget(t, c, 11, 1100)
+			out, code, c = budgetOf(t, 1, `"firstUseCaseMs": 20000, `)
+			sees(t, out, code, 0)
+			hasBudget(t, c, 1, 20000)
+			out, code, c = budgetOf(t, 3, `"firstUseCaseMs": 200, "useCaseScalePct": 50, `)
+			sees(t, out, code, 1, "with 3 use cases, over its 400 ms budget", "gets 200 ms, plus 50%")
+			hasBudget(t, c, 3, 400)
+		}},
+		{"checks with two and eleven use cases, with both keys unset and at zero", func(t *testing.T) {
+			t.Parallel()
+			for _, scale := range []string{"", `"firstUseCaseMs": 0, "useCaseScalePct": 0, `} {
+				_, _, c := budgetOf(t, 2, scale)
+				hasBudget(t, c, 2, 1100)
+				_, _, c = budgetOf(t, 11, scale)
+				hasBudget(t, c, 11, 2000)
 			}
 		}},
+		{"a branch whose PR closes a Plan and an ordinary issue", func(t *testing.T) {
+			t.Parallel()
+			repo := branchRepo(t, nil)
+			pr := branchAnswer(t, repo, "test(app): add one file", prPR(11)+"\nCloses #12\n")
+			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr, issuePR(t, 11, planBody("- [x] Write the tests."), "Plan"), issuePR(t, 12, "An ordinary issue.", "bug"))})
+			_, report := selectedReport(t, repo, rp.env, "--checks=local-branch")
+			// The suite gives this example a first use case of 120000 ms.
+			hasBudget(t, reported(t, report, "local-branch"), 2, 132000)
+		}},
 	}.run(t)
+}
+
+// budgetOf runs a check that takes 1.5 s and reports
+// useCases, or none at 0, under config's extra keys. It returns what the run
+// printed, its exit code and the check's report entry.
+func budgetOf(t *testing.T, useCases int, config string) (string, int, perfCheck) {
+	t.Helper()
+	verdict := passing
+	if useCases > 0 {
+		verdict = fmt.Sprintf(`{"ok": true, "errors": [], "filesChecked": 1, "useCases": %d}`, useCases)
+	}
+	repo := tight(t, map[string]string{
+		".fitnessrc.json":            "{" + config + `"localChecks": "checks"}` + "\n",
+		"checks/fitness-check-pause": pauseCheck("1.5", verdict),
+	})
+	return budgetRun(t, repo, nil, "pause")
+}
+
+// tight is happyRepo with files, under their config or the defaults, without
+// the roomy budget the suite gives an example.
+func tight(t *testing.T, files map[string]string) string {
+	t.Helper()
+	repo := example(t, "happyRepo", files)
+	commit(t, repo, map[string]string{".fitnessrc.json": cmp.Or(files[".fitnessrc.json"], "{}\n")}, "chore(config): keep the budget the Given sets")
+	return repo
+}
+
+// budgetRun runs the check named check alone in repo under env. It returns
+// what the run printed, its exit code and the check's report entry.
+func budgetRun(t *testing.T, repo string, env []string, check string) (string, int, perfCheck) {
+	t.Helper()
+	record := filepath.Join(t.TempDir(), "fitness.json")
+	out, code := fitness(t, repo, env, "--policy=external", "--checks="+check, "--json="+record)
+	raw, err := os.ReadFile(record)
+	mustDo(t, err)
+	var report perfReport
+	mustDo(t, json.Unmarshal(raw, &report))
+	return out, code, reported(t, report, check)
+}
+
+// hasBudget fails unless the report gives c useCases and budgetMs.
+func hasBudget(t *testing.T, c perfCheck, useCases int, budgetMs int64) {
+	t.Helper()
+	if c.UseCases != useCases || c.BudgetMs != budgetMs {
+		t.Errorf("want the report to give %s %d use cases and a %d ms budget, got %+v", c.Name, useCases, budgetMs, c)
+	}
 }
 
 func Test0012_2(t *testing.T) {
@@ -90,9 +158,10 @@ func Test0012_3(t *testing.T) {
 	}.run(t)
 }
 
-// pauseCheck is a local check named pause that waits seconds, then passes.
-func pauseCheck(seconds string) string {
-	return "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\": \"pause\"}'; exit 0; }\nsleep " + seconds + "\necho '" + passing + "'\n"
+// pauseCheck is a local check named pause that waits seconds, then prints
+// verdict.
+func pauseCheck(seconds, verdict string) string {
+	return "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\": \"pause\"}'; exit 0; }\nsleep " + seconds + "\necho '" + verdict + "'\n"
 }
 
 func Test0012_4(t *testing.T) {
@@ -198,25 +267,15 @@ func judgeSpeed(t *testing.T, pinned bool, exit int) (ciRun, string) {
 
 func Test0012_5(t *testing.T) {
 	cases{
-		{"the same 1.5 s check with `runBudgetMs` at 1000, in a CI job and in a terminal, each writing `--json`", func(t *testing.T) {
+		{"a 1.5 s check with one use case, in a CI job of either kind", func(t *testing.T) {
 			t.Parallel()
-			slow := with(localCheck("pause", passing), map[string]string{"checks/fitness-check-pause": pauseCheck("1.5")})
-			for _, env := range [][]string{{"CI=true"}, {"GITHUB_ACTIONS=true"}, nil} {
-				repo := example(t, "happyRepo", slow)
-				commit(t, repo, map[string]string{".fitnessrc.json": slow[".fitnessrc.json"]}, "chore(config): keep the default budget")
-				record := filepath.Join(t.TempDir(), "fitness.json")
-				out, code := fitness(t, repo, env, "--policy=external", "--checks=pause", "--json="+record)
-				if env == nil {
-					sees(t, out, code, 1, "over its 1000 ms budget")
-				} else {
-					sees(t, out, code, 0, "fitness: the run took", "against its 1000 ms budget", "CI records it and fails nothing")
-				}
-				var report perfReport
-				raw, err := os.ReadFile(record)
-				mustDo(t, err)
-				mustDo(t, json.Unmarshal(raw, &report))
-				if report.RunMs < 1500 {
-					t.Errorf("with %v the report must record the run's wall time as runMs, got %d", env, report.RunMs)
+			slow := with(localCheck("pause", passing), map[string]string{"checks/fitness-check-pause": pauseCheck("1.5", passing)})
+			for _, env := range []string{"CI=true", "GITHUB_ACTIONS=true"} {
+				out, code, c := budgetRun(t, tight(t, slow), []string{env}, "pause")
+				sees(t, out, code, 0, "fitness: pause took", "with 1 use case, over its 1000 ms budget", "CI records these times and fails nothing")
+				hasBudget(t, c, 1, 1000)
+				if c.Ms < 1500 {
+					t.Errorf("with %s the report must record the check's time, got %d ms", env, c.Ms)
 				}
 			}
 		}},
@@ -241,29 +300,78 @@ func timedByTurns(t *testing.T, config string, runs int) {
 	}
 }
 
+// swiftLog, xcodeLog, goLog and vitestLog are lines real test runs printed,
+// their names shortened. Each holds one test past its budget and one inside.
+const (
+	swiftLog = `✔ Test test0004_3(_:) with 9 test cases passed after 2.205 seconds.
+✔ Test test0002_4(_:) with 3 test cases passed after 1.002 seconds.
+✔ Suite GridTests passed after 2.411 seconds.
+✔ Test run with 59 tests in 15 suites passed after 44.182 seconds.`
+	xcodeLog = `Test Case '-[AppSystemRequirements.JoinTests test0005_1]' passed (11.348 seconds).
+Test Case '-[AppRequirements.JoinTests test0005_2]' passed (0.161 seconds).`
+	goLog = `=== RUN   Test0069_4
+--- PASS: Test0069_4 (4.60s)
+    --- PASS: Test0069_4/a_check (1.10s)
+        --- PASS: Test0069_4/a_check/twice (1.10s)
+    --- PASS: Test0069_4/a_test (3.50s)
+--- PASS: Test0069_1 (0.22s)`
+	vitestLog = ` ✓ tests/ab.test.ts > 0009 A/B Tests > 0009.1 the service lists the test 1203ms
+ ✓ tests/ab.test.ts > 0009 A/B Tests > 0009.2 the service lists none 1ms`
+)
+
 func Test0012_6(t *testing.T) {
 	cases{
-		{"a test runner that takes 3 s beside a fast check, with `runBudgetMs` at 1400", func(t *testing.T) {
+		{"a Go check that runs a test tool through checkkit.Exec, as Swift Testing, XCTest, go test and Vitest print it", func(t *testing.T) {
 			t.Parallel()
-			// 1400 ms leaves a loaded machine room to start, so only the runner's time could pass it.
-			suite := map[string]string{
-				".fitnessrc.json":            `{"localChecks": "checks", "runBudgetMs": 1400}` + "\n",
-				"checks/fitness-check-suite": suiteCheck("3"),
-				"checks/fitness-check-pause": pauseCheck("0"),
+			for log, want := range map[string][]string{
+				swiftLog:  {"test test0004_3(_:) in suite took 2205 ms with 9 use cases, over its 1800 ms budget"},
+				xcodeLog:  {"test -[AppSystemRequirements.JoinTests test0005_1] in suite took 11348 ms with 1 use case, over its 1000 ms budget"},
+				goLog:     {"test Test0069_4 in suite took 4600 ms with 2 use cases, over its 1100 ms budget"},
+				vitestLog: {"0009.1 the service lists the test in suite took 1203 ms with 1 use case, over its 1000 ms budget"},
+			} {
+				out, code, c := budgetRun(t, tight(t, toolCheck(t, "suite", log)), nil, "suite")
+				sees(t, out, code, 1, append(want, "Next: make each one named above faster")...)
+				if n := strings.Count(out, "fitness budget:"); n != 1 || len(c.Tests) != 2 {
+					t.Errorf("want 2 tests reported and 1 past its budget, got %d past and %+v:\n%s", n, c.Tests, out)
+				}
 			}
-			repo := example(t, "happyRepo", suite)
-			out, code := fitness(t, repo, nil, "--policy=external", "--checks=suite,pause")
-			sees(t, out, code, 0, "fitness: the test runners took", "which runBudgetMs in .fitnessrc.json leaves out")
-			if strings.Contains(out, "fitness run budget") {
-				t.Errorf("a slow test runner failed the run budget:\n%s", out)
+		}},
+		{"a test runner that takes 1.5 s, whose tests keep their budgets, and one that times no test", func(t *testing.T) {
+			t.Parallel()
+			kept := `{"ok": true, "errors": [], "filesChecked": 1, "tests": [{"name": "adds", "ms": 900, "useCases": 1}, {"name": "sorts", "ms": 1900, "useCases": 11}]}`
+			out, code, c := budgetRun(t, tight(t, suiteCheck(kept)), nil, "suite")
+			sees(t, out, code, 0)
+			if len(c.Tests) != 2 || c.Tests[0].BudgetMs != 1000 || c.Tests[1].BudgetMs != 2000 || c.Tests[1].UseCases != 11 {
+				t.Errorf("want each test's use cases and budget in the report, got %+v", c.Tests)
 			}
+			out, code, _ = budgetRun(t, tight(t, suiteCheck(passing)), nil, "suite")
+			sees(t, out, code, 0, "fitness: no budget judged suite, whose output times no single test")
+			// Without -v, go test prints only the case that failed.
+			quiet := "--- FAIL: Test0069_4 (4.60s)\n    --- FAIL: Test0069_4/a_check (1.10s)\nFAIL"
+			out, code, _ = budgetRun(t, tight(t, toolCheck(t, "suite", quiet)), nil, "suite")
+			sees(t, out, code, 0, "fitness: no budget judged suite")
+		}},
+		{"a bundle whose test runner runs a test tool in the process its checks share", func(t *testing.T) {
+			t.Parallel()
+			dir, _ := buildBundles(t)
+			pids := filepath.Join(t.TempDir(), "pids")
+			env := envBundles(serveBundles(t, dir, false), t.TempDir(), pids, "BUNDLE_TEST_LOG="+swiftLog)
+			repo := repoBundlesNamed(t)
+			config := `{"firstUseCaseMs": 1000, "checkVersions": {"todo-free": "v1"}, "bundles": [{"repo": "` + repoBundles + `", "version": "` + versionBundles + `"}]}`
+			write(t, repo, map[string]string{".fitnessrc.json": config})
+			out, code := runBundles(t, repo, env, checksBundles)
+			sees(t, out, code, 1, "test test0004_3(_:) in go-count took 2205 ms with 9 use cases, over its 1800 ms budget")
+			oneProcessBundles(t, pids, out)
 		}},
 	}.run(t)
 }
 
-// suiteCheck is a test runner that passes after seconds.
-func suiteCheck(seconds string) string {
-	return "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\": \"suite\", \"stage\": \"tests\"}'; exit 0; }\nsleep " + seconds + "\necho '" + passing + "'\n"
+// suiteCheck is a repo whose test runner takes 1.5 s, then prints verdict.
+func suiteCheck(verdict string) map[string]string {
+	return map[string]string{
+		".fitnessrc.json":            `{"localChecks": "checks"}` + "\n",
+		"checks/fitness-check-suite": "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\": \"suite\", \"stage\": \"tests\"}'; exit 0; }\nsleep 1.5\necho '" + verdict + "'\n",
+	}
 }
 
 func Test0012_7(t *testing.T) {
@@ -309,24 +417,42 @@ func shellTimed(call toolCall) bool {
 // toolCalls is how many busy tool calls toolCallsCheck makes.
 const toolCalls = 3
 
-// toolCallsCheck is a repo whose Go check, built cold on this checkout's
-// SDK, runs toolCalls busy shell loops through checkkit.Exec and passes.
-// A fresh folder in its source keeps it from reusing an older SDK's build.
+// toolCallsCheck is a repo whose Go check runs toolCalls busy shell loops
+// through checkkit.Exec and passes.
 func toolCallsCheck(t *testing.T) map[string]string {
+	t.Helper()
+	return builtCheck(t, "tool-calls", "",
+		fmt.Sprintf("\tfor range %d {\n", toolCalls)+
+			"\t\tif o := checkkit.Exec(exec.Command(\"sh\", \"-c\", \"i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done\")); o.Err != nil {\n"+
+			"\t\t\treturn check.Result{}, o.Err\n\t\t}\n\t}\n"+
+			"\treturn check.Pass(0), nil\n", toolImports...)
+}
+
+// toolCheck is a repo whose Go test runner, name, runs a tool that prints
+// log through checkkit.Exec, and passes.
+func toolCheck(t *testing.T, name, log string) map[string]string {
+	t.Helper()
+	return builtCheck(t, name, "Tests: true, ",
+		fmt.Sprintf("\to := checkkit.Exec(exec.Command(\"printf\", \"%%s\", %q))\n", log)+
+			"\treturn check.Pass(1), o.Err\n", toolImports...)
+}
+
+// toolImports are the packages a check that runs a tool imports.
+var toolImports = []string{"os/exec", "github.com/may-journal/fitness-runner/go/pkg/checkkit"}
+
+// builtCheck is a repo whose Go check runs body, with fields added to its
+// check.Check and imports beside the SDK. A fresh folder in its source makes it build on this SDK.
+func builtCheck(t *testing.T, name, fields, body string, imports ...string) map[string]string {
 	t.Helper()
 	sdk, err := filepath.Abs("..")
 	mustDo(t, err)
 	return map[string]string{
 		"fitness/go.mod": "module example.com/repo/fitness\n\ngo 1.26\n\nrequire github.com/may-journal/fitness-runner/go v0.0.0\n\n" +
 			"replace github.com/may-journal/fitness-runner/go => " + sdk + "\n",
-		"fitness/tool-calls/README.md": "# Tool calls\n\nSpends its time in tool calls, and passes.\n",
-		"fitness/tool-calls/main.go": "// Package main spends its time in tool calls, built from " + t.TempDir() + ".\npackage main\n\n" +
-			"import (\n\t\"os/exec\"\n\n\t\"github.com/may-journal/fitness-runner/go/check\"\n\t\"github.com/may-journal/fitness-runner/go/pkg/checkkit\"\n)\n\n" +
-			"var rule = check.Check{Run: func(*check.Context) (check.Result, error) {\n" +
-			fmt.Sprintf("\tfor range %d {\n", toolCalls) +
-			"\t\tif o := checkkit.Exec(exec.Command(\"sh\", \"-c\", \"i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done\")); o.Err != nil {\n" +
-			"\t\t\treturn check.Result{}, o.Err\n\t\t}\n\t}\n" +
-			"\treturn check.Pass(0), nil\n}}\n\n" +
+		"fitness/" + name + "/README.md": "# A Tool Check\n\nRuns tools, and passes.\n",
+		"fitness/" + name + "/main.go": "// Package main runs tools, built from " + t.TempDir() + ".\npackage main\n\n" +
+			"import (\n\t\"" + strings.Join(append(imports, "github.com/may-journal/fitness-runner/go/check"), "\"\n\t\"") + "\"\n)\n\n" +
+			"var rule = check.Check{" + fields + "Run: func(ctx *check.Context) (check.Result, error) {\n" + body + "}}\n\n" +
 			"func main() { check.Main(rule) }\n",
 	}
 }

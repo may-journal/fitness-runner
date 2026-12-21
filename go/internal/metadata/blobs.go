@@ -189,18 +189,24 @@ type linkedIssue struct {
 	labels []string
 }
 
-// prLinks judges what a PR points at: its title, changelog entry, closing
-// keywords, and the checklist of each issue it closes.
+// prLinks judges a PR's title, changelog entry and closing keywords, and the
+// checklist of each issue it closes, side by side.
 func prLinks(t target, gh aftereffect.Client, b blobChecker) []string {
-	errs := b.errorsOf("semantic-commit", "--message", t.Title)
-	errs = append(errs, changelogErrors(t, gh)...)
+	title := beside(func() []string { return b.errorsOf("semantic-commit", "--message", t.Title) })
+	entry := beside(func() []string { return changelogErrors(t, gh) })
 	closed, readErrs := readIssues(b.closedIssues(t.Body), gh)
-	errs = append(errs, readErrs...)
+	unfinished := beside(func() []string { return checklistErrors(closed, b) })
 	required := requiredClosures(closed, b)
 	if len(readErrs) > 0 {
 		required = nil // a failed read leaves the closed list incomplete, so no closure is judged
 	}
-	errs = append(errs, closesErrors(t.Body, required, b)...)
+	closes := closesErrors(t.Body, required, b)
+	return slices.Concat(title(), entry(), readErrs, closes, unfinished())
+}
+
+// checklistErrors judges the checklist of each issue the PR closes.
+func checklistErrors(closed []linkedIssue, b blobChecker) []string {
+	var errs []string
 	for _, i := range closed {
 		for _, e := range b.judge(issuePath(b.root, i.labels), []string{"issue-checklist"}, i.body) {
 			errs = append(errs, fmt.Sprintf("PR closes #%d, which has an %s; tick it once it is done, or stop closing #%d", i.number, e, i.number))

@@ -39,6 +39,7 @@ func Exec(cmd *exec.Cmd) Outcome {
 	cmd.Stderr = tee(cmd.Stderr, &stderr)
 	o := outcome(timed(cmd))
 	o.Stdout, o.Stderr = stdout.String(), stderr.String()
+	recordTests(cmd.Path, o.Stdout+"\n"+o.Stderr)
 	return o
 }
 
@@ -49,6 +50,7 @@ func ExecCombined(cmd *exec.Cmd) Outcome {
 	cmd.Stdout, cmd.Stderr = &combined, &combined
 	o := outcome(timed(cmd))
 	o.Stdout = combined.String()
+	recordTests(cmd.Path, o.Stdout)
 	return o
 }
 

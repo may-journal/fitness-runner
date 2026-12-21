@@ -1,4 +1,8 @@
 // Package conf loads the repository's .fitnessrc.json, giving each check a typed section for its own keys (go/docs/config.md).
+//
+// A check lists the keys it reads in the config field of its `--describe`
+// line, which KeysOf builds from its options struct. One check owns each key,
+// so two that declare one fail `fitness config`.
 package conf
 
 import (
@@ -48,10 +52,12 @@ type Config struct {
 	// folders, so each check judges every package on its own. Unset, the
 	// repo root is the one package, and a glob matching no folder fails.
 	Packages []string `json:"packages"`
-	// RunBudgetMs is the most wall time, in milliseconds, a `fitness` run
-	// may take before it fails, so a slow suite shows at once. It counts the
-	// whole run, but not the time spent downloading checks.
-	RunBudgetMs int `json:"runBudgetMs"`
+	// FirstUseCaseMs is the time budget, in milliseconds, of a check or test
+	// with one use case. A local run fails when one runs past its budget.
+	FirstUseCaseMs int `json:"firstUseCaseMs"`
+	// UseCaseScalePct is the percent of firstUseCaseMs each use case after
+	// the first adds to a budget.
+	UseCaseScalePct int `json:"useCaseScalePct"`
 	// PerfRuns is how many runs each side of the pull request speed job
 	// takes, by turns, for the perf-vs-main check to compare.
 	PerfRuns int `json:"perfRuns"`
@@ -142,7 +148,8 @@ var source []byte
 var Defaults = func() Config {
 	var c Config
 	c.Policy = "org"
-	c.RunBudgetMs = 1000
+	c.FirstUseCaseMs = 1000
+	c.UseCaseScalePct = 10
 	c.PerfRuns = 5
 	c.HookLog = HookLog{RotateBytes: 4 << 20, ErrorBytes: 2000, CharsPerToken: 4,
 		WaitCommands: []string{"gh run watch", "gh pr checks --watch"}, CostDays: 7}
@@ -233,7 +240,8 @@ func Speed(root string) (Config, error) {
 	if cfg == nil {
 		return speed, nil
 	}
-	speed.RunBudgetMs = positive(cfg.RunBudgetMs, speed.RunBudgetMs)
+	speed.FirstUseCaseMs = positive(cfg.FirstUseCaseMs, speed.FirstUseCaseMs)
+	speed.UseCaseScalePct = positive(cfg.UseCaseScalePct, speed.UseCaseScalePct)
 	speed.PerfRuns = positive(cfg.PerfRuns, speed.PerfRuns)
 	return speed, nil
 }

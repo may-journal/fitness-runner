@@ -1,6 +1,13 @@
 // Package walkfs lists a repo's files by extension for the fitness checks.
 // Inside a git repo it lists tracked files still on disk; outside one it walks
 // every file except .git. No ignore list removes a file.
+//
+// A run of several checks lists the tracked files once, in the file
+// TrackedFilesEnv names. A check uses that list only for the same root and an
+// unchanged git index, and otherwise lists its own files.
+//
+// A file ScanFiles cannot read is skipped and named as info. A setting that
+// leaves files out, such as cspell's ignorePaths, fails the run.
 package walkfs
 
 import (

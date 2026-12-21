@@ -294,15 +294,20 @@ const unlabeledKind = "Unlabeled issue"
 
 // judge runs the declared checks on the target's body and its links.
 func (c ghCommand) judge(t target, gh aftereffect.Client, b blobChecker) []string {
-	if c.args != nil {
-		b.extra = c.args(t, gh)
-	}
-	errs := b.judge(c.docOf(b.root, t), c.checks, t.Body)
+	errs := c.judgeBody(t, gh, b)
 	if c.links != nil {
 		b.judged = nil // checks on linked issues judge them, not t
 		errs = append(errs, c.links(t, gh, b)...)
 	}
 	return errs
+}
+
+// judgeBody runs the declared checks on the target's body.
+func (c ghCommand) judgeBody(t target, gh aftereffect.Client, b blobChecker) []string {
+	if c.args != nil {
+		b.extra = c.args(t, gh)
+	}
+	return b.judge(c.docOf(b.root, t), c.checks, t.Body)
 }
 
 // docOf is the virtual path c's checks judge t's body at.

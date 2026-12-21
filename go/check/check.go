@@ -63,7 +63,7 @@
 // saying so on stderr, then runs only that check. Later runs reuse the build
 // until the Go source, `go.mod`, `go.sum`, Go or fitness changes. A machine
 // without Go fails the run, naming where to get Go. Main speaks the check
-// protocol (docs/architecture/03-components.md) and reports a panic as info.
+// protocol (go/pkg/checkkit) and reports a panic as info.
 //
 // # Unit-test a check
 //

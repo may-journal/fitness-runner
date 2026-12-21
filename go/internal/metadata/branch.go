@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/internal/report"
@@ -43,6 +44,7 @@ func LocalBranch(root string, args []string) (checkkit.Result, error) {
 		result.Errors = append(result.Errors, next.Errors...)
 		result.Info = append(result.Info, next.Info...)
 		result.FilesChecked += next.FilesChecked
+		result.UseCases += next.UseCases
 	}
 	result.Ok = len(result.Errors) == 0
 	return result, nil
@@ -88,6 +90,10 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, pu
 	gh := clients.get(ctx, repo)
 	seedClosing(ctx, pr.Closing, repo, clients)
 	b := blobChecker{root: root}
+	// One body check may read GitHub again, so the rest runs beside it.
+	t := pr.Target
+	body := beside(func() []string { return ghCommands["pr-check"].judgeBody(t, gh, b) })
+	defer body()
 	closed := b.closedIssues(pr.Body)
 	go readIssues(uniqueIssues(closed), gh)
 	pr.BaseSHA = currentBase(ctx, root, repo, branch.Tip, pr, pushed)
@@ -98,14 +104,23 @@ func checkBranch(ctx context.Context, root string, branch gitx.BranchContext, pu
 	own, others := localPlans(plans, repo)
 	nums := uniqueIssues(append(closed, own...))
 	readAhead(pr, nums, gh)
-	errs := judgeBranchPR(pr, gh, b)
+	links := beside(func() []string { return prLinks(pr.Target, gh, b) })
 	issues, readErrs := readIssues(nums, gh)
-	errs = append(errs, readErrs...)
-	errs = append(errs, judgeBranchPlans(issues, repo, b)...)
-	otherErrs, otherChecked := judgeOtherPlans(ctx, others, clients, b)
-	errs = append(errs, otherErrs...)
-	errs, info := splitInfo(errs)
-	return checkkit.Result{Ok: len(errs) == 0, Errors: errs, Info: info, FilesChecked: 1 + len(issues) + otherChecked}
+	judged := planVerdicts{}
+	judged.judge(issues, repo, b)
+	readErrs = append(readErrs, judged.judgeOthers(ctx, others, clients, b)...)
+	errs := reportBranchPR(pr, append(body(), links()...), len(closed) > 0)
+	_, _ = os.Stderr.Write(judged.said.Bytes())
+	errs, info := splitInfo(slices.Concat(errs, readErrs, judged.errs))
+	return checkkit.Result{Ok: len(errs) == 0, Errors: errs, Info: info, FilesChecked: 1 + judged.issues, UseCases: 1 + judged.plans}
+}
+
+// beside starts f in the background, and the func it returns waits for f's
+// answer.
+func beside[T any](f func() T) func() T {
+	answer := sync.OnceValue(f)
+	go answer()
+	return answer
 }
 
 // readAhead starts the GitHub reads the judgments below ask for, side by
@@ -143,17 +158,25 @@ func addsEntries(ctx context.Context, root string) bool {
 	return err == nil && len(bytes.TrimSpace(out)) > 0
 }
 
-// judgeOtherPlans judges the Plans the branch names in other repos of its
-// owner, each read from its own repo, in repo order.
-func judgeOtherPlans(ctx context.Context, others map[string][]int, clients repoClients, b blobChecker) ([]string, int) {
-	var errs []string
-	checked := 0
+// planVerdicts counts the issues and Plans judged for a branch, with their
+// findings and the report to print after the PR's.
+type planVerdicts struct {
+	issues, plans int
+	errs          []string
+	said          bytes.Buffer
+}
+
+// judgeOthers judges the Plans the branch names in other repos of its
+// owner, each read from its own repo, in repo order. It returns the reads
+// that failed.
+func (v *planVerdicts) judgeOthers(ctx context.Context, others map[string][]int, clients repoClients, b blobChecker) []string {
+	var failed []string
 	for _, other := range slices.Sorted(maps.Keys(others)) {
 		issues, readErrs := readIssues(uniqueIssues(others[other]), clients.get(ctx, other))
-		errs = append(append(errs, readErrs...), judgeBranchPlans(issues, other, b)...)
-		checked += len(issues)
+		failed = append(failed, readErrs...)
+		v.judge(issues, other, b)
 	}
-	return errs, checked
+	return failed
 }
 
 // readBranch reads the branch's Plan trailers, entry files and commits
@@ -203,37 +226,39 @@ func branchReadResult(err error) checkkit.Result {
 	return checkkit.Fail(0, line)
 }
 
-func judgeBranchPR(pr *branchPR, gh aftereffect.Client, b blobChecker) []string {
+// reportBranchPR prints the PR's findings, errs, and returns them. closes
+// says whether its body links an issue it closes.
+func reportBranchPR(pr *branchPR, errs []string, closes bool) []string {
 	fmt.Fprintf(os.Stderr, "PR: %s\n", pr.URL)
 	rep := newTargetReport("pr-check", "pull")
 	rep.output = os.Stderr
-	errs := ghCommands["pr-check"].judge(pr.Target, gh, b)
 	rep.add(pr.Number, errs, nil)
 	rep.finish()
-	if len(b.closedIssues(pr.Body)) == 0 {
+	if !closes {
 		fmt.Fprintln(os.Stderr, "branch-check: no closing issue links; PR closing-link rules still apply.")
 	}
 	return errs
 }
 
-// judgeBranchPlans leaves ordinary issues to the PR's checklist rules.
-func judgeBranchPlans(issues []linkedIssue, repo string, b blobChecker) []string {
+// judge judges each Plan among issues of repo, and leaves ordinary issues
+// to the PR's checklist rules.
+func (v *planVerdicts) judge(issues []linkedIssue, repo string, b blobChecker) {
 	rep := newTargetReport("plan-check", "issues")
-	rep.output = os.Stderr
-	var errs []string
+	rep.output = &v.said
+	v.issues += len(issues)
 	for _, issue := range issues {
-		fmt.Fprintf(os.Stderr, "Issue: https://github.com/%s/issues/%d\n", repo, issue.number)
+		fmt.Fprintf(&v.said, "Issue: https://github.com/%s/issues/%d\n", repo, issue.number)
 		if !aftereffect.HasLabel(issue.labels, "Plan") {
 			continue
 		}
 		findings := b.judge(checkkit.IssueBodyPath("Plan"), planChecks, issue.body)
 		rep.add(issue.number, findings, nil)
-		errs = append(errs, findings...)
+		v.errs = append(v.errs, findings...)
 	}
 	if len(rep.targets) > 0 {
+		v.plans += len(rep.targets)
 		rep.finish()
 	}
-	return errs
 }
 
 // currentBase is the base commit GitHub diffs from once pushed: the pushed tip

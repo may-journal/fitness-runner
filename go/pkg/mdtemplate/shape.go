@@ -59,14 +59,11 @@ func ShapeFromTemplate(path, body string) Shape {
 	return s
 }
 
-// Validate returns every way body drifts from the shape: opening sections,
-// shared sections' diagrams and tables, diagram palettes, and C4 labels.
+// Validate returns every way body drifts from the shape: its sections,
+// their diagrams and tables, diagram palettes, and C4 labels.
 func (s Shape) Validate(body string) []Finding {
-	var out []Finding
 	have := h2s(body)
-	if opening := have[:min(len(have), len(s.sections))]; !slices.Equal(opening, s.sections) {
-		out = append(out, Finding{0, fmt.Sprintf("sections must open with %s as %s does", quoteSections(s.sections), s.path)})
-	}
+	out := s.templateSections(body)
 	v := readView(body)
 	for _, name := range append([]string{""}, s.sections...) {
 		if name == "" || slices.Contains(have, name) {

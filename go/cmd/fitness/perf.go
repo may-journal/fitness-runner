@@ -82,6 +82,7 @@ func perfFor(wanted bool, start time.Time, checks []resolved, outcomes []outcome
 
 // buildPerfReport pairs each check with its row, in dispatch order.
 func buildPerfReport(checks []resolved, outcomes []outcome, rows []render.Row, elapsedMs int64) perfReport {
+	speed := budgetKeys()
 	r := perfReport{ElapsedMs: elapsedMs, Checks: make([]perfCheck, len(checks))}
 	for i, c := range checks {
 		o := outcomes[i]
@@ -100,6 +101,7 @@ func buildPerfReport(checks []resolved, outcomes []outcome, rows []render.Row, e
 		}
 		r.Checks[i].Start, r.Checks[i].End = spanOf(o)
 		withCalls(&r.Checks[i], o)
+		withBudgets(&r.Checks[i], o.res, speed)
 	}
 	return r
 }

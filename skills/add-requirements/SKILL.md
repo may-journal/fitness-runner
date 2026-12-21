@@ -7,7 +7,7 @@ description: Give a project stated requirements, each proven by one test that ru
 
 A requirement doc states what a user can do, in the user's voice. Each acceptance in it is owned by exactly one test. That test runs the built product on a real example and asserts only what the acceptance promises. The outside world is replayed from saved answers, so the suite runs offline and fast.
 
-The canonical copy lives in fitness-runner at `skills/add-requirements`. Release bundles carry it, and `fitness-install --link-skills` links it into each agent, as [development](../../docs/architecture/04-code.md#skills) explains.
+The canonical copy lives in fitness-runner at `skills/add-requirements`. Release bundles carry it, and `fitness-install --link-skills` links it into each agent, as [its install guide](../../go/cmd/fitness-install/main.go) explains.
 
 fitness-runner did this for itself: eight docs under [docs/requirements](../../docs/requirements), one test package under [go/requirements](../../go/requirements). Read [0001-engine-install-and-update-fitness.md](../../docs/requirements/0001-engine-install-and-update-fitness.md) and [0001_test.go](../../go/requirements/0001_test.go) side by side before starting.
 
@@ -134,4 +134,4 @@ What to hope for: in [.github#63](https://github.com/may-journal/.github/issues/
 
 ## Doc conventions
 
-Fitness judges every tracked markdown file, requirement docs and this skill included. [The checks page](../../docs/architecture/03-components.md) lists the checks, and each check's README states its limits; the project's own fitness run reports any you miss.
+Fitness judges every tracked markdown file, requirement docs and this skill included. `fitness list` names the checks, and each check's README states its limits; the project's own fitness run reports any you miss.

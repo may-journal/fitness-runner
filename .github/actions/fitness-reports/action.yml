@@ -23,7 +23,7 @@ runs:
   using: composite
   steps:
     # The box diagram rides in the performance artifact: see
-    # docs/architecture/03-components.md#box-diagram. Fitness may have died before it wrote the record.
+    # go/internal/boxes. Fitness may have died before it wrote the record.
     - name: Draw the box diagram
       if: ${{ !cancelled() }}
       uses: $/.github/actions/fitness-ci
@@ -32,7 +32,7 @@ runs:
       with:
         command: draw-box-diagram
     # Each failed check's findings page rides in the reports artifact: see
-    # docs/architecture/03-components.md#findings-page.
+    # go/internal/findings.
     - name: Draw the findings pages
       if: ${{ !cancelled() }}
       uses: $/.github/actions/fitness-ci
@@ -47,7 +47,7 @@ runs:
       if: ${{ always() }}
       shell: bash
       run: printf 'suffix=%s-%s\n' "$GITHUB_RUN_ATTEMPT" "${FITNESS_REPORT_ID:-$RANDOM$RANDOM$RANDOM}" >> "$GITHUB_OUTPUT"
-    # The performance trail: see docs/architecture/03-components.md#performance-record.
+    # The performance trail: see the speed job in go/cmd/fitness-ci.
     - name: Retain the performance record
       if: ${{ always() }}
       uses: actions/upload-artifact@v6

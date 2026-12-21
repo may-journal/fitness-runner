@@ -1,6 +1,14 @@
 // Package findings draws a check's findings over each flagged file, before
-// and after its --fix, as docs/architecture/03-components.md#findings-page
-// describes.
+// and after its --fix.
+//
+// The after view comes from a real --fix on a copy of the repo's files. A diff
+// marks each line the fix deletes red and each it edits amber. A changed line
+// no finding covers joins the finding above it, and a file the fix leaves
+// alone shows only its before view.
+//
+// CI draws a page for each failed check in the reports artifact. The first
+// five also get artifacts of their own. One comment on the pull request links
+// them, and a later run edits it in place.
 package findings
 
 import (

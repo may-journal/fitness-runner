@@ -14,7 +14,7 @@ Fitness runs every check this org holds code and issues to. Follow these steps i
 3. Rerun with `--with-checks` before `--` to install each pinned check, as [Install checks](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/main.go#install-checks) shows.
 4. Install the commit hook once with [Commit hook](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/main.go#commit-hook). Never pass `--no-verify`.
 5. Add the reusable workflows listed in [Reusable workflows](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-ci/main.go#reusable-workflows) so CI and issue checks run on every change.
-6. Link the skills into your agent's skills folder with `fitness-install --link-skills <folder>`, as [Development](https://github.com/may-journal/fitness-runner/blob/main/docs/architecture/04-code.md#skills) explains.
+6. Link the skills into your agent's skills folder with `fitness-install --link-skills <folder>`, as [the installer](https://github.com/may-journal/fitness-runner/blob/main/go/cmd/fitness-install/main.go) explains.
 
 ## Read a failure
 

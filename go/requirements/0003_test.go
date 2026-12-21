@@ -938,13 +938,13 @@ func Test0003_7(t *testing.T) {
 			out, code := rebuildDocs(t, root)
 			sees(t, out, code, 1, "go/cmd/fitness/usage.go: stale or edited by hand", "go/docs/runner/fitness.md: stale or edited by hand")
 		}},
-		{"a fitness checkout: every subcommand `fitness --help` lists and every key of `.fitnessrc.json` has a section in the Markdown people edit", func(t *testing.T) {
+		{"a fitness checkout: `fitness llms` explains every subcommand `fitness --help` lists, and the config topic every key of `.fitnessrc.json`", func(t *testing.T) {
 			t.Parallel()
 			out, code := fitness(t, example(t, "happyRepo", nil), nil, "--help")
-			commands := unnamed(editedMarkdown(t), "`fitness ", helpCommands(out))
+			commands := unnamed(repoFile(t, "go/docs/runner/fitness.md"), "`fitness ", helpCommands(out))
 			keys := unnamed(withoutRegions(repoFile(t, "go/docs/config.md")), "- `", readmeConfigKeys(t))
 			if code != 0 || len(commands) > 0 || len(keys) > 0 {
-				t.Errorf("fitness --help exit %d; no section in README.md, docs or go/docs names these subcommands %q, and go/docs/config.md lists no keys %q", code, commands, keys)
+				t.Errorf("fitness --help exit %d; the llms page names none of these subcommands %q, and go/docs/config.md lists no keys %q", code, commands, keys)
 			}
 		}},
 		{"a fitness checkout whose usage comment holds an `e.g.`: every generated file carries the whole sentence, not a cut one", func(t *testing.T) {
