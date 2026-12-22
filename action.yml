@@ -32,18 +32,57 @@ runs:
     - name: Start with no failure reported
       shell: bash
       run: echo "FITNESS_FAILURE_REPORTED=false" >> "$GITHUB_ENV"
-    # The installer of the release the version or an exact action ref names,
-    # else of the newest release. It checks the bundle against the hashes it
-    # holds, and a major ref against its own version.
+    # The release the version or an exact action ref names, else the newest.
+    # FITNESS_RELEASE_REPO in the job's env names an org's own releases.
+    - name: Name the installer's release
+      id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.version != '' && inputs.version != 'latest' && (startsWith(inputs.version, 'v') && inputs.version || startsWith(inputs.version, '0.') && format('go/v{0}', inputs.version) || format('v{0}', inputs.version)) || inputs.version == '' && (startsWith(github.action_ref, 'v') || startsWith(github.action_ref, 'go/v')) && contains(github.action_ref, '.') && github.action_ref || '' }}
+        REPO: ${{ env.FITNESS_RELEASE_REPO || 'may-journal/fitness-runner' }}
+      run: gh release view $TAG --repo "$REPO" --json tagName --jq '"tag=" + .tagName' >> "$GITHUB_OUTPUT"
+    # The installer checks the bundle against the hashes it holds, and a major
+    # ref against its own version.
     - name: Download the compiled Go installer
       id: download
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        TAG: ${{ inputs.version != '' && inputs.version != 'latest' && (startsWith(inputs.version, 'v') && inputs.version || startsWith(inputs.version, '0.') && format('go/v{0}', inputs.version) || format('v{0}', inputs.version)) || inputs.version == '' && (startsWith(github.action_ref, 'v') || startsWith(github.action_ref, 'go/v')) && contains(github.action_ref, '.') && github.action_ref || '' }}
+        TAG: ${{ steps.release.outputs.tag }}
+        REPO: ${{ env.FITNESS_RELEASE_REPO || 'may-journal/fitness-runner' }}
         PLATFORM: ${{ runner.os == 'Linux' && 'linux' || runner.os == 'macOS' && 'darwin' || 'unsupported' }}-${{ runner.arch == 'ARM64' && 'arm64' || runner.arch == 'X64' && 'amd64' || 'unsupported' }}
-      # FITNESS_RELEASE_REPO in the job's env names an org's own releases.
-      run: gh release download $TAG --repo "${FITNESS_RELEASE_REPO:-may-journal/fitness-runner}" --pattern "fitness-install-*-$PLATFORM" --output "$RUNNER_TEMP/fitness-install" --clobber
+      run: gh release download "$TAG" --repo "$REPO" --pattern "fitness-install-*-$PLATFORM" --output "$RUNNER_TEMP/fitness-install" --clobber
+    # A release whose workflow predates attestations carries none, so the check
+    # below runs only where the release's tag attests.
+    - name: Read the release's workflow
+      id: workflow
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ steps.release.outputs.tag }}
+        REPO: ${{ env.FITNESS_RELEASE_REPO || 'may-journal/fitness-runner' }}
+      run: gh api -H Accept:application/vnd.github.raw "repos/$REPO/contents/.github/workflows/release.yml?ref=$TAG" > "$RUNNER_TEMP/fitness-release.yml"
+    - name: Count the release workflow's attest steps
+      id: attests
+      shell: bash
+      run: awk '/attest-build-provenance/ { n++ } END { print "count=" n + 0 }' "$RUNNER_TEMP/fitness-release.yml" >> "$GITHUB_OUTPUT"
+    # GitHub must prove the release repo's tag workflow published the
+    # installer, so a swapped download never runs.
+    - name: Verify the installer's attestation
+      id: attested
+      if: ${{ steps.attests.outputs.count != '0' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ env.FITNESS_RELEASE_REPO || 'may-journal/fitness-runner' }}
+      run: gh attestation verify "$RUNNER_TEMP/fitness-install" --repo "$REPO" --cert-identity-regex "^https://github\.com/${REPO//./\\.}/\.github/workflows/release\.yml@refs/tags/v" --deny-self-hosted-runners
+    - name: Say the release predates attestations
+      if: ${{ steps.attests.outputs.count == '0' }}
+      shell: bash
+      env:
+        TAG: ${{ steps.release.outputs.tag }}
+      run: echo "::notice::$TAG predates attested releases, so its installer runs unproven as before"
     - name: Make the installer runnable
       id: runnable
       shell: bash
@@ -66,6 +105,6 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        REPORT_STATUS: ${{ steps.download.outcome == 'failure' && 'failure' || steps.install.outcome == 'failure' && 'failure' || steps.install.outcome }}
+        REPORT_STATUS: ${{ (steps.release.outcome == 'failure' || steps.download.outcome == 'failure' || steps.workflow.outcome == 'failure' || steps.attests.outcome == 'failure' || steps.attested.outcome == 'failure') && 'failure' || steps.install.outcome == 'failure' && 'failure' || steps.install.outcome }}
         REPORT_ALREADY_ANNOTATED: ${{ env.FITNESS_FAILURE_REPORTED == 'true' && steps.install.outcome == 'failure' }}
       run: fitness-ci report-action-outcome

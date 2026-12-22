@@ -71,6 +71,7 @@ flowchart TB
         shards[(19 Deal requirement shards by time<br/>Req 0017)]:::system
         bugs[21 Score fitness against past bugs<br/>Req 0019]:::screen
         router[(24 Route each event<br/>Req 0177)]:::system
+        proven[(27 Prove who published a release<br/>Req 0023)]:::system
     end
 
     dev --> install
@@ -102,7 +103,8 @@ flowchart TB
     actions -->|R| stacked
     stacked --> red
     release -->|S| minute
-    minute --> install
+    minute --> proven
+    proven --> install
     release -->|T| shards
     shards --> release
     guard -->|U| cost
@@ -161,6 +163,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 24  | `router.yml`, called by a repo's one caller workflow.         | System    | Each event starts only the checks it needs.                        |
 | 25  | The shared reader of a doc's sections, used by `doc-template`. | System  | Each fact stays in the place that owns it.                         |
 | 26  | An org's own source settings, from its org variables.         | Action    | Another org runs its own builds with nothing of ours to patch.     |
+| 27  | An attest job that signs each published file before installs run it. | System | A swapped download never runs, since GitHub proves its publisher. |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |

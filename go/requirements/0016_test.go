@@ -62,7 +62,7 @@ func Test0016_3(t *testing.T) {
 			t.Parallel()
 			pr, merge := treesRelease(t)
 			built := runStepRelease(t, "distribution.yml", "bundle", "Name the tree the build is of", pr, nil)
-			tagged := runStepRelease(t, "release.yml", "release", "Name the tree the tag is of", merge, nil)
+			tagged := runStepRelease(t, "release.yml", "attest", "Name the tree the tag is of", merge, nil)
 			if built.code != 0 || built.outputs == "" || built.outputs != tagged.outputs {
 				t.Errorf("the tag must name the tree the release PR built, got %q and %q:\n%s", built.outputs, tagged.outputs, built.out)
 			}
@@ -71,7 +71,7 @@ func Test0016_3(t *testing.T) {
 			t.Parallel()
 			const find = "Find the release PR run that built this tree"
 			lookup := "api repos/" + repoPR + "/actions/artifacts?name=fitness-release-abc123"
-			run := runStepRelease(t, "release.yml", "release", find, t.TempDir(), []response{{Match: []string{lookup}, Stdout: "run=42\n"}}, "TREE=abc123")
+			run := runStepRelease(t, "release.yml", "attest", find, t.TempDir(), []response{{Match: []string{lookup}, Stdout: "run=42\n"}}, "TREE=abc123")
 			sees(t, run.out, run.code, 0)
 			if !run.rp.called("gh", lookup) || run.outputs != "run=42\n" {
 				t.Errorf("the tag must look up the files kept for its tree, got gh calls %q and output %q", run.rp.calls("gh"), run.outputs)
@@ -79,7 +79,7 @@ func Test0016_3(t *testing.T) {
 			kept := `{"artifacts":[` + keptRelease(40, false, 9, "release-please--branches--main") + `,` +
 				keptRelease(41, true, 1, "release-please--branches--main") + `,` + keptRelease(43, false, 1, "feature") + `,` +
 				keptRelease(42, false, 1, "release-please--branches--main") + `]}`
-			if got := jqRelease(t, stepRelease(t, "release.yml", "release", find), kept); got != "run=42\n" {
+			if got := jqRelease(t, stepRelease(t, "release.yml", "attest", find), kept); got != "run=42\n" {
 				t.Errorf("the lookup must name this repo's release PR run whose files have not expired, got %q", got)
 			}
 		}},
@@ -91,8 +91,10 @@ func Test0016_3(t *testing.T) {
 					t.Errorf("the tag must publish the release PR's files without building, but its workflow holds %q", build)
 				}
 			}
-			download := stepRelease(t, "release.yml", "release", "Download the files the release PR built and tested")
+			download := stepRelease(t, "release.yml", "attest", "Download the files the release PR built and tested")
 			hasAll(t, "the download", download, "name: fitness-release-${{ steps.tree.outputs.sha }}", "run-id: ${{ steps.build.outputs.run }}", "path: out")
+			signed := stepRelease(t, "release.yml", "release", "Download the files the attest job signed")
+			hasAll(t, "the release job's download", signed, "name: fitness-release-${{ needs.attest.outputs.tree }}", "run-id: ${{ needs.attest.outputs.run }}", "path: out")
 			publish, err := os.ReadFile("../../.goreleaser-publish.yml")
 			mustDo(t, err)
 			hasAll(t, "the publish config", string(publish), "builds:\n  - skip: true", "glob: 'out/fitness-{{ .Version }}-*.tar.gz'", "glob: 'out/fitness-install-{{ .Version }}-*'")
@@ -148,14 +150,14 @@ func Test0016_5(t *testing.T) {
 		{"a tag whose tree no passing release PR run kept", func(t *testing.T) {
 			t.Parallel()
 			const why = "Say why the tag publishes nothing"
-			hasAll(t, "the explaining step", stepRelease(t, "release.yml", "release", why), "if: ${{ failure() && steps.build.outputs.run == '' }}")
-			lookup := stepRelease(t, "release.yml", "release", "Find the release PR run that built this tree")
+			hasAll(t, "the explaining step", stepRelease(t, "release.yml", "attest", why), "if: ${{ failure() && steps.build.outputs.run == '' }}")
+			lookup := stepRelease(t, "release.yml", "attest", "Find the release PR run that built this tree")
 			for _, body := range []string{`{"artifacts":[]}`, `{"artifacts":[` + keptRelease(41, true, 1, "release-please--branches--main") + `]}`} {
 				if got := jqRelease(t, lookup, body); got != "run=\n" {
 					t.Errorf("with no kept files the lookup must name no run, got %q", got)
 				}
 			}
-			run := runStepRelease(t, "release.yml", "release", why, t.TempDir(), nil, "TREE=abc123")
+			run := runStepRelease(t, "release.yml", "attest", why, t.TempDir(), nil, "TREE=abc123")
 			sees(t, run.out, run.code, 0, "::error::No passing release PR run kept files for tree abc123, so the tag publishes nothing.")
 		}},
 	}.run(t)
@@ -183,8 +185,8 @@ func Test0016_6(t *testing.T) {
 		{"the tag's release workflow", func(t *testing.T) {
 			t.Parallel()
 			release := workflowRelease(t, "release.yml")
-			if jobs := jobsCheckout(release); len(jobs) != 2 || jobs["release"] == "" {
-				t.Errorf("one release job must publish, verify and promote, got jobs %v", slices.Collect(maps.Keys(jobs)))
+			if jobs := jobsCheckout(release); !signedFirstRelease(jobs) {
+				t.Errorf("after the attest job signs, one release job must publish, verify and promote, got jobs %v", slices.Collect(maps.Keys(jobs)))
 			}
 			if slow := slices.IndexFunc([]string{"setup-go", "go run", "make ", "build-release-bundle"}, func(s string) bool { return strings.Contains(release, s) }); slow >= 0 {
 				t.Errorf("the release job must set up no Go and build nothing, but holds step %d of the list", slow)
@@ -236,6 +238,12 @@ func Test0016_7(t *testing.T) {
 			sees(t, out, code, 0, "tries again", "2 published assets and their checksums match")
 		}},
 	}.run(t)
+}
+
+// signedFirstRelease reports whether the workflow's only jobs are the attest
+// job and the release job that waits on it.
+func signedFirstRelease(jobs map[string]string) bool {
+	return len(jobs) == 3 && jobs["attest"] != "" && strings.Contains(jobs["release"], "needs: attest\n")
 }
 
 // checksFirstRelease reports whether the release checks the published files
@@ -291,7 +299,8 @@ func servedRelease(t *testing.T, assets map[string]string, flaky map[string]func
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return []string{"GITHUB_SERVER_URL=" + srv.URL, "GITHUB_REPOSITORY=" + repoPR}
+	attested := standIn(t, map[string][]response{"gh": {{Match: []string{"attestation verify", "--repo " + repoPR, "--cert-identity-regex " + tagSigned(repoPR), "--deny-self-hosted-runners"}}}})
+	return append(attested.env, "GITHUB_SERVER_URL="+srv.URL, "GITHUB_REPOSITORY="+repoPR)
 }
 
 func Test0016_8(t *testing.T) {

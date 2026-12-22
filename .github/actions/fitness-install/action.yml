@@ -49,6 +49,8 @@ runs:
           ${{ steps.index.outputs.job }}
           ${{ steps.index.outputs.index }}
           ${{ steps.index.outputs.base }}
+    # The Fitness action verifies the installer's attestation before it runs
+    # it, so this step runs only a binary this repo's release published.
     - name: Install the pinned fitness bundle
       if: ${{ inputs.ref == '' }}
       uses: may-journal/fitness-runner@v1

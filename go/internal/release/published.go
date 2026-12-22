@@ -10,6 +10,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,8 +27,8 @@ const maxPublishedBytes = 256 << 20
 var publishedClient = &http.Client{Timeout: 30 * time.Second}
 
 // VerifyPublished downloads the published checksums and each asset
-// release.json lists. It fails unless each matches the release PR's hash, and
-// prints one line to w when all do.
+// release.json lists, then prints one line to w once all pass. Each must
+// match the release PR's hash and carry this repo's release attestation.
 func (c Config) VerifyPublished(ctx context.Context, w io.Writer) error {
 	metadata, err := c.Metadata()
 	if err != nil {
@@ -41,7 +44,7 @@ func (c Config) VerifyPublished(ctx context.Context, w io.Writer) error {
 			return err
 		}
 	}
-	_, err = fmt.Fprintf(w, "fitness-release verify-published: %d published assets and their checksums match the release PR's build (%s)\n",
+	_, err = fmt.Fprintf(w, "fitness-release verify-published: %d published assets and their checksums match the release PR's build, and GitHub proves this repo's release workflow attested each (%s)\n",
 		len(metadata.Assets), time.Since(start).Round(time.Millisecond))
 	return err
 }
@@ -59,7 +62,39 @@ func verifyPublishedAsset(ctx context.Context, base string, asset Asset, sums st
 	if got := fmt.Sprintf("%x", sha256.Sum256(data)); got != asset.Hash {
 		return fmt.Errorf("published %s hashes %s, but the release PR built %s", asset.Name, got, asset.Hash)
 	}
+	return verifyAttestation(ctx, asset.Name, data)
+}
+
+// verifyAttestation fails unless GitHub proves this repo's release workflow
+// attested data, the published asset name. It tries again on a transient
+// answer.
+func verifyAttestation(ctx context.Context, name string, data []byte) error {
+	dir, err := os.MkdirTemp("", "fitness-published-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	repo := publishedRepo()
+	var output []byte
+	err = checkkit.Retry(ctx, "the attestation check of "+name, func() (bool, error) {
+		output, err = exec.CommandContext(ctx, "gh", "attestation", "verify", path, "--repo", repo,
+			"--cert-identity-regex", tagSigner(repo), "--deny-self-hosted-runners").CombinedOutput()
+		return err != nil && checkkit.Transient(string(output)), err
+	})
+	if err != nil {
+		return fmt.Errorf("GitHub cannot prove %s's release workflow attested published %s: %v: %s", repo, name, err, strings.TrimSpace(string(output)))
+	}
 	return nil
+}
+
+// tagSigner matches only repo's release workflow run from a release tag,
+// never from a branch.
+func tagSigner(repo string) string {
+	return "^https://github\\.com/" + regexp.QuoteMeta(repo) + `/\.github/workflows/release\.yml@refs/tags/v`
 }
 
 // listedHash is the hash the checksums list for name, or "" for none.
@@ -76,14 +111,20 @@ func listedHash(sums, name string) string {
 // publishedBase is where the release of version publishes its assets, on the
 // server and repo the Actions run names.
 func publishedBase(version string) string {
-	server, repo := os.Getenv("GITHUB_SERVER_URL"), os.Getenv("GITHUB_REPOSITORY")
+	server := os.Getenv("GITHUB_SERVER_URL")
 	if server == "" {
 		server = "https://github.com"
 	}
-	if repo == "" {
-		repo = "may-journal/fitness-runner"
+	return server + "/" + publishedRepo() + "/releases/download/" + distribution.ReleaseTag(version) + "/"
+}
+
+// publishedRepo is the owner/repo the Actions run names, which publishes the
+// release.
+func publishedRepo() string {
+	if repo := os.Getenv("GITHUB_REPOSITORY"); repo != "" {
+		return repo
 	}
-	return server + "/" + repo + "/releases/download/" + distribution.ReleaseTag(version) + "/"
+	return "may-journal/fitness-runner"
 }
 
 // downloadPublished reads url, trying again after a 5xx, a 429 or a dropped
