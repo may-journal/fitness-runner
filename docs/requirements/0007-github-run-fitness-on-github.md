@@ -26,7 +26,7 @@ events
          1. THEN they install pinned checks per runner from cache
          2. THEN they show a bill I can read
          3. THEN pr-check installs a just-pushed head from GitHub
-         4. THEN installs survive outages without false warnings
+         4. THEN SHA-pinned installs survive outages without false warnings
 3. Keeps unfinished issues open
    1. GIVEN Developer has an unfinished issue
       1. WHEN it or a child closes
@@ -34,7 +34,7 @@ events
 4. Closes a finished parent
    1. GIVEN Developer has a parent issue
       1. WHEN its last child closes as completed
-         1. THEN the parent closes too
+         1. THEN the parent closes
 5. Points a repeat to the first issue
    1. GIVEN Developer has an issue repeating an older one
       1. WHEN dupe-check judges it

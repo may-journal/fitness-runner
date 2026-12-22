@@ -150,7 +150,7 @@ func Test0007_2(t *testing.T) {
 			t.Parallel()
 			// The first major of each action that runs on Node 24, which
 			// GitHub runs without a deprecation warning.
-			node24 := map[string]int{"checkout": 5, "cache": 5, "upload-artifact": 6, "download-artifact": 7, "setup-go": 6, "setup-node": 5, "setup-java": 5, "create-github-app-token": 3}
+			node24 := map[string]int{"checkout": 5, "cache": 5, "upload-artifact": 6, "download-artifact": 7, "setup-go": 6, "setup-node": 5, "setup-java": 5, "create-github-app-token": 3, "attest-build-provenance": 3}
 			paths, err := filepath.Glob(filepath.Join("..", "..", ".github", "*", "*.yml"))
 			mustDo(t, err)
 			actions, err := filepath.Glob(filepath.Join("..", "..", ".github", "actions", "*", "action.yml"))
@@ -1261,8 +1261,9 @@ func probeGreen(t *testing.T, step string, has bool) string {
 	return strings.TrimPrefix(strings.TrimSpace(string(data)), "found=")
 }
 
-// pinNode24 matches an action pin and captures its name and major.
-var pinNode24 = regexp.MustCompile(`uses: actions/([a-z-]+)(?:/[a-z-]+)?@v(\d+)`)
+// pinNode24 matches an action pin, by tag or by SHA with its tag in a
+// comment, and captures its name and major.
+var pinNode24 = regexp.MustCompile(`uses: actions/([a-z-]+)(?:/[a-z-]+)?@(?:[0-9a-f]{40} # )?v(\d+)`)
 
 // pinsNode24 fails t for each action pin in the file at path below its first
 // Node 24 major. It returns how many pins it read.

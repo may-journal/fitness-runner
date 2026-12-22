@@ -133,3 +133,62 @@ func verifyAttest(t *testing.T, action string, answer response) {
 func tagSigned(repo string) string {
 	return `^https://github\.com/` + regexp.QuoteMeta(repo) + `/\.github/workflows/release\.yml@refs/tags/v`
 }
+
+func Test0023_3(t *testing.T) {
+	cases{
+		{"a workflow pinning another publisher's action by tag, then this repo's workflows and actions", func(t *testing.T) {
+			t.Parallel()
+			tagged := "    steps:\n      - uses: actions/checkout@v5\n      - uses: ./.github/actions/setup-go-cache\n" +
+				"      - uses: may-journal/fitness-runner@v1\n      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0\n"
+			if got := unpinnedAttest(tagged); len(got) != 1 || got[0] != "actions/checkout@v5" {
+				t.Errorf("want only the tag pin of another publisher's action refused, got %q", got)
+			}
+			files := yamlFiles(t, "../..")
+			for _, file := range files {
+				refusePinAttest(t, file)
+			}
+			if len(files) < 20 {
+				t.Errorf("want the test to read every workflow and action, read %d", len(files))
+			}
+		}},
+	}.run(t)
+}
+
+// refusePinAttest fails t for each action of another publisher that the
+// workflow or action at file uses by tag.
+func refusePinAttest(t *testing.T, file string) {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	mustDo(t, err)
+	for _, ref := range unpinnedAttest(string(raw)) {
+		t.Errorf("%s uses %s; name a full commit SHA with the tag in a comment, such as actions/checkout@<sha> # v5.1.0", file, ref)
+	}
+}
+
+// usesAttest is one `uses:` of a step or reusable workflow and what follows
+// it on the line.
+var usesAttest = regexp.MustCompile(`(?m)^\s*(?:-\s+)?uses:\s*(\S+)(.*)$`)
+
+// pinnedAttest is a full commit SHA followed by its tag in a comment.
+var pinnedAttest = regexp.MustCompile(`@[0-9a-f]{40}$`)
+
+// unpinnedAttest is each action of another publisher that text uses without
+// a full commit SHA and its tag in a comment. This repo's own actions and
+// workflows count as its own, local or at a major tag.
+func unpinnedAttest(text string) []string {
+	var refs []string
+	for _, m := range usesAttest.FindAllStringSubmatch(text, -1) {
+		ref, rest := m[1], strings.TrimSpace(m[2])
+		if ownAttest(ref) || pinnedAttest.MatchString(ref) && strings.HasPrefix(rest, "# v") {
+			continue
+		}
+		refs = append(refs, ref)
+	}
+	return refs
+}
+
+// ownAttest reports whether ref names this repo's own action or workflow.
+func ownAttest(ref string) bool {
+	return strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "$/") || strings.HasPrefix(ref, "may-journal/fitness-runner/") ||
+		strings.HasPrefix(ref, "may-journal/fitness-runner@")
+}
