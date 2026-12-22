@@ -1,0 +1,26 @@
+name: Write the PR status
+description: >-
+  Write the event's PR status on its status page and in one comment, from
+  GitHub's answers alone. It checks out no code, and it never fails the job.
+inputs:
+  ref:
+    description: Source ref to build fitness from; empty installs the pinned bundle.
+    required: false
+    default: ''
+  token:
+    description: The token that reads the PR and writes its status, as GH_TOKEN.
+    required: false
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - name: Install fitness
+      uses: $/.github/actions/fitness-install
+      with:
+        ref: ${{ inputs.ref }}
+    - name: Write the status
+      uses: $/.github/actions/fitness-ci
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      with:
+        command: pr-status

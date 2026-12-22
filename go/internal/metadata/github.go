@@ -68,6 +68,11 @@
 // It judges each new or edited issue, PR and review comment by every author
 // but the known bots. A submitted review is judged in one run, replying in
 // each failing thread. A comment that always passed gets no reply.
+//
+// An agent's claim, progress or ready note on a PR fails, since fitness writes
+// the PR's status by itself. An agent writes as one account, json-claude-bot. A
+// review comment, an answer to a person and a finding never fail for this.
+//
 // may-journal/.github syncs this caller into each repo:
 //
 //	on:
@@ -170,7 +175,7 @@ var ghCommands = map[string]ghCommand{
 	},
 	"comment-check": {
 		kind: "issues", targets: commentTargets,
-		checks: CommentChecks, doc: at(checkkit.CommentBodyPath),
+		checks: CommentChecks, doc: at(checkkit.CommentBodyPath), links: commentLinks,
 		effect: aftereffect.CommentReply, failOnFindings: true,
 		hint: aftereffect.RecheckHint,
 	},

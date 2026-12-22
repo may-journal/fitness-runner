@@ -1,6 +1,7 @@
 package prartifact
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,7 +9,7 @@ import (
 	"strings"
 )
 
-// Marker ends the comment that stands in for the artifact named name, so a
+// Marker ends the comment that goes with or stands in for the artifact named name, so a
 // later publish edits it. An agent's account writes the comment, so the marker
 // stays out of checkkit.MarkerPrefix, which only the bots may use.
 func Marker(name string) string { return "<!-- fitness-artifact:" + name + " -->" }
@@ -39,6 +40,34 @@ func PublishOrComment(ctx context.Context, pr PR, d Document) (link string, err 
 	}
 	c, commentErr := writeComment(ctx, pr, d)
 	return c.URL, commentErr
+}
+
+// PublishWithComment publishes d on pr and keeps its text in one marked comment
+// too. Where GitHub refuses artifacts, the comment alone is enough.
+func PublishWithComment(ctx context.Context, pr PR, d Document) (link string, err error) {
+	d, err = ready(ctx, pr, d)
+	if err != nil {
+		return "", err
+	}
+	a, pageErr := put(ctx, pr, d)
+	c, commentErr := writeComment(ctx, pr, d)
+	if commentErr == nil && errors.Is(pageErr, ErrUnavailable) {
+		return c.URL, nil
+	}
+	return cmp.Or(a.URL, c.URL), half(a, c, pageErr, commentErr)
+}
+
+// half names which of a page and its comment was written, when one failed.
+func half(a Artifact, c Comment, pageErr, commentErr error) error {
+	switch {
+	case pageErr != nil && commentErr != nil:
+		return errors.Join(pageErr, commentErr)
+	case pageErr != nil:
+		return fmt.Errorf("the comment is written at %s, but the page is not published: %w", c.URL, pageErr)
+	case commentErr != nil:
+		return fmt.Errorf("the page is published at %s, but its comment is not written: %w", a.URL, commentErr)
+	}
+	return nil
 }
 
 // retire points the comment that stood in for the artifact named name at its

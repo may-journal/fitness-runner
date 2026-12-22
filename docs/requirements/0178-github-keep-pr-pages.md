@@ -6,11 +6,11 @@ A PR shows its state on pages that update in place, so a reviewer reads one page
 
 ## Measurement
 
-PRs whose latest status note is on their status page
+PRs whose status names their head commit
 
 -
 
-PRs with a status note
+open PRs
 
 ## Requirements
 
@@ -25,9 +25,17 @@ PRs with a status note
    1. GIVEN Developer has a PR with published pages
       1. WHEN a tool reads a page by name
          1. THEN it gets the version updated last
-3. Keeps one status page
+3. Writes one status from GitHub alone
    1. GIVEN Developer has a PR
-      1. WHEN I run `fitness status publish` twice
-         1. THEN one status page holds the second text
-         2. THEN it opens with a row stating how current it is
-         3. THEN an unreadable command line publishes nothing
+      1. WHEN fitness writes its status
+         1. THEN one state on GitHub always reads the same
+         2. THEN each failed check shows as plain text with its link
+         3. THEN a replaced or skipped check never counts
+         4. THEN what GitHub does not answer reads as unknown
+4. Keeps the status current by itself
+   1. GIVEN Developer has a PR
+      1. WHEN a push or a review or the end of a check starts the router
+         1. THEN its page holds the new status at the newest commit
+         2. THEN its one status comment holds the same text
+         3. THEN an event of no single open PR writes nothing
+         4. THEN a refused write only warns

@@ -22,7 +22,7 @@ import (
 // sources are the files whose doc comments the help commands print, so the
 // text has no second copy.
 //
-//go:embed claudesession.go claudetranscript.go hookcost.go init.go local.go main.go prepush.go status.go
+//go:embed claudesession.go claudetranscript.go hookcost.go init.go local.go main.go prepush.go
 var sources embed.FS
 
 // ownSource is one of sources.
@@ -50,9 +50,7 @@ func ownDoc(file string, names ...string) string {
 // sentence is its summary.
 var topics = map[string]func() string{
 	"config": configTopic,
-	"github": func() string {
-		return ownDoc("prepush.go", "checkPlanApproval", "planApprovers") + "\n\n" + ownDoc("status.go", "runStatus", "publishStatus", "stateClaimed", "statusHeader")
-	},
+	"github": func() string { return ownDoc("prepush.go", "checkPlanApproval", "planApprovers") },
 	"hook-cost": func() string {
 		return fieldsTopic(checkCost{}, costSummary{})
 	},

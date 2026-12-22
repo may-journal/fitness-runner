@@ -73,6 +73,7 @@ flowchart TB
         router[(24 Route each event<br/>Req 0177)]:::system
         proven[(27 Prove who published a release<br/>Req 0023)]:::system
         pages[28 Keep PR pages<br/>Req 0178]:::screen
+        notes[(29 Point status notes to the page<br/>Req 0179)]:::system
     end
 
     dev --> install
@@ -124,6 +125,8 @@ flowchart TB
     adopt --> install
     judge -->|BB| pages
     pages --> run
+    pages -->|CC| notes
+    notes --> red
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -167,7 +170,8 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 25  | The shared reader of a doc's sections, used by `doc-template`. | System  | Each fact stays in the place that owns it.                         |
 | 26  | An org's own source settings, from its org variables.         | Action    | Another org runs its own builds with nothing of ours to patch.     |
 | 27  | An attest job that signs each published file before installs run it. | System | A swapped download never runs, since GitHub proves its publisher. |
-| 28  | A PR's own pages on its Artifacts tab.                      | Screen    | A reviewer reads one current page, not a trail of comments.        |
+| 28  | A PR's own pages, its status from the router too.           | Screen    | A reviewer reads one current page, not a trail of comments.        |
+| 29  | `comment-check` on an agent's status note.                   | System    | Fitness writes the status, so comments hold what a person must read. |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -195,4 +199,5 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | Y   | An issue, comment or pull request event reaches the repo.     | Connector | One caller hands every event to the router.                        |
 | Z   | A doc holds a section its template lacks.                     | Connector | The refusal names the line, so nobody adds freeform pages.         |
 | AA  | The developer works in another org.                           | Connector | Its settings point every install at its own repos.                 |
-| BB  | A PR has a status note to share.                             | Connector | The note replaces the last one, so nobody reads an old state.      |
+| BB  | A PR's state changes on GitHub.                              | Connector | Its status replaces the last one, so nobody reads an old state.    |
+| CC  | An agent posts a status note as a comment.                  | Connector | The reply says fitness writes the status by itself.               |

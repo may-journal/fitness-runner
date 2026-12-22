@@ -1,13 +1,13 @@
 package requirements
 
 import (
+	"encoding/json"
 	"errors"
 	"image"
 	"image/png"
+	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -143,62 +143,197 @@ func Test0178_2(t *testing.T) {
 
 func Test0178_3(t *testing.T) {
 	cases{
-		{"a draft PR, then the same PR said to be ready by another agent", func(t *testing.T) {
+		{"PRs in each state, each written twice", func(t *testing.T) {
 			t.Parallel()
-			rp := statusGitHub(t)
-			out, code := statusPublish(t, rp, "Claimed.\n", "CLAUDECODE=1")
-			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
-			out, code = statusPublish(t, rp, "Done.\n", "--state=ready", "--agent=Codex")
-			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
-			puts := slices.DeleteFunc(rp.calls("gh"), func(c string) bool { return !strings.Contains(c, putStatus) })
-			if len(puts) != 2 {
-				t.Fatalf("want the status page published twice, got %q", puts)
-			}
-			for i, row := range []string{`Claude \| building \| .* \|\\n\\nClaimed\.`, `Codex \| ready \| .* \|\\n\\nDone\.`} {
-				opening := `"body":"\| Head commit \| Agent \| State \| Updated \|.*/commit/` + pageHead + `\) \| `
-				if !regexp.MustCompile(opening + row).MatchString(puts[i]) {
-					t.Errorf("publish %d must open with %s, got %s", i+1, row, puts[i])
-				}
-			}
-		}},
-		{"a command line with no PR, no file, no agent, an empty file or an unknown state", func(t *testing.T) {
-			t.Parallel()
-			rp, repo := statusGitHub(t), example(t, "happyRepo", map[string]string{"note.md": "Hi\n", "blank.md": "\n"})
-			for want, args := range map[string][]string{
-				"say what to do: publish":  {},
-				"name one PR":              {"publish", "--body-file=note.md", "--agent=Codex"},
-				`"abc" is no pull request`: {"publish", "abc", "--body-file=note.md", "--agent=Codex"},
-				"--body-file":              {"publish", pagePR.URL(), "--agent=Codex"},
-				"--agent":                  {"publish", pagePR.URL(), "--body-file=note.md"},
-				"blank.md is empty":        {"publish", pagePR.URL(), "--body-file=blank.md", "--agent=Codex"},
-				`not "done"`:               {"publish", pagePR.URL(), "--body-file=note.md", "--agent=Codex", "--state=done"},
+			for name, c := range map[string]struct{ state, want string }{
+				"a draft":                {`"isDraft":true,"reviewDecision":"REVIEW_REQUIRED"`, "Draft|the author, who has it in draft"},
+				"one ready for review":   {`"reviewDecision":"REVIEW_REQUIRED"`, "Ready for review|your approval"},
+				"one to change":          {`"reviewDecision":"CHANGES_REQUESTED"`, "Ready for review|the requested changes"},
+				"an approved one":        {`"reviewDecision":"APPROVED"`, "Approved|nothing"},
+				"one needing no review":  {`"reviewDecision":""`, "Ready for review|nothing"},
+				"one with conflicts too": {`"reviewDecision":"REVIEW_REQUIRED","mergeable":"CONFLICTING"`, "Ready for review|a fix for the conflicts; your approval"},
 			} {
-				out, code := fitness(t, repo, append(rp.env, "CLAUDECODE="), append([]string{"status"}, args...)...)
-				if code == 0 || !strings.Contains(out, want) {
-					t.Errorf("status %q: exit %d, want %q in:\n%s", args, code, want, out)
+				head, waits, _ := strings.Cut(c.want, "|")
+				run := writesStatus(t, pushed, viewPR(c.state, passedStack))
+				want := head + " · commit [`0123456`](https://github.com/" + repoPR + "/commit/" + pageHead + ")  \nChecks: 1 passed, 0 failed  \nReview threads: none  \nConflicts: "
+				hasAll(t, name, run.out, want, "  \nWaiting on: "+waits+"  \nUpdated at the last push, review or check.\n")
+				if again := writesStatus(t, pushed, viewPR(c.state, passedStack)); again.out != run.out {
+					t.Errorf("%s reads %q, then %q", name, run.out, again.out)
 				}
 			}
-			if calls := rp.calls("gh"); len(calls) > 0 {
-				t.Errorf("want no GitHub call, got %q", calls)
-			}
 		}},
-		{"a real PR named by FITNESS_LIVE_PR, published on twice", func(t *testing.T) {
+		{"a merged PR, a closed one, and one in a stack with an open thread", func(t *testing.T) {
 			t.Parallel()
-			pr, repo := realPR(t), example(t, "happyRepo", map[string]string{"first.md": "First text.\n", "second.md": "Second text.\n"})
-			for _, file := range []string{"first.md", "second.md"} {
-				out, code := fitness(t, repo, nil, "status", "publish", pr.URL(), "--body-file", file, "--agent=Claude")
-				sees(t, out, code, 0, pr.TabURL())
+			for state, want := range map[string]string{"MERGED": "Merged · commit", "CLOSED": "Closed · commit"} {
+				run := writesStatus(t, pushed, viewPR(`"state":"`+state+`","reviewDecision":"APPROVED"`, passedStack))
+				hasAll(t, state, run.out, want, "Updated at")
+				absentText(t, run.out, "Waiting on")
 			}
-			all, err := prartifact.List(t.Context(), pr)
-			mustDo(t, err)
-			all = slices.DeleteFunc(all, func(a prartifact.Artifact) bool { return a.Name != "status" })
-			page, _, err := prartifact.Read(t.Context(), pr, "status", "")
-			mustDo(t, err)
-			if len(all) != 1 || !strings.HasSuffix(strings.TrimSpace(page.Body), "Second text.") {
-				t.Errorf("want one status page holding the second text, got %+v and %+v", all, page)
+			stacked := `[[{"number":9,"open":true,"pull_requests":[{"number":7,"state":"open"},{"number":8,"state":"open"}]}]]`
+			run := writesStatus(t, pushed, viewPR(`"reviewDecision":"APPROVED"`, passedStack),
+				response{Match: []string{"reviewThreads"}, Stdout: "true\nfalse\n"},
+				response{Match: []string{"--slurp repos/" + repoPR + "/stacks"}, Stdout: stacked},
+				response{Match: []string{"/stacks/9"}, Stdout: `{"pull_requests":[{"number":7,"state":"open","head":{"ref":"a"}},{"number":8,"state":"open","head":{"ref":"b"},"base":{"ref":"a"}}]}`})
+			hasAll(t, "a stacked PR", run.out, "Review threads: 1 of 2 resolved", "Waiting on: the open review threads; the rest of its stack, [#8](https://github.com/"+repoPR+"/pull/8)")
+		}},
+		{"checks that failed, passed after a cancelled run, were skipped, still run or are the router's own", func(t *testing.T) {
+			t.Parallel()
+			run := writesStatus(t, pushed, viewPR(`"reviewDecision":""`,
+				statusCheck("CI", "zebra", "FAILURE"), statusCheck("CI", "a`b](https://bad.example) @dev", "FAILURE"),
+				statusCheck("CI", "speed", "CANCELLED"), strings.Replace(statusCheck("CI", "speed", "SUCCESS"), "10:00", "10:05", 1),
+				statusCheck("CI", "swift", "SKIPPED"), statusCheck("CI", "lint", ""),
+				statusCheck("Fitness router", "router / pr-status", "CANCELLED"), statusCheck("Fitness router", "router / auto-merge", "FAILURE"),
+				statusCheck("Fitness router", "router / org-fitness / fitness", "SUCCESS")))
+			link := "](https://github.com/" + repoPR + "/actions/runs/1/job/2)"
+			hasAll(t, "the checks", run.out,
+				"Checks: 2 passed, 2 failed, 1 running: [`CI / a'b](https://bad.example) @dev`"+link+", [`CI / zebra`"+link,
+				"Waiting on: the failed checks; the running checks")
+			run = writesStatus(t, pushed, viewPR(`"reviewDecision":""`))
+			hasAll(t, "no checks", run.out, "Checks: none yet", "Waiting on: the checks to start")
+		}},
+		{"a PR whose conflicts, threads and stack GitHub does not answer", func(t *testing.T) {
+			t.Parallel()
+			run := writesStatus(t, pushed, viewPR(`"reviewDecision":"APPROVED","mergeable":"UNKNOWN"`, passedStack),
+				response{Match: []string{"reviewThreads"}, Stderr: "gh: HTTP 502", Exit: 1},
+				response{Match: []string{"/stacks"}, Stderr: "gh: HTTP 502", Exit: 1})
+			hasAll(t, "the status", run.out, "Review threads: unknown", "Conflicts: unknown", "Waiting on: unknown")
+			if got := run.rp.count("gh", "pr view 7"); got != 6 {
+				t.Errorf("want GitHub asked six times whether the PR conflicts, got %d", got)
 			}
 		}},
 	}.run(t)
+}
+
+func Test0178_4(t *testing.T) {
+	cases{
+		{"a push to a PR with no status, then to one with a status and a stranger's copy", func(t *testing.T) {
+			t.Parallel()
+			run := writesStatus(t, pushed, viewPR(`"reviewDecision":""`, passedStack))
+			for _, call := range []string{putStatus, "-X POST repos/" + repoPR + "/issues/7/comments"} {
+				if run.rp.count("gh", call, `"body":"Ready for review · commit [`, `Conflicts: none  \nWaiting on: nothing  \nUpdated at`) != 1 {
+					t.Errorf("want one %s with the status, got %q", call, run.rp.calls("gh"))
+				}
+			}
+			mine := strings.Replace(strings.Replace(pageComment, "review", "status", 1), `"id":9`, `"id":8`, 1)
+			theirs := strings.Replace(strings.Replace(pageComment, "review", "status", 1), "app[bot]", "stranger", 1)
+			run = writesStatus(t, pushed, viewPR(`"reviewDecision":""`, passedStack),
+				response{Match: []string{"--paginate", "/issues/7/comments"}, Stdout: "[" + theirs + "," + mine + "]"},
+				response{Match: []string{"-X PATCH", "issues/comments/8"}, Stdout: `{"html_url":"link8"}`})
+			if run.rp.count("gh", "-X PATCH", "Ready for review") != 1 || run.rp.called("gh", "-X POST") {
+				t.Errorf("want its own comment edited and none added, got %q", run.rp.calls("gh"))
+			}
+		}},
+		{"a push GitHub shows late, one it never shows, and one a newer push follows", func(t *testing.T) {
+			t.Parallel()
+			old, newer := strings.Repeat("a", 40), strings.Repeat("b", 40)
+			at := func(head string) response { return viewPR(`"reviewDecision":"","headRefOid":"`+head+`"`, passedStack) }
+			push := statusEventOf{"pull_request", map[string]any{"action": "synchronize", "before": old, "after": pageHead,
+				"pull_request": map[string]any{"number": 7, "head": map[string]any{"sha": pageHead}}}}
+			late := at(old)
+			late.Times = 2
+			if run := writesStatus(t, push, late, at(pageHead)); !run.rp.called("gh", putStatus, `"commit_oid":"`+pageHead) {
+				t.Errorf("want the status at the pushed commit, got %q", run.rp.calls("gh"))
+			}
+			run := writesStatus(t, push, at(old))
+			hasAll(t, "a head that never comes", run.out, "::warning::The PR status is not up to date: GitHub still shows #7 at aaaaaaa, the commit before this push")
+			if run.rp.called("gh", "-X ") {
+				t.Errorf("want nothing written, got %q", run.rp.calls("gh"))
+			}
+			run = writesStatus(t, push, at(newer))
+			if !run.rp.called("gh", putStatus, "/commit/"+newer, `"commit_oid":"`+newer) {
+				t.Errorf("want the newer push's status, got %q", run.rp.calls("gh"))
+			}
+		}},
+		{"a workflow run that ended on a fork's PR, on an older commit, on two PRs, and with no repo", func(t *testing.T) {
+			t.Parallel()
+			ours := `{"number":7,"head":{"sha":"` + pageHead + `","repo":{"full_name":"dev/example"}}}`
+			pulls := func(list string) response {
+				return response{Match: []string{"pulls?state=open&per_page=100&head=" + url.QueryEscape("dev:fix/tabs")}, Stdout: "[" + list + "]"}
+			}
+			view := viewPR(`"reviewDecision":""`, passedStack)
+			run := writesStatus(t, ended("dev/example"), view, pulls(ours))
+			hasAll(t, "a fork's PR", run.out, "Ready for review · commit")
+			for name, list := range map[string]string{
+				"no PR":           "",
+				"an older commit": strings.Replace(ours, pageHead, "old", 1),
+				"another repo":    strings.Replace(ours, "dev/example", "dev/other", 1),
+				"two PRs":         ours + "," + ours,
+			} {
+				run := writesStatus(t, ended("dev/example"), view, pulls(list))
+				hasAll(t, name, run.out, "belongs to no single open pull request")
+				if run.rp.called("gh", "-X ") {
+					t.Errorf("%s: want nothing written, got %q", name, run.rp.calls("gh"))
+				}
+			}
+			run = writesStatus(t, ended(""), view)
+			hasAll(t, "a deleted fork", run.out, "belongs to no single open pull request")
+		}},
+		{"a PR GitHub will not show, then a page and a comment it refuses", func(t *testing.T) {
+			t.Parallel()
+			view := viewPR(`"reviewDecision":""`, passedStack)
+			for name, refused := range map[string][]string{"view": {"pr view 7"}, "page": {putStatus}, "comment": {"-X POST", "/comments"}} {
+				run := writesStatus(t, pushed, response{Match: refused, Stderr: "gh: Validation Failed (HTTP 422)", Exit: 1}, view)
+				hasAll(t, name, run.out, "::warning::The PR status is not up to date: ")
+			}
+		}},
+	}.run(t)
+}
+
+// statusEventOf is an event that writes the status of pagePR.
+type statusEventOf struct {
+	name    string
+	payload map[string]any
+}
+
+// pushed is a push to pagePR.
+var pushed = statusEventOf{"pull_request", map[string]any{"action": "synchronize", "pull_request": map[string]any{"number": 7}}}
+
+// ended is the end of a workflow run at pageHead on repo's branch fix/tabs.
+// It lists no PR, as a fork's never does.
+func ended(repo string) statusEventOf {
+	run := map[string]any{"head_branch": "fix/tabs", "head_sha": pageHead, "pull_requests": []any{}}
+	if repo != "" {
+		run["head_repository"] = map[string]any{"full_name": repo, "owner": map[string]any{"login": "dev"}}
+	}
+	return statusEventOf{"workflow_run", map[string]any{"action": "completed", "workflow_run": run}}
+}
+
+// viewPR is GitHub showing pagePR, open and free of conflicts unless state
+// says otherwise, with the check runs checks.
+func viewPR(state string, checks ...string) response {
+	view := map[string]any{"state": "OPEN", "mergeable": "MERGEABLE", "headRefOid": pageHead, "baseRefName": "main"}
+	_ = json.Unmarshal([]byte("{"+state+"}"), &view)
+	view["statusCheckRollup"] = json.RawMessage("[" + strings.Join(checks, ",") + "]")
+	raw, _ := json.Marshal(view)
+	return response{Match: []string{"pr view 7 --repo " + repoPR}, Stdout: string(raw)}
+}
+
+// statusCheck is a check run of workflow that ended in conclusion, or still
+// runs when that is empty.
+func statusCheck(workflow, name, conclusion string) string {
+	status := "COMPLETED"
+	if conclusion == "" {
+		status = "IN_PROGRESS"
+	}
+	raw, _ := json.Marshal(map[string]string{"workflowName": workflow, "name": name, "status": status, "conclusion": conclusion,
+		"startedAt": "2026-12-13T10:00:00Z", "detailsUrl": "https://github.com/" + repoPR + "/actions/runs/1/job/2"})
+	return string(raw)
+}
+
+// writesStatus runs the status step on event, GitHub answering from first
+// before all else. The step passes whatever GitHub answers.
+func writesStatus(t *testing.T, event statusEventOf, first ...response) ciRun {
+	t.Helper()
+	saved := append(first,
+		response{Match: []string{"reviewThreads"}},
+		response{Match: []string{"--slurp repos/" + repoPR + "/stacks"}, Stdout: "[[]]"},
+		response{Match: []string{putStatus}, Stdout: `{"number":3}`}, takesComment, pageLook)
+	run := runFitnessCI(t, ciStep{file: "pr-status", command: "pr-status", saved: map[string][]response{"gh": append(saved, pageNoComment...)},
+		env: append(actionsEvent(t, event.name, event.payload), "GITHUB_WORKFLOW=Fitness router", "FITNESS_MERGEABLE_WAIT=1ms")})
+	if run.code != 0 {
+		t.Errorf("the status step failed with exit %d:\n%s", run.code, run.out)
+	}
+	return run
 }
 
 // pageReads asserts author's review page holds want, or is missing for "".
@@ -227,27 +362,8 @@ func realPR(t *testing.T) prartifact.PR {
 // putStatus is part of the call that publishes the status page.
 const putStatus = "-X PUT repos/" + repoPR + "/pulls/7/artifacts/status"
 
-// statusGitHub is a stand-in GitHub that takes pagePR's status page.
-func statusGitHub(t *testing.T) replays {
-	t.Helper()
-	return standIn(t, map[string][]response{"gh": append([]response{{Match: []string{putStatus}, Stdout: `{"number":3}`}, pageLook}, pageNoComment...)})
-}
-
-// statusPublish publishes body as pagePR's status page with extra, each an
-// argument or a KEY=value for the environment.
-func statusPublish(t *testing.T, rp replays, body string, extra ...string) (string, int) {
-	t.Helper()
-	repo := example(t, "happyRepo", map[string]string{"note.md": body})
-	env, args := append(rp.env, "CLAUDECODE="), []string{"status", "publish", "--body-file", "note.md", pagePR.URL()}
-	for _, e := range extra {
-		if strings.HasPrefix(e, "--") {
-			args = append(args, e)
-		} else {
-			env = append(env, e)
-		}
-	}
-	return fitness(t, repo, env, args...)
-}
+// takesComment is GitHub taking a new comment on pagePR.
+var takesComment = response{Match: []string{"-X POST repos/" + repoPR + "/issues/7/comments"}, Stdout: `{"html_url":"link1"}`}
 
 // pageRefused asserts err names each of wants.
 func pageRefused(t *testing.T, err error, wants ...string) {

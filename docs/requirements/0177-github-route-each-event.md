@@ -20,4 +20,4 @@ events the router heard
          1. THEN only the jobs that event needs run
          2. THEN each job narrows its own permissions
          3. THEN no job that builds a ref gets a secret
-         4. THEN its run on an issue event starts no Auto-merge
+         4. THEN its run on an issue event or another run's end starts no Auto-merge

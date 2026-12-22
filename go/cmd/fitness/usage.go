@@ -43,7 +43,6 @@ var commandUsage = []usageEntry{
 	{synopses: []string{"close-check"}, summary: "Reopens an issue closed with unchecked items, or closes the parent it finishes, in GitHub Actions."},
 	{synopses: []string{"dupe-check"}, summary: "Notes when a new issue resembles an older one, in GitHub Actions."},
 	{synopses: []string{"comment-check --blob <text>", "comment-check"}, summary: "Judges a drafted comment, where - or no text reads stdin, or judges issue and PR comments and reply, in GitHub Actions."},
-	{synopses: []string{"status publish <PR> --body-file <file> [--state=<state>] [--agent=<name>]"}, summary: "Publishes a PR's one status page, for claim, progress and ready notes, and replaces the page it published before."},
 	{synopses: []string{"claude-hook"}, summary: "Judges what a Claude Code hook event on stdin names."},
 	{synopses: []string{"hook-cost [--days=<n>] [--json]"}, summary: "Prints what each check's blocks cost in tokens, time and any priced dollars, from the Claude hook log's last hookLog.costDays or --days."},
 }
