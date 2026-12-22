@@ -70,6 +70,7 @@ flowchart TB
         shards[(19 Deal requirement shards by time<br/>Req 0017)]:::system
         bugs[21 Score fitness against past bugs<br/>Req 0019]:::screen
         router[(24 Route each event<br/>Req 0177)]:::system
+        pages[26 Keep PR pages<br/>Req 0178]:::screen
     end
 
     dev --> install
@@ -116,6 +117,8 @@ flowchart TB
     router --> actions
     run -->|Z| template
     template --> red
+    judge -->|AA| pages
+    pages --> run
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -157,6 +160,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 23  | Fitness's own checks, downloaded as one bundle.             | System    | One verified download and one process serve every check.           |
 | 24  | `router.yml`, called by a repo's one caller workflow.         | System    | Each event starts only the checks it needs.                        |
 | 25  | The shared reader of a doc's sections, used by `doc-template`. | System  | Each fact stays in the place that owns it.                         |
+| 26  | A PR's own pages on its Artifacts tab.                      | Screen    | A reviewer reads one current page, not a trail of comments.        |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -183,3 +187,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | X   | The release index lists a bundle of the checks.               | Connector | Every install and run downloads it once, not each check.          |
 | Y   | An issue, comment or pull request event reaches the repo.     | Connector | One caller hands every event to the router.                        |
 | Z   | A doc holds a section its template lacks.                     | Connector | The refusal names the line, so nobody adds freeform pages.         |
+| AA  | A PR has a status note to share.                             | Connector | The note replaces the last one, so nobody reads an old state.      |

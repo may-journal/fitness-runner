@@ -1,0 +1,27 @@
+# 0178 Keep PR Pages
+
+## Why
+
+A PR shows its state on pages that update in place, so a reviewer reads one page and no trail of comments.
+
+## Measurement
+
+PRs whose latest status note is on their status page
+
+-
+
+PRs with a status note
+
+## Requirements
+
+1. Publishes a page for any tool
+   1. GIVEN Developer has a tool that publishes PR pages
+      1. WHEN the tool publishes a page
+         1. THEN the page names the head commit
+         2. THEN each file shows under its caption
+         3. THEN a file GitHub refuses stops it before any upload
+         4. THEN only a repo without artifacts gets one edited comment
+2. Reads a page for any tool
+   1. GIVEN Developer has a PR with published pages
+      1. WHEN a tool reads a page by name
+         1. THEN it gets the version updated last
