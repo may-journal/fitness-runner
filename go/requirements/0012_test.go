@@ -7,31 +7,58 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
+// failMode is the config that turns a run past a budget red.
+const failMode = `"budgetMode": "fail", `
+
 func Test0012_1(t *testing.T) {
 	cases{
 		{"a check that takes 1.5 s with one use case, then with 101, 11 at a scale of 1, 1 at 20000 ms and 3 at 200 ms and a scale of 50", func(t *testing.T) {
 			t.Parallel()
-			out, code, c := budgetOf(t, 0, "")
+			out, code, c := budgetOf(t, 0, failMode)
 			sees(t, out, code, 1, "fitness budget: pause took", "with 1 use case, over its 1000 ms budget", "gets 1000 ms, plus 10% for each use case after the first (firstUseCaseMs and useCaseScalePct in .fitnessrc.json)",
 				"so a slow one is named and nobody waits or skips the run", "Next: make each one named above faster", "never raise either key to pass")
 			hasBudget(t, c, 1, 1000)
-			out, code, c = budgetOf(t, 101, "")
+			out, code, c = budgetOf(t, 101, failMode)
 			sees(t, out, code, 0)
 			hasBudget(t, c, 101, 11000)
-			out, code, c = budgetOf(t, 11, `"useCaseScalePct": 1, `)
+			out, code, c = budgetOf(t, 11, failMode+`"useCaseScalePct": 1, `)
 			sees(t, out, code, 1, "with 11 use cases, over its 1100 ms budget", "plus 1% for each use case after the first")
 			hasBudget(t, c, 11, 1100)
-			out, code, c = budgetOf(t, 1, `"firstUseCaseMs": 20000, `)
+			out, code, c = budgetOf(t, 1, failMode+`"firstUseCaseMs": 20000, `)
 			sees(t, out, code, 0)
 			hasBudget(t, c, 1, 20000)
-			out, code, c = budgetOf(t, 3, `"firstUseCaseMs": 200, "useCaseScalePct": 50, `)
+			out, code, c = budgetOf(t, 3, failMode+`"firstUseCaseMs": 200, "useCaseScalePct": 50, `)
 			sees(t, out, code, 1, "with 3 use cases, over its 400 ms budget", "gets 200 ms, plus 50%")
 			hasBudget(t, c, 3, 400)
+		}},
+		{"two slow checks beside a quick one, with `budgetMode` unset, at `warn` and at `off`", func(t *testing.T) {
+			t.Parallel()
+			for _, mode := range []string{"", `"budgetMode": "warn", `, `"budgetMode": "off", `} {
+				repo := tight(t, pacedChecks(mode))
+				record := filepath.Join(t.TempDir(), "fitness.json")
+				out, code := fitness(t, repo, nil, "--policy=external", "--checks=pause,slower,quick", "--json="+record)
+				sees(t, out, code, 0)
+				warning := regexp.MustCompile(`(?m)^fitness: slow, but nothing fails for it \(budgetMode in \.fitnessrc\.json\): slower \d+ of 1000 ms, pause \d+ of 1000 ms$`)
+				if quiet := strings.Contains(mode, "off"); warning.MatchString(out) == quiet || quiet && strings.Contains(strings.ToLower(out), "budget") {
+					t.Errorf("with %q the run must print one warning line, or nothing about budgets when off:\n%s", mode, out)
+				}
+				raw, err := os.ReadFile(record)
+				mustDo(t, err)
+				var report perfReport
+				mustDo(t, json.Unmarshal(raw, &report))
+				hasBudget(t, reported(t, report, "slower"), 1, 1000)
+			}
+		}},
+		{"a `budgetMode` fitness does not know", func(t *testing.T) {
+			t.Parallel()
+			out, code := fitness(t, tight(t, pacedChecks(`"budgetMode": "loud", `)), nil, "--policy=external", "--checks=quick")
+			sees(t, out, code, 1, `.fitnessrc.json sets budgetMode to "loud"; use warn, fail or off`)
 		}},
 		{"checks with two and eleven use cases, with both keys unset and at zero", func(t *testing.T) {
 			t.Parallel()
@@ -68,6 +95,20 @@ func budgetOf(t *testing.T, useCases int, config string) (string, int, perfCheck
 		"checks/fitness-check-pause": pauseCheck("1.5", verdict),
 	})
 	return budgetRun(t, repo, nil, "pause")
+}
+
+// pacedChecks is a repo of three checks under config's extra keys: pause
+// takes 1.5 s, slower 2.5 s and quick no time.
+func pacedChecks(config string) map[string]string {
+	named := func(name, seconds string) string {
+		return strings.Replace(pauseCheck(seconds, passing), `"pause"`, `"`+name+`"`, 1)
+	}
+	return map[string]string{
+		".fitnessrc.json":             "{" + config + `"localChecks": "checks"}` + "\n",
+		"checks/fitness-check-pause":  pauseCheck("1.5", passing),
+		"checks/fitness-check-slower": named("slower", "2.5"),
+		"checks/fitness-check-quick":  named("quick", "0"),
+	}
 }
 
 // tight is happyRepo with files, under their config or the defaults, without
@@ -267,12 +308,12 @@ func judgeSpeed(t *testing.T, pinned bool, exit int) (ciRun, string) {
 
 func Test0012_5(t *testing.T) {
 	cases{
-		{"a 1.5 s check with one use case, in a CI job of either kind", func(t *testing.T) {
+		{"a 1.5 s check with one use case and `budgetMode` at `fail`, in a CI job of either kind", func(t *testing.T) {
 			t.Parallel()
-			slow := with(localCheck("pause", passing), map[string]string{"checks/fitness-check-pause": pauseCheck("1.5", passing)})
+			slow := with(localCheck("pause", passing), map[string]string{".fitnessrc.json": "{" + failMode + `"localChecks": "checks"}`, "checks/fitness-check-pause": pauseCheck("1.5", passing)})
 			for _, env := range []string{"CI=true", "GITHUB_ACTIONS=true"} {
 				out, code, c := budgetRun(t, tight(t, slow), []string{env}, "pause")
-				sees(t, out, code, 0, "fitness: pause took", "with 1 use case, over its 1000 ms budget", "CI records these times and fails nothing")
+				sees(t, out, code, 0, "fitness: slow, but nothing fails for it", "of 1000 ms")
 				hasBudget(t, c, 1, 1000)
 				if c.Ms < 1500 {
 					t.Errorf("with %s the report must record the check's time, got %d ms", env, c.Ms)
@@ -329,7 +370,7 @@ func Test0012_6(t *testing.T) {
 				goLog:     {"test Test0069_4 in suite took 4600 ms with 2 use cases, over its 1100 ms budget"},
 				vitestLog: {"0009.1 the service lists the test in suite took 1203 ms with 1 use case, over its 1000 ms budget"},
 			} {
-				out, code, c := budgetRun(t, tight(t, toolCheck(t, "suite", log)), nil, "suite")
+				out, code, c := budgetRun(t, tight(t, with(toolCheck(t, "suite", log), map[string]string{".fitnessrc.json": `{"budgetMode": "fail"}`})), nil, "suite")
 				sees(t, out, code, 1, append(want, "Next: make each one named above faster")...)
 				if n := strings.Count(out, "fitness budget:"); n != 1 || len(c.Tests) != 2 {
 					t.Errorf("want 2 tests reported and 1 past its budget, got %d past and %+v:\n%s", n, c.Tests, out)
@@ -348,7 +389,7 @@ func Test0012_6(t *testing.T) {
 			sees(t, out, code, 0, "fitness: no budget judged suite, whose output times no single test")
 			// Without -v, go test prints only the case that failed.
 			quiet := "--- FAIL: Test0069_4 (4.60s)\n    --- FAIL: Test0069_4/a_check (1.10s)\nFAIL"
-			out, code, _ = budgetRun(t, tight(t, toolCheck(t, "suite", quiet)), nil, "suite")
+			out, code, _ = budgetRun(t, tight(t, with(toolCheck(t, "suite", quiet), map[string]string{".fitnessrc.json": `{"budgetMode": "fail"}`})), nil, "suite")
 			sees(t, out, code, 0, "fitness: no budget judged suite")
 		}},
 		{"a bundle whose test runner runs a test tool in the process its checks share", func(t *testing.T) {
@@ -357,7 +398,7 @@ func Test0012_6(t *testing.T) {
 			pids := filepath.Join(t.TempDir(), "pids")
 			env := envBundles(serveBundles(t, dir, false), t.TempDir(), pids, "BUNDLE_TEST_LOG="+swiftLog)
 			repo := repoBundlesNamed(t)
-			config := `{"firstUseCaseMs": 1000, "checkVersions": {"todo-free": "v1"}, "bundles": [{"repo": "` + repoBundles + `", "version": "` + versionBundles + `"}]}`
+			config := "{" + failMode + `"firstUseCaseMs": 1000, "checkVersions": {"todo-free": "v1"}, "bundles": [{"repo": "` + repoBundles + `", "version": "` + versionBundles + `"}]}`
 			write(t, repo, map[string]string{".fitnessrc.json": config})
 			out, code := runBundles(t, repo, env, checksBundles)
 			sees(t, out, code, 1, "test test0004_3(_:) in go-count took 2205 ms with 9 use cases, over its 1800 ms budget")
@@ -369,7 +410,7 @@ func Test0012_6(t *testing.T) {
 // suiteCheck is a repo whose test runner takes 1.5 s, then prints verdict.
 func suiteCheck(verdict string) map[string]string {
 	return map[string]string{
-		".fitnessrc.json":            `{"localChecks": "checks"}` + "\n",
+		".fitnessrc.json":            "{" + failMode + `"localChecks": "checks"}` + "\n",
 		"checks/fitness-check-suite": "#!/bin/sh\n[ \"$1\" = --describe ] && { echo '{\"name\": \"suite\", \"stage\": \"tests\"}'; exit 0; }\nsleep 1.5\necho '" + verdict + "'\n",
 	}
 }
