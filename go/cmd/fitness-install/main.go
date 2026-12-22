@@ -5,6 +5,89 @@
 // platform bundles. CI downloads the native executable and invokes it
 // directly, so consumers need no Go compiler.
 //
+// # Quick start
+//
+// These steps take a new org to a green run in its first repo, with the
+// hooks, a CI run and the bots. Each setting it needs links the doc comment
+// that describes it.
+//
+//  1. Download the installer, as the Download section below shows.
+//  2. From the repo's root, run the suite, then `-- init` to install the hooks.
+//  3. Add the suite caller below as .github/workflows/fitness.yml.
+//  4. Add the router caller below as .github/workflows/fitness-router.yml.
+//  5. Give the router a GitHub App of your org, then open a pull request.
+//
+// Step 2 runs these two commands:
+//
+//	"$HOME/.local/share/fitness/fitness-install" --version latest
+//	"$HOME/.local/share/fitness/fitness-install" --version latest -- init
+//
+// An org that serves its own engine and checks names its repos with
+// FITNESS_RELEASE_REPO and FITNESS_CHECKS_REPO, as org variables. The doc
+// comments in go/pkg/conf/sources.go describe both.
+//
+// The suite caller runs every check and judges each pull request's title and
+// body. Its @v1 takes each new 1.x release, which the Stability section of the
+// fitness command's doc promises never breaks a user.
+//
+//	name: Fitness suite
+//	on:
+//	  pull_request:
+//	    types: [opened, edited, reopened, synchronize]
+//	permissions:
+//	  contents: read
+//	  pull-requests: write
+//	  issues: read
+//	jobs:
+//	  fitness:
+//	    uses: may-journal/fitness-runner/.github/workflows/ci-reusable.yml@v1
+//	    with:
+//	      pr-check: true
+//
+// The router caller judges issues and comments, completes Dependabot's pull
+// requests and turns on auto merge:
+//
+//	name: Fitness router
+//	on:
+//	  issues:
+//	    types: [opened, edited, reopened, closed, labeled]
+//	  issue_comment:
+//	    types: [created, edited]
+//	  pull_request:
+//	    types: [opened, edited, reopened, synchronize, ready_for_review]
+//	  pull_request_review:
+//	    types: [submitted]
+//	  pull_request_review_comment:
+//	    types: [edited]
+//	permissions:
+//	  contents: read
+//	  issues: write
+//	  pull-requests: write
+//	  actions: read
+//	  checks: read
+//	  statuses: read
+//	jobs:
+//	  router:
+//	    uses: may-journal/fitness-runner/.github/workflows/router.yml@v1
+//	    secrets:
+//	      AUTOMATION_APP_ID: ${{ secrets.AUTOMATION_APP_ID }}
+//	      AUTOMATION_APP_KEY: ${{ secrets.AUTOMATION_APP_KEY }}
+//	      APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+//
+// The router's jobs that write need a GitHub App of your org, installed on
+// the repo:
+//
+//   - Give it read and write access to contents, issues and pull requests.
+//   - Store its ID as AUTOMATION_APP_ID and its private key as
+//     AUTOMATION_APP_KEY, as Actions and as Dependabot secrets.
+//   - Set the org variable FITNESS_AUTOMATION_BOT to its bot login, such as
+//     acme-automation[bot], as go/internal/metadata/bots.go describes.
+//   - APPROVER_TOKEN is optional. Without it, a person approves release and
+//     dependency pull requests.
+//
+// .github/SECURITY.md says which job gets which secret, and what the approver
+// token may do.
+//
 // # Usage
 //
 // Installer flags precede "--"; arguments after it reach Fitness unchanged.
@@ -20,25 +103,24 @@
 //
 // # Download the Go installer
 //
-// This setup is for Linux amd64, from any directory. It installs into a
-// private directory under your home and verifies the executable before
-// running it. It needs curl and shasum, plus Git for file checks. The
-// checksums prove the download arrived whole; the GitHub CLI's attestation
-// check proves this repo's release workflow published it from a tagged commit.
+// This setup is for Linux amd64, from any directory. It downloads the newest
+// release, which is always in the current major version, v1, and keeps the
+// installer under a stable name. It needs gh and shasum, plus Git for file
+// checks. The checksums prove the download arrived whole; the GitHub CLI's
+// attestation check proves this repo's release workflow published it from a
+// tagged commit.
 //
-//	mkdir -p "$HOME/.local/fitness"
-//	cd "$HOME/.local/fitness"
-//	curl -fsSL https://github.com/may-journal/fitness-runner/releases/download/v1.2.0/fitness-install-1.2.0-linux-amd64 -o fitness-install-1.2.0-linux-amd64
-//	curl -fsSL https://github.com/may-journal/fitness-runner/releases/download/v1.2.0/checksums.txt -o checksums.txt
-//	grep '  fitness-install-1.2.0-linux-amd64$' checksums.txt | shasum -a 256 -c -
-//	gh attestation verify fitness-install-1.2.0-linux-amd64 --repo may-journal/fitness-runner --cert-identity-regex '^https://github\.com/may-journal/fitness-runner/\.github/workflows/release\.yml@refs/tags/v' --deny-self-hosted-runners
-//	chmod +x fitness-install-1.2.0-linux-amd64
+//	mkdir -p "$HOME/.local/share/fitness" && cd "$HOME/.local/share/fitness"
+//	gh release download --repo may-journal/fitness-runner --pattern 'fitness-install-*-linux-amd64' --pattern checksums.txt --clobber
+//	shasum -a 256 -c --ignore-missing checksums.txt
+//	gh attestation verify fitness-install-*-linux-amd64 --repo may-journal/fitness-runner --cert-identity-regex '^https://github\.com/may-journal/fitness-runner/\.github/workflows/release\.yml@refs/tags/v' --deny-self-hosted-runners
+//	mv fitness-install-*-linux-amd64 fitness-install && chmod +x fitness-install
 //
 // Releases whose tag predates attestations carry none, so the Fitness action
 // runs their installer unproven, as before.
 //
-// For another host, replace linux-amd64 in the asset URL, filename and later
-// commands with its platform. Linux uses linux-amd64 or linux-arm64, and
+// For another host, replace linux-amd64 in the pattern and the file name
+// with its platform. Linux uses linux-amd64 or linux-arm64, and
 // macOS uses darwin-amd64 on Intel or darwin-arm64 on Apple silicon. These
 // are release assets, not files checked into Git.
 //
@@ -46,7 +128,7 @@
 //
 // From the consumer repository root, run one command:
 //
-//	"$HOME/.local/fitness/fitness-install-1.2.0-linux-amd64" -- --policy=external --all
+//	"$HOME/.local/share/fitness/fitness-install" -- --policy=external --all
 //
 // The installer fetches a pinned bundle, verifies hashes and archive paths,
 // and caches the binaries. Failed downloads, installs or checks return a
@@ -55,10 +137,10 @@
 // # Install checks
 //
 // The engine and the checks install separately, each at its own version.
-// From release 1.66.0, --with-checks also installs each check the repo pins
-// in checkVersions, as `fitness check-versions` prints.
+// --with-checks also installs each check the repo pins in checkVersions, as
+// `fitness check-versions` prints.
 //
-//	"$HOME/.local/fitness/fitness-install-1.66.0-linux-amd64" --with-checks -- --policy=external --all
+//	"$HOME/.local/share/fitness/fitness-install" --with-checks -- --policy=external --all
 //
 // The same flag goes before --install-hook, and the action's with-checks
 // input sets it for later steps too. FITNESS_WITH_CHECKS=true works like the
@@ -106,7 +188,7 @@
 // After downloading the installer, run this once from the consumer
 // repository root:
 //
-//	"$HOME/.local/fitness/fitness-install-1.2.0-linux-amd64" --install-hook -- --policy=external --all
+//	"$HOME/.local/share/fitness/fitness-install" --install-hook -- --policy=external --all
 //
 // This installs a compiled Go pre-commit executable and its check settings
 // into Git's active hook directory. With no commit-msg hook, its
@@ -146,12 +228,11 @@
 //
 // # Jenkins
 //
-// A Pipeline from SCM job needs a Linux amd64 agent with curl and shasum. It
-// downloads the installer and checksums.txt for an exact release into the
-// workspace's @tmp folder and checks the hash. It then runs the installer in
-// the checkout:
+// A Pipeline from SCM job needs a Linux amd64 agent with gh and shasum. It
+// downloads and checks the installer as above, into the workspace's
+// @tmp/fitness folder. It then runs the installer in the checkout:
 //
-//	sh '"$WORKSPACE@tmp/fitness/fitness-install-1.2.0-linux-amd64" -- --policy=external --all'
+//	sh '"$WORKSPACE@tmp/fitness/fitness-install" -- --policy=external --all'
 //
 // The download stage only calls standard tools, and all installer logic runs
 // in Go. Jenkins fails the stage when Fitness returns a failure.
