@@ -1,5 +1,4 @@
-// Package metadata shares GitHub judgments between local checks and Actions,
-// as go/docs/github.md describes.
+// Package metadata shares GitHub judgments between local checks and Actions.
 //
 // An Issue's or PR's body is no file, so the file runner never sees it. These
 // commands run its checks on an Actions event, so labeled kinds meet the

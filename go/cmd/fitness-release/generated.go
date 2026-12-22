@@ -21,7 +21,7 @@ const generatedCommand = "generated"
 // can outlast the handshake's budget.
 var generatedDescribe = checkkit.Describe{
 	Name:    "generated",
-	Summary: "Fails when a file or region `go generate` writes is stale, or a Markdown file in go/docs lacks its title and summary.",
+	Summary: "Fails when the file `go generate` writes is stale, or go/docs holds a Markdown page.",
 	Scope:   checkkit.ScopeFiles,
 	Files:   generatedReads,
 }
@@ -29,7 +29,7 @@ var generatedDescribe = checkkit.Describe{
 // generatedReads finds each file the check reads. That is the go module,
 // which `go run` builds, the local program and each file the generator
 // writes.
-const generatedReads = `^(go/|fitness/generated/check$|llms\.txt$)`
+const generatedReads = `^(go/|fitness/generated/check$)`
 
 // checkGenerated runs the generated check with args, as the check protocol
 // starts a check, and exits with its verdict.
@@ -67,8 +67,8 @@ func staleErrors(stale []string) []string {
 	return errs
 }
 
-// touchesInputs reports whether a run's changed files touch a Go file, a
-// topic in go/docs or a generated file. Nil means an unscoped run.
+// touchesInputs reports whether a run's changed files touch a Go file or a
+// file in go/docs. Nil means an unscoped run.
 func touchesInputs(changed []string) bool {
 	if changed == nil {
 		return true

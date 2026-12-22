@@ -229,8 +229,9 @@ func logCommits(commits []string, format string) (string, error) {
 	return stalledOnly(gitx.Repo(".").Log(commits, format))
 }
 
-// checkPlanApproval passes when the PR at pr closes an approved Plan or Bug
-// of the repo's owner. It refuses the push once the deadline passes.
+// checkPlanApproval passes a push when its PR closes an approved Plan or Bug
+// of the repo's owner. It refuses the push once the deadline for GitHub reads
+// passes.
 func checkPlanApproval(plans []gitx.PlanRef, pr string) int {
 	if len(plans) == 0 {
 		fmt.Fprintln(os.Stderr, "pre-push: "+pr+" closes no Plan.")
@@ -275,8 +276,9 @@ func refusalsAmong(plans []gitx.PlanRef, owner string, approvers []string) ([]me
 // foreign is the refusal of an issue of another owner, which is never read.
 const foreign metadata.Refusal = -1
 
-// planApprovers is the repo's planApprovers setting, empty when unset or
-// unreadable.
+// planApprovers is the planApprovers setting: the logins whose comment saying
+// approve counts, or by default the repo's owner and its org's members. A bot or
+// the account pushing never counts, so an agent cannot approve its own Plan.
 func planApprovers() []string {
 	if cfg, err := loadConfig("."); err == nil && cfg != nil {
 		return cfg.PlanApprovers

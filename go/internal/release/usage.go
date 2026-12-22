@@ -165,8 +165,8 @@ func usageComment(group *ast.CommentGroup, names map[string]bool) (e usageEntry,
 	return e, len(e.Synopses) > 0
 }
 
-// usageFile holds the documented command line and the llms page the
-// fitness binary is built with, relative to the repository root.
+// usageFile holds the documented command line the fitness binary
+// is built with, relative to the repository root.
 const usageFile = "go/cmd/fitness/usage.go"
 
 // usageSource lays out the usage file: the forms that run checks and the

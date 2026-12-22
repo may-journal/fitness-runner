@@ -24,7 +24,7 @@ var commandUsage = []usageEntry{
 	{synopses: []string{"check-versions"}, summary: "Prints each check the repo installs with its version pin, as checkVersions in .fitnessrc.json sets them."},
 	{synopses: []string{"prefetch"}, summary: "Downloads and verifies every check the repo pins, at every pinned version, so later runs and CI caches need no network."},
 	{synopses: []string{"explain <check> [--json]"}, summary: "Prints why a check exists, what it judges, and the config keys it reads."},
-	{synopses: []string{"docs [topic]"}, summary: "Lists the guide topics, or prints one, from the Markdown in go/docs."},
+	{synopses: []string{"docs [topic]"}, summary: "Lists the guide topics, or prints one, from the doc comments of the settings and commands it covers."},
 	{synopses: []string{"check --list", "check <name> [args]"}, summary: "Prints each check the engine runs itself, one per line, or runs one check by name, installed or the repo's own."},
 	{synopses: []string{"config [--json] [--policy=..] [--checks=..]", "config schema"}, summary: "Shows the resolved settings and each check's state, or prints a JSON Schema for the config file."},
 	{synopses: []string{"init"}, summary: "Installs the shared git hooks into this repo."},

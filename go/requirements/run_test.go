@@ -4,6 +4,7 @@ package requirements
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"go/doc"
@@ -1042,28 +1043,31 @@ func opensWith(body, summary string) bool {
 	return strings.HasPrefix(plain, opening(summary)) && len(plain) > len(summary)+1
 }
 
-// printsTopicFile fails unless `fitness docs <name>` prints go/docs/<name>.md
-// titled with the name, and list, what `fitness docs` printed, shows its
-// opening.
-func printsTopicFile(t *testing.T, repo, list, name string) {
+// printsComment fails unless `fitness docs <name>` opens with comment text of
+// the Go file owner, and list, what `fitness docs` printed, shows its first
+// sentence. It returns the page.
+func printsComment(t *testing.T, repo, list, name, owner string) string {
 	t.Helper()
-	file := repoFile(t, "go/docs/"+name+".md")
 	page, code := fitness(t, repo, nil, "docs", name)
-	if code != 0 || !strings.HasSuffix("\n"+page, "\n"+file) || !strings.HasPrefix(file, "# "+name+"\n") {
-		t.Errorf("fitness docs %s (exit %d) does not print go/docs/%s.md, title first:\n%s", name, code, name, page)
-	}
-	listsOpening(t, list, name, file)
+	_, body, _ := strings.Cut(page, "# "+name+"\n\n")
+	first, _, _ := strings.Cut(body, "\n\n")
+	// The page drops the declared name the comment opens with.
+	_, opening, _ := strings.Cut(words(first), " ")
+	sees(t, commentText(t, owner), code, 0, cmp.Or(opening, "a comment for "+name))
+	sentence, _, _ := strings.Cut(words(first), ". ")
+	sees(t, list, code, 0, strings.TrimSuffix(sentence, ".")+".\n")
+	return page
 }
 
-// listsOpening fails unless list shows name with the first paragraph after
-// file's title, one sentence on one line.
-func listsOpening(t *testing.T, list, name, file string) {
+// commentText is a Go file of this repo as one line without comment markers.
+func commentText(t *testing.T, path string) string {
 	t.Helper()
-	_, rest, _ := strings.Cut(file, "\n\n")
-	first, _, _ := strings.Cut(rest, "\n\n")
-	if sentence := strings.Join(strings.Fields(first), " "); !strings.Contains(list, sentence+"\n") || strings.Contains(sentence, ". ") {
-		t.Errorf("fitness docs does not list %s with the one sentence its file opens with, %q:\n%s", name, sentence, list)
-	}
+	return words(strings.ReplaceAll(repoFile(t, path), "//", " "))
+}
+
+// words is text on one line.
+func words(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }
 
 // topicNames reads the topic names `fitness docs` lists: the first word of
@@ -1093,8 +1097,7 @@ func rebuildDocs(t *testing.T, root string) (string, int) {
 func docsSources(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	patterns := []string{"go/cmd/fitness/*.go", "go/cmd/fitness-check-*/*.go", "go/internal/selection/*.go", "go/pkg/conf/conf.go",
-		"go/docs/*.md", "go/docs/runner/*.md", "README.md", "fitness/generated/check"}
+	patterns := []string{"go/cmd/fitness/*.go", "go/cmd/fitness-check-*/*.go", "go/internal/selection/*.go", "fitness/generated/check"}
 	files := map[string]string{}
 	for _, pattern := range patterns {
 		paths, err := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(pattern)))
@@ -1106,20 +1109,6 @@ func docsSources(t *testing.T) string {
 	}
 	write(t, root, files)
 	return root
-}
-
-// withoutRegions drops each region the generator writes from a Markdown
-// text, markers included.
-func withoutRegions(text string) string {
-	for {
-		before, rest, found := strings.Cut(text, "<!-- begin ")
-		_, after, closed := strings.Cut(rest, "<!-- end ")
-		if !found || !closed {
-			return text
-		}
-		_, after, _ = strings.Cut(after, "-->")
-		text = before + after
-	}
 }
 
 // helpCommands are the subcommand names `fitness --help` lists under
@@ -1136,21 +1125,19 @@ func helpCommands(help string) []string {
 	return names
 }
 
-// readmeConfigKeys are the top-level config keys the config topic's
-// generated region lists, which the generator reads from the code.
-func readmeConfigKeys(t *testing.T) []string {
+// configKeys are the config file's top-level keys, the JSON tags of Config.
+func configKeys(t *testing.T) []string {
 	t.Helper()
-	_, region, _ := strings.Cut(repoFile(t, "go/docs/config.md"), "<!-- begin fitness config -->")
-	region, _, _ = strings.Cut(region, "<!-- end fitness config -->")
-	keys := regexp.MustCompile("`([A-Za-z]+)`").FindAllStringSubmatch(region, -1)
+	_, fields, _ := strings.Cut(repoFile(t, "go/pkg/conf/conf.go"), "type Config struct {\n")
+	fields, _, _ = strings.Cut(fields, "\n}\n")
+	var keys []string
+	for _, tag := range regexp.MustCompile(`json:"([A-Za-z]+)"`).FindAllStringSubmatch(fields, -1) {
+		keys = append(keys, tag[1])
+	}
 	if len(keys) == 0 {
-		t.Fatalf("the config topic lists no config keys:\n%s", region)
+		t.Fatal("go/pkg/conf/conf.go gives Config no JSON keys")
 	}
-	names := make([]string, len(keys))
-	for i, key := range keys {
-		names[i] = key[1]
-	}
-	return names
+	return keys
 }
 
 // subcommands are the commands fitness runs besides checks.

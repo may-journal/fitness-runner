@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/comments"
@@ -80,7 +79,7 @@ func keysOf(v reflect.Value, docPrefix, pathPrefix string, docs map[string]strin
 // keyOf describes one field, listing an object's own keys and a default when
 // it is not the zero value.
 func keyOf(v reflect.Value, field reflect.StructField, docKey, path string, docs map[string]string) Key {
-	k := Key{Path: path, Type: jsonType(field.Type), Enum: enum(field), Description: describe(field.Name, docs[docKey]),
+	k := Key{Path: path, Type: jsonType(field.Type), Enum: enum(field), Description: comments.Unnamed(field.Name, docs[docKey]),
 		Items: elemType(field.Type, reflect.Slice), Values: elemType(field.Type, reflect.Map)}
 	if field.Type.Kind() == reflect.Struct {
 		k.Keys = keysOf(v, structDocs(field.Type, docKey), path, docs)
@@ -106,21 +105,6 @@ func structDocs(t reflect.Type, docKey string) string {
 		return t.Name()
 	}
 	return docKey
-}
-
-// describe turns a Go field's doc comment into a key's description by dropping
-// the leading field name and "is".
-func describe(name, doc string) string {
-	rest, ok := strings.CutPrefix(doc, name+" ")
-	if !ok || rest == "" {
-		return doc
-	}
-	if after, is := strings.CutPrefix(rest, "is "); is && after != "" {
-		rest = after
-	}
-	r := []rune(rest)
-	r[0] = unicode.ToUpper(r[0])
-	return string(r)
 }
 
 // enum lists the values a field's enum tag allows, or nil for any.
@@ -167,7 +151,7 @@ func Schema(declared ...Key) (map[string]any, error) {
 	schema := object(keys)
 	schema["$schema"] = SchemaURL
 	schema["title"] = FileName
-	schema["description"] = describe("Config", docs["Config"])
+	schema["description"] = comments.Unnamed("Config", docs["Config"])
 	schema["properties"].(map[string]any)["$schema"] = map[string]any{
 		"type": "string", "description": "The URL of this schema, for an editor that checks the file as you type.",
 	}

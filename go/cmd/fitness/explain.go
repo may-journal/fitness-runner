@@ -30,7 +30,7 @@ type explained struct {
 }
 
 // configSection lists the keys a check declares as Markdown, one line per
-// leaf key, or "" for none.
+// key, or "" for none.
 func configSection(keys []conf.Key) string {
 	lines := configLines(keys)
 	if len(lines) == 0 {
@@ -39,20 +39,17 @@ func configSection(keys []conf.Key) string {
 	return "\n## Config keys\n\n" + strings.Join(lines, "\n") + "\n"
 }
 
-// configLines is one list item per leaf key under keys, in order.
+// configLines is one list item per key, each above the keys it holds.
 func configLines(keys []conf.Key) []string {
 	var lines []string
 	for _, k := range keys {
-		if k.Keys != nil {
-			lines = append(lines, configLines(k.Keys)...)
-			continue
-		}
 		line := fmt.Sprintf("- `%s` (%s", k.Path, k.Type)
 		if k.Default != nil {
 			value, _ := json.Marshal(k.Default) // it came from JSON
 			line += ", default " + string(value)
 		}
 		lines = append(lines, line+"): "+k.Description)
+		lines = append(lines, configLines(k.Keys)...)
 	}
 	return lines
 }
@@ -137,15 +134,15 @@ func knownChecks() []string {
 	return names
 }
 
-// explainCheck describes the check from its README, its Markdown in go/docs, or
-// handshake summary. A failed handshake or an unmet minFitness returns a note.
+// explainCheck describes the check from its README, its doc comment, or
+// its handshake summary. A failed handshake or an unmet minFitness returns a note.
 func explainCheck(name string) (explained, error) {
 	checks, err := resolveList([]string{name})
 	if err != nil {
 		return explained{}, err
 	}
 	c := checks[0]
-	body := localBranchDoc.Prose()
+	body := localBranchDoc() + "\n"
 	if name != localBranch || replaced(name) {
 		body = cmp.Or(repocheck.Doc(localBins[name]), orDash(c.desc.Summary)+"\n")
 	}
