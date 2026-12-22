@@ -42,7 +42,8 @@ runs:
         GH_TOKEN: ${{ github.token }}
         TAG: ${{ inputs.version != '' && inputs.version != 'latest' && (startsWith(inputs.version, 'v') && inputs.version || startsWith(inputs.version, '0.') && format('go/v{0}', inputs.version) || format('v{0}', inputs.version)) || inputs.version == '' && (startsWith(github.action_ref, 'v') || startsWith(github.action_ref, 'go/v')) && contains(github.action_ref, '.') && github.action_ref || '' }}
         PLATFORM: ${{ runner.os == 'Linux' && 'linux' || runner.os == 'macOS' && 'darwin' || 'unsupported' }}-${{ runner.arch == 'ARM64' && 'arm64' || runner.arch == 'X64' && 'amd64' || 'unsupported' }}
-      run: gh release download $TAG --repo may-journal/fitness-runner --pattern "fitness-install-*-$PLATFORM" --output "$RUNNER_TEMP/fitness-install" --clobber
+      # FITNESS_RELEASE_REPO in the job's env names an org's own releases.
+      run: gh release download $TAG --repo "${FITNESS_RELEASE_REPO:-may-journal/fitness-runner}" --pattern "fitness-install-*-$PLATFORM" --output "$RUNNER_TEMP/fitness-install" --clobber
     - name: Make the installer runnable
       id: runnable
       shell: bash

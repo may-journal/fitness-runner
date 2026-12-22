@@ -12,17 +12,24 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
-// latestName is the cache file recording the last answer to the latest
-// release lookup, so hooks run in quick succession ask GitHub once.
-const latestName = "latest-release.json"
+// latestName is the cache file recording the release repo's last latest
+// release lookup. Hooks run in quick succession then ask GitHub once.
+func latestName() string {
+	return conf.SourceFile("latest-release.json", conf.ReleaseRepo(), conf.DefaultReleaseRepo)
+}
 
 // latestFresh is how long a recorded answer stands without asking again.
 const latestFresh = 10 * time.Minute
 
-// latestPath is the releases API path, appended to the API root.
-const latestPath = "/repos/may-journal/fitness-runner/releases/latest"
+// latestPath is the releases API path of the release repo, appended to
+// the API root.
+func latestPath() string {
+	return "/repos/" + conf.ReleaseRepo() + "/releases/latest"
+}
 
 // latestRecord is one answer to the latest release lookup and when it came.
 type latestRecord struct {
@@ -34,9 +41,9 @@ type latestRecord struct {
 // jobs set, or under the public API.
 func latestURL() string {
 	if root := strings.TrimRight(os.Getenv("GITHUB_API_URL"), "/"); root != "" {
-		return root + latestPath
+		return root + latestPath()
 	}
-	return latestRelease
+	return "https://api.github.com" + latestPath()
 }
 
 // resolveLatest answers from a fresh recorded lookup, else asks GitHub and
@@ -129,7 +136,7 @@ func envToken() string {
 // recorded or the record names no valid version.
 func (i *Installer) readLatest() latestRecord {
 	var record latestRecord
-	data, err := readCacheFile(filepath.Join(i.Cache, latestName), maxMetadataBytes)
+	data, err := readCacheFile(filepath.Join(i.Cache, latestName()), maxMetadataBytes)
 	if err != nil || json.Unmarshal(data, &record) != nil {
 		return latestRecord{}
 	}
@@ -146,7 +153,7 @@ func (i *Installer) writeLatest(tag string) {
 	if err != nil || os.MkdirAll(i.Cache, 0700) != nil {
 		return
 	}
-	_ = writeAtomic(filepath.Join(i.Cache, latestName), data)
+	_ = writeAtomic(filepath.Join(i.Cache, latestName()), data)
 }
 
 // newestInstalled is the highest version with an intact installed bundle

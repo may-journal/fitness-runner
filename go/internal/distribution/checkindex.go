@@ -12,14 +12,25 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
-// checkIndexURL is the release index fitness-checks republishes with every
+// checkIndexURL is the release index the checks repo republishes with every
 // check release.
-const checkIndexURL = checksRoot + "/download/fitness-check-index/index.json"
+var checkIndexURL = func() string { return checksRoot() + "/download/fitness-check-index/index.json" }
 
-// checkIndexName is the cache file recording the last index read.
-const checkIndexName = "check-index.json"
+// CheckIndexURL is the release index of the checks repo FITNESS_CHECKS_REPO
+// names, else of today's.
+func CheckIndexURL() string {
+	return checkIndexURL()
+}
+
+// checkIndexName is the cache file recording the last index read from the
+// checks repo.
+func checkIndexName() string {
+	return conf.SourceFile("check-index.json", conf.ChecksRepo(), conf.DefaultChecksRepo)
+}
 
 // errNoIndex says fitness-checks publishes no release index, so no bundle
 // is listed and no check installs.
@@ -97,7 +108,7 @@ var indexMu sync.Mutex
 func (i *Installer) readIndex(ctx context.Context) (checkIndex, error) {
 	indexMu.Lock()
 	defer indexMu.Unlock()
-	if index, ok := readFresh[checkIndex](i.Cache, checkIndexName, indexFresh); ok {
+	if index, ok := readFresh[checkIndex](i.Cache, checkIndexName(), indexFresh); ok {
 		return index, publishedIndex(index)
 	}
 	if _, ok := readFresh[bool](i.Cache, unansweredName, unansweredFresh); ok {
@@ -116,7 +127,7 @@ func (i *Installer) readIndex(ctx context.Context) (checkIndex, error) {
 // more, and warn names the fallback.
 func (i *Installer) offlineIndex(err error, warn bool) (checkIndex, error) {
 	var record freshRecord[checkIndex]
-	data, readErr := readCacheFile(filepath.Join(i.Cache, checkIndexName), maxMetadataBytes)
+	data, readErr := readCacheFile(filepath.Join(i.Cache, checkIndexName()), maxMetadataBytes)
 	if readErr != nil || json.Unmarshal(data, &record) != nil || record.Value.Format != 1 {
 		return i.embeddedFallback(err, warn)
 	}
@@ -146,7 +157,7 @@ func (i *Installer) embeddedFallback(err error, warn bool) (checkIndex, error) {
 func (i *Installer) recordIndex(index checkIndex, err error) {
 	switch {
 	case err == nil || errors.Is(err, errNoIndex):
-		recordFresh(i.Cache, checkIndexName, index)
+		recordFresh(i.Cache, checkIndexName(), index)
 	case errors.Is(err, errUnanswered):
 		recordFresh(i.Cache, unansweredName, true)
 	}
@@ -172,7 +183,7 @@ func publishedIndex(index checkIndex) error {
 // still cut off after the tries is errUnanswered.
 func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
 	var index checkIndex
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, checkIndexURL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, checkIndexURL(), nil)
 	if err != nil {
 		return index, err
 	}
@@ -200,7 +211,7 @@ func indexAnswer(client *http.Client, request *http.Request) (checkIndex, error)
 		return checkIndex{}, errNoIndex
 	}
 	if response.StatusCode != http.StatusOK {
-		return checkIndex{}, fmt.Errorf("download %s: HTTP %d", checkIndexURL, response.StatusCode)
+		return checkIndex{}, fmt.Errorf("download %s: HTTP %d", checkIndexURL(), response.StatusCode)
 	}
 	return decodeIndex(response)
 }

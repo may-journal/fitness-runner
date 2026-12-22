@@ -23,6 +23,12 @@ permissions:
   contents: read
   issues: write
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   issue-check:
     # A title or body edit, a new label, or a closed sub-issue (which rejudges its Epic) can change a verdict.

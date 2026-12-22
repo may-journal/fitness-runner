@@ -194,7 +194,7 @@ func builtEmbedding(t *testing.T, command string, index []byte) string {
 
 // indexURLLine is the source line naming where the runner reads the release
 // index. bundleReading points it at a test's own server.
-const indexURLLine = `const checkIndexURL = checksRoot + "/download/fitness-check-index/index.json"`
+const indexURLLine = `var checkIndexURL = func() string { return checksRoot() + "/download/fitness-check-index/index.json" }`
 
 // bundleReading builds the runner like bundleEmbedding, but reading the
 // release index from url, so a test decides how that read goes.
@@ -205,7 +205,7 @@ func bundleReading(t *testing.T, url string, index []byte) string {
 	if strings.Count(string(source), indexURLLine) != 1 {
 		t.Fatalf("checkindex.go must hold this line once, for the test to replace: %s", indexURLLine)
 	}
-	pointed := strings.Replace(string(source), indexURLLine, "const checkIndexURL = "+strconv.Quote(url), 1)
+	pointed := strings.Replace(string(source), indexURLLine, "var checkIndexURL = func() string { return "+strconv.Quote(url)+" }", 1)
 	return builtReplacing(t, "fitness", map[string][]byte{"embedded/index.json": index, "checkindex.go": []byte(pointed)})
 }
 

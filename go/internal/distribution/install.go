@@ -10,6 +10,7 @@ import (
 	"runtime"
 
 	"github.com/may-journal/fitness-runner/go/internal/report"
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
 // Installer holds the release, transport, and cache settings, with Lookup
@@ -42,11 +43,14 @@ func New(version, hashes string, log io.Writer) (*Installer, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := conf.CheckSources(); err != nil {
+		return nil, err
+	}
 	cache, err := CacheDir()
 	if err != nil {
 		return nil, err
 	}
-	return &Installer{Version: version, Hashes: ParseHashes(hashes), Platform: platform, Cache: cache, ReleaseURL: releaseRoot, LatestURL: latestURL(), Client: defaultClient(), Lookup: lookupClient(), Fills: report.Enabled() && os.Getenv("FITNESS_INTERNAL_HOOK") == "", Log: log}, nil
+	return &Installer{Version: version, Hashes: ParseHashes(hashes), Platform: platform, Cache: cache, ReleaseURL: releaseRoot(), LatestURL: latestURL(), Client: defaultClient(), Lookup: lookupClient(), Fills: report.Enabled() && os.Getenv("FITNESS_INTERNAL_HOOK") == "", Log: log}, nil
 }
 
 func (i *Installer) Install(ctx context.Context, requested string) (string, error) {

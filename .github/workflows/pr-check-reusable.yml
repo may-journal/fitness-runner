@@ -22,6 +22,12 @@ permissions:
   pull-requests: read
   issues: read
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   pr-check:
     # fitness-runner and the ruleset's injected run skip here, since the first

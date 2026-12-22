@@ -3,6 +3,8 @@ package distribution
 import (
 	"embed"
 	"encoding/json"
+
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
 // embedded holds the check release index a release build fetched into
@@ -16,8 +18,12 @@ var embedded embed.FS
 const EmbeddedIndexFile = "embedded/index.json"
 
 // EmbeddedIndex is the release index this release embeds, byte for byte as
-// GitHub served it, or nil in a source build.
+// GitHub served it, or nil in a source build. It is nil too when
+// FITNESS_CHECKS_REPO names another repo, whose index no release embeds.
 func EmbeddedIndex() []byte {
+	if conf.CustomChecksRepo() {
+		return nil
+	}
 	data, err := embedded.ReadFile(EmbeddedIndexFile)
 	if err != nil {
 		return nil

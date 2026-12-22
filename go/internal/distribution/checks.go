@@ -8,11 +8,16 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
-// checksRoot is where fitness-checks publishes its releases: the bundle of
-// every check, and the release index that lists it.
-const checksRoot = "https://github.com/may-journal/fitness-checks/releases"
+// checksRoot is where the checks repo publishes its releases: the bundle
+// of every check, and the release index that lists it. FITNESS_CHECKS_REPO
+// names that repo.
+func checksRoot() string {
+	return "https://github.com/" + conf.ChecksRepo() + "/releases"
+}
 
 // checkPrefix starts every check program's name and every check release tag.
 const checkPrefix = "fitness-check-"

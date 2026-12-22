@@ -1014,9 +1014,10 @@ func protocolMismatch(name string, desc checkkit.Describe) string {
 	return fmt.Sprintf("check %s speaks check protocol %d, but this fitness speaks protocol %d; %s", name, spoken, checkkit.Protocol, fix)
 }
 
-// installCommand is the command that installs check name on its own.
+// installCommand is the command that installs check name on its own, from
+// the checks repo FITNESS_CHECKS_REPO names.
 func installCommand(name string) string {
-	return "go install github.com/may-journal/fitness-checks/cmd/" + checkkit.BinPrefix + name + "@latest"
+	return "go install github.com/" + conf.ChecksRepo() + "/cmd/" + checkkit.BinPrefix + name + "@latest"
 }
 
 // protocolVar tells a check the protocol version this fitness speaks.
