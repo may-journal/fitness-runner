@@ -157,7 +157,7 @@ func Test1391_5(t *testing.T) {
 	cases{
 		{"my org's bot named in `FITNESS_AUTOMATION_BOT`", func(t *testing.T) {
 			t.Parallel()
-			for _, named := range []string{"acme-automation[bot]", "acme-automation"} {
+			for _, named := range []string{"acme-automation[bot]", "acme-automation", "app/acme-automation"} {
 				out, code, rp := judgeComment(t, eventComment(sloppy, "acme-automation[bot]", "Bot"), commentGitHub(""), "FITNESS_AUTOMATION_BOT="+named, "FITNESS_COMMENT_IGNORE_AUTHORS=")
 				sees(t, out, code, 0, "Skipped "+commentURL, "0 targets checked")
 				if len(rp.calls("gh")) > 0 {

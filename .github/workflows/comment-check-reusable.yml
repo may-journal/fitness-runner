@@ -39,7 +39,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       ((github.event.comment.user.login || github.event.review.user.login) != 'github-actions[bot]' &&
-      (inputs.ignore-authors != '' || !contains(fromJSON(format('["{0}", "release-please[bot]", "dependabot[bot]"]', vars.FITNESS_AUTOMATION_BOT)), (github.event.comment.user.login || github.event.review.user.login))) &&
+      (inputs.ignore-authors != '' || !contains(fromJSON(format('["{0}", "release-please[bot]", "dependabot[bot]"]', vars.FITNESS_AUTOMATION_BOT || 'may-journal-automation[bot]')), (github.event.comment.user.login || github.event.review.user.login))) &&
       !contains(format(',{0},', inputs.ignore-authors), format(',{0},', (github.event.comment.user.login || github.event.review.user.login))))
     # Every repo uses a GitHub-hosted runner. The job needs nothing from the Mac,
     # so it never queues behind builds on the self-hosted fitness group.

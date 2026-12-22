@@ -72,6 +72,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
+          # An engine older than FITNESS_AUTOMATION_BOT still needs today's
+          # author here; a newer one reads the setting itself.
+          AUTHOR: ${{ vars.FITNESS_AUTOMATION_BOT == '' && 'app/may-journal-automation' || '' }}
         uses: $/.github/actions/fitness-ci
         with:
           command: check-release-pr
@@ -98,6 +101,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ inputs.pr }}
+          # An engine older than FITNESS_AUTOMATION_BOT still needs today's
+          # author here; a newer one reads the setting itself.
+          AUTHOR: ${{ vars.FITNESS_AUTOMATION_BOT == '' && 'app/may-journal-automation' || '' }}
         uses: $/.github/actions/fitness-ci
         with:
           command: check-engine-bump
