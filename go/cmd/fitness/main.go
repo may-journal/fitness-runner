@@ -103,6 +103,39 @@
 //
 // A named check, --dir or a diff git cannot compute keeps one stage, so check
 // out with fetch-depth 0.
+//
+// # Stability
+//
+// Inside one major version, such as v1, an upgrade never breaks what a user or
+// a check relies on. The v1 tag moves to each new 1.x release, so a workflow
+// that names @v1 takes every release at once. These break only in a new major
+// version:
+//
+//   - the commands and the flags each one takes
+//   - the exit codes 0, 1 and 2
+//   - the keys of .fitnessrc.json, as `fitness config schema` prints them
+//   - the check protocol and the result format, which package checkkit
+//     documents
+//   - the exported names of package checkkit
+//
+// A minor release may add a command, a flag, a key, an exit code for a new
+// case or an optional field. A reader of the JSON ignores a field it does not
+// know. The protocol carries a number, now 1, and only a major version raises
+// it.
+//
+// Any release may change these:
+//
+//   - what a check judges, so a new or stricter check can turn a repo red
+//   - messages and other text meant for people
+//   - the time totals of the stages
+//   - every package under go/pkg but checkkit, which fitness-checks moves with
+//
+// A deprecated command, flag or config key keeps working, with a warning,
+// until the next major version. Only a major version removes it.
+//
+// A deprecated name in checkkit carries a Deprecated comment and keeps working
+// as long. Today those are the Scope constants and the Scope and Blob fields
+// of Describe. The changelog names each deprecation and each removal.
 package main
 
 import (
