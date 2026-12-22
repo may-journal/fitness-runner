@@ -89,16 +89,17 @@ func Test0017_3(t *testing.T) {
 			write(t, dir, map[string]string{
 				"scripts/requirement-times.sh": string(script),
 				"tests/requirement-times.tsv":  "# old\nTestKept\t7\t2\nTestSlower\t1\t1\nparallel\t3.0\n",
-				"shard-1.log":                  "p\t2026-12-16T19:11:07Z ##[group]Requirement test times\np\t2026-12-16T19:11:07Z requirement-time\tTestSlower\t2.40\t2.10\nrequirement-wall\t0.60\n##[endgroup]\n",
+				"shard-1.log":                  "p\t2026-12-16T19:11:07Z ##[group]Requirement test times\np\t2026-12-16T19:11:07Z requirement-time\tTestSlower\t6.00\t2.10\nrequirement-wall\t1.50\n##[endgroup]\n",
 				"shard-2.log":                  "    0017_test.go:9: output is missing \"requirement-time\tTestPrinted\t9.00\t9.00\"\n::group::Requirement test times\nrequirement-time\tTestSlower\t4.60\t0.90\nrequirement-time\tTestNew\t0.20\t0.20\nrequirement-wall\t4.80\n::endgroup::\nok\tp\t3s\n",
 			})
 			out, err := exec.Command("sh", filepath.Join(dir, "scripts", "requirement-times.sh"), filepath.Join(dir, "shard-1.log"), filepath.Join(dir, "shard-2.log")).CombinedOutput()
 			mustDo(t, err)
 			got, err := os.ReadFile(filepath.Join(dir, "tests", "requirement-times.tsv"))
 			mustDo(t, err)
-			// Shard 1 ran 2.4 s of cases in 0.6 s, four at once, more than shard 2's one.
-			if _, rows, _ := strings.Cut(string(got), "\n"); rows != "TestKept\t7\t2\nTestNew\t0\t0\nTestSlower\t5\t2\nparallel\t4.0\n" {
-				t.Errorf("the times file holds:\n%s\nwant TestKept 7 2, TestNew 0 0, TestSlower 5 2 and parallel 4.0 (%s)", got, out)
+			// Shard 1 ran 6 s of cases in 1.5 s, all TestSlower's. With its 4.6 s
+			// of shard 2's 4.8 s, its mean share is 3 s.
+			if _, rows, _ := strings.Cut(string(got), "\n"); rows != "TestKept\t7\t2\nTestNew\t0\t0\nTestSlower\t3\t2\nparallel\t1.0\n" {
+				t.Errorf("the times file holds:\n%s\nwant TestKept 7 2, TestNew 0 0, TestSlower 3 2 and parallel 1.0 (%s)", got, out)
 			}
 		}},
 	}.run(t)

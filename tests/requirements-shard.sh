@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 # its longest case. Both come from tests/requirement-times.tsv, or the rows' mean.
 
 # A shard takes its seconds over the parallel row, or its longest case when that
-# is longer. The slowest test goes first, each where its shard ends soonest.
+# is longer. The slowest test goes first, where its shard ends soonest, on a tie the lighter.
 deal() {
   times=tests/requirement-times.tsv
   [ -f "$times" ] || { echo "requirements-shard: $times is missing" >&2; exit 1; }
@@ -35,7 +35,7 @@ deal() {
         end = (load[s] + $1) / $4
         if (longest[s] > end) end = longest[s]
         if ($2 > end) end = $2
-        if (!soonest || end < soonest_end) { soonest = s; soonest_end = end }
+        if (!soonest || end < soonest_end || (end == soonest_end && load[s] < load[soonest])) { soonest = s; soonest_end = end }
       }
       load[soonest] += $1
       if ($2 > longest[soonest]) longest[soonest] = $2

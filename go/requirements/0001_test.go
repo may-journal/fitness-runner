@@ -195,16 +195,26 @@ func Test0001_3(t *testing.T) {
 		{"a stale recorded version and a releases API that never answers", func(t *testing.T) {
 			t.Parallel()
 			version := rlCandidate(t)
-			cache, gh, api := fiPrivateCache(t), rlGh(t, "from-gh"), silentListener(t)
+			cache, gh, api := fiPrivateCache(t), rlGh(t, "from-gh"), newSilentServer(t)
 			rlRecorded(t, cache, version)
-			env := slices.Concat(cache, gh.env, []string{"GITHUB_API_URL=" + api, "GH_TOKEN=", "GITHUB_TOKEN="})
+			env := slices.Concat(cache, gh.env, []string{"GITHUB_API_URL=" + api.url, "GH_TOKEN=", "GITHUB_TOKEN="})
 			start := time.Now()
 			out, code := fiRun(t, t.TempDir(), env, "--version", "latest", "--install-only")
-			took := time.Since(start)
-			sees(t, out, code, 0, "fitness: asking "+strings.TrimPrefix(api, "http://")+" for the latest release (gives up after 5s)",
+			if took := time.Since(start); took >= hangWithin {
+				t.Errorf("a silent releases API held the run %s, want under %s", took.Round(time.Second), hangWithin)
+			}
+			sees(t, out, code, 0, "fitness: asking "+strings.TrimPrefix(api.url, "http://")+" for the latest release (gives up after 5s)",
 				"fitness: warning: ", "Client.Timeout exceeded", "; using "+version, "fitness: version="+version+" ")
-			if took > rlSilentBudget {
-				t.Errorf("a silent releases API held the run %s, want under %s", took.Round(time.Second), rlSilentBudget)
+			// The runner's probe opens and closes one connection that sends nothing and waits for nothing.
+			sent := slices.DeleteFunc(api.requests(), func(line string) bool { return line == "" })
+			if len(sent) != 1 || api.accepted() > 2 {
+				t.Errorf("a silent releases API got %d requests over %d connections, want 1 over at most 2: %q", len(sent), api.accepted(), api.requests())
+			}
+			// The API times the wait itself, so load on the runner adds no seconds.
+			held := api.longestHold()
+			t.Logf("the releases lookup held a silent API %s", held.Round(time.Millisecond))
+			if held >= rlSilentHold {
+				t.Errorf("the releases lookup held a silent API %s, want under %s", held.Round(time.Millisecond), rlSilentHold)
 			}
 		}},
 	}.run(t)

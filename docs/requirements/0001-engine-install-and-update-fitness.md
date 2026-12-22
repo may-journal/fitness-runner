@@ -31,6 +31,7 @@ installs
          1. THEN it sends my token
          2. THEN it asks once per 10 minutes
          3. THEN it survives a refusal
+         4. THEN a silent API costs it one wait
 4. Links skills into an agent folder
    1. GIVEN Developer has an agent's skills folder
       1. WHEN I run `fitness-install --link-skills` with it
