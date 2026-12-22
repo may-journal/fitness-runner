@@ -369,8 +369,8 @@ func init() {
 		// Prints a page that teaches an AI the whole CLI.
 		//fitness:usage llms
 		"llms": runLLMs,
-		// Names every check with its summary, scope, stage, and whether this
-		// repo enables it.
+		// Names every check with its summary, scope, stage, profile, and
+		// whether this repo enables it.
 		//fitness:usage list [--json]
 		"list": runList,
 		// Builds a Go module's check programs into one bundle archive per

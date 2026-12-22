@@ -179,6 +179,26 @@ type Describe struct {
 	// Config lists the top-level .fitnessrc.json keys the check reads, which
 	// the engine's schema, `fitness config` and `fitness explain` show.
 	Config []ConfigKey `json:"config,omitempty"`
+	// Profile is ProfileUniversal or ProfileHouse, and empty is universal. An
+	// engine that predates the field ignores it, as it ignores any key it
+	// does not know, and runs the check.
+	Profile string `json:"profile,omitempty"`
+}
+
+// The profiles a check declares. A repo's profiles key picks which run.
+const (
+	// ProfileUniversal holds the checks any repo can adopt as they are.
+	ProfileUniversal = "universal"
+	// ProfileHouse holds the checks that judge one org's own conventions.
+	ProfileHouse = "house"
+)
+
+// ProfileOf is the profile d declares, universal when it names none.
+func ProfileOf(d Describe) string {
+	if d.Profile == "" {
+		return ProfileUniversal
+	}
+	return d.Profile
 }
 
 // ConfigKey is one key the config file may set, as a check or a registered

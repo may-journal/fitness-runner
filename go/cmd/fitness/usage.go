@@ -19,7 +19,7 @@ var runnerUsage = []usageEntry{
 // commandUsage are the documented subcommands, in table order.
 var commandUsage = []usageEntry{
 	{synopses: []string{"llms"}, summary: "Prints a page that teaches an AI the whole CLI."},
-	{synopses: []string{"list [--json]"}, summary: "Names every check with its summary, scope, stage, and whether this repo enables it."},
+	{synopses: []string{"list [--json]"}, summary: "Names every check with its summary, scope, stage, profile, and whether this repo enables it."},
 	{synopses: []string{"bundle --version=<v1.2.3> [--module=.] [--checks=<glob>] [--out=dist] [--platform=<os-arch>]"}, summary: "Builds a Go module's check programs into one bundle archive per platform, each holding one program and the index of its checks."},
 	{synopses: []string{"check-versions"}, summary: "Prints each check the repo installs with its version pin, as checkVersions in .fitnessrc.json sets them."},
 	{synopses: []string{"prefetch"}, summary: "Downloads and verifies every check the repo pins, at every pinned version, so later runs and CI caches need no network."},

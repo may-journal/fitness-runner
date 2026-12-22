@@ -51,7 +51,7 @@ func markRequired(checks []resolved, cfg *conf.Config, options selection.Options
 	if err != nil {
 		return err
 	}
-	return errors.Join(outsideRun(options.Required, checks), turnedOffRequired(cfg))
+	return errors.Join(outsideRun(options.Required, checks), turnedOffRequired(cfg), profileErrors(checks, profilesOf(cfg)))
 }
 
 // outsideRun is an error for a check --require names that the run leaves

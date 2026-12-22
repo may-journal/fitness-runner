@@ -47,10 +47,10 @@ runs
       1. WHEN fitness runs with `--format=json` or `--json`
          1. THEN each finding comes back as JSON
          2. THEN each check's timeline returns as JSON
-7. Explains itself from the code
+7. Explains itself
    1. GIVEN AI agent has fitness installed
       1. WHEN it runs `fitness list` or `explain` or `docs` or `llms` or `--help`
-         1. THEN each command comes from its usage comment
+         1. THEN each command or check profile comes from the code
          2. THEN pages come from doc comments
          3. THEN a check fails stale or Markdown pages
          4. THEN it prints no em dash

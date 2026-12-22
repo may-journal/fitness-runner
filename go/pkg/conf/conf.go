@@ -38,6 +38,10 @@ type Config struct {
 	// RequiredChecks names checks whose internal error fails the run instead
 	// of showing info, under either policy; `--require` adds to them.
 	RequiredChecks []string `json:"requiredChecks"`
+	// Profiles lists the check profiles a run runs, universal or house, under
+	// either policy, and a check outside them shows as skipped. Unset, every
+	// profile runs.
+	Profiles []string `json:"profiles"`
 	// CheckVersions pins the bundle of every check under "*", to a release
 	// such as v1.2.3 or a major such as v1. Once the release index lists a
 	// bundle, a pin of one check fails.

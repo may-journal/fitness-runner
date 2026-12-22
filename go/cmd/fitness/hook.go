@@ -141,7 +141,7 @@ func commitMsgChecks() []string {
 	if err != nil {
 		return checks
 	}
-	return slices.DeleteFunc(checks, func(c string) bool { return turnedOff(cfg, c) })
+	return slices.DeleteFunc(checks, func(c string) bool { return runsOff(cfg, c) })
 }
 
 // readMessage reads the commit message file named by the hook's first
