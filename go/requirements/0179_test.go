@@ -311,7 +311,7 @@ func Test0179_4(t *testing.T) {
 	cases{
 		{"a PR whose head has a pr-check failed, another PR's findings and a failed test", func(t *testing.T) {
 			t.Parallel()
-			rp := failedJobs(t, "failed\t501\nfailed\t502\nfailed\t503\n", response{Match: []string{"-X POST", "/rerun"}})
+			rp := failedJobs(t, "failed\t501\tpr-check\nfailed\t502\tfitness\nfailed\t503\tspeed\n", response{Match: []string{"-X POST", "/rerun"}})
 			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
 			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3", "rerunning the failed pr-check (jobs: 1)")
 			if rp.count("gh", "-X POST", "/rerun") != 1 || !rp.called("gh", "-X POST", "actions/jobs/501/rerun") {
@@ -328,9 +328,23 @@ func Test0179_4(t *testing.T) {
 				t.Errorf("want nothing rerun, got gh calls %q", rp.calls("gh"))
 			}
 		}},
+		{"a PR whose pr-check failed twice at its head, then one whose second run passed", func(t *testing.T) {
+			t.Parallel()
+			found := response{Match: []string{"check-runs/504/annotations"}, Stdout: "found\n"}
+			rp := failedJobs(t, "failed\t504\tpr-check\nfailed\t501\tpr-check\n", found, response{Match: []string{"-X POST", "/rerun"}})
+			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, "(jobs: 1)")
+			if !rp.called("gh", "-X POST", "actions/jobs/504/rerun") || rp.called("gh", "jobs/501/rerun") {
+				t.Errorf("want the newest failure alone rerun, got gh calls %q", rp.calls("gh"))
+			}
+			rp = failedJobs(t, "done\t504\tpr-check\nfailed\t501\tpr-check\n")
+			out, code = statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
+			absentText(t, out, "rerun")
+		}},
 		{"a PR whose pr-check still runs", func(t *testing.T) {
 			t.Parallel()
-			rp := failedJobs(t, "running\tpr-check\n")
+			rp := failedJobs(t, "failed\t501\tpr-check\nrunning\t504\tpr-check\nrunning\t505\tspeed\n")
 			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
 			sees(t, out, code, 0, "may have read the old page: pr-check; if pr-check fails there, publish again")
 			if rp.called("gh", "/rerun") {
@@ -339,7 +353,7 @@ func Test0179_4(t *testing.T) {
 		}},
 		{"a token that may not rerun a job", func(t *testing.T) {
 			t.Parallel()
-			rp := failedJobs(t, "failed\t501\n", response{Match: []string{"-X POST", "/rerun"}, Stderr: "gh: Resource not accessible (HTTP 403)", Exit: 1})
+			rp := failedJobs(t, "failed\t501\tpr-check\n", response{Match: []string{"-X POST", "/rerun"}, Stderr: "gh: Resource not accessible (HTTP 403)", Exit: 1})
 			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
 			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3", "the page is published", "run gh api -X POST repos/"+repoPR+"/actions/jobs/501/rerun")
 		}},

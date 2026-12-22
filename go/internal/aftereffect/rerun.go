@@ -1,9 +1,14 @@
 package aftereffect
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -19,9 +24,18 @@ type Rerun struct {
 	Running []string
 }
 
-// headJobsJQ prints the id of each failed Actions job that left findings, and
-// the name of each running job that can hold pr-check.
-const headJobsJQ = `.check_runs[] | select(.app.slug == "github-actions") | if .conclusion == "failure" and .output.annotations_count > 0 then "failed\t\(.id)" elif .status != "completed" and (.name | test("(^|/ )(pr-check|fitness)$")) then "running\t\(.name)" else empty end`
+// headJobsJQ prints the state, id and name of each Actions job that ran.
+// A failed job is one that left findings.
+const headJobsJQ = `.check_runs[] | select(.app.slug == "github-actions" and .conclusion != "skipped") | [if .status != "completed" then "running" elif .conclusion == "failure" and .output.annotations_count > 0 then "failed" else "done" end, .id, .name] | @tsv`
+
+// checkJob matches the name of a job that can hold pr-check.
+var checkJob = regexp.MustCompile(`^(.*/ )?(pr-check|fitness)$`)
+
+// headJob is one job at a commit.
+type headJob struct {
+	state, name string
+	id          int
+}
 
 // RerunPRCheck reruns each failed job at commit head whose findings are
 // pr-check's on pull request n. Its error names the command that reruns each
@@ -33,16 +47,33 @@ func (g Client) RerunPRCheck(n int, head string) (Rerun, error) {
 		return done, fmt.Errorf("cannot tell whether pr-check failed: %w", err)
 	}
 	var refused error
-	for line := range strings.Lines(string(out)) {
-		state, job, _ := strings.Cut(strings.TrimSpace(line), "\t")
-		if state == "running" {
-			done.Running = append(done.Running, job)
-			continue
+	for _, job := range newestJobs(string(out)) {
+		switch job.state {
+		case "running":
+			done.Running = append(done.Running, checkJob.FindAllString(job.name, 1)...)
+		case "failed":
+			reran, err := g.rerunJob(n, strconv.Itoa(job.id))
+			done.Count, refused = done.Count+reran, errors.Join(refused, err)
 		}
-		reran, err := g.rerunJob(n, job)
-		done.Count, refused = done.Count+reran, errors.Join(refused, err)
 	}
 	return done, refused
+}
+
+// newestJobs is the last job of each name in lines. Editing a PR runs a check
+// again at one commit, and rerunning both would let one cancel the other.
+func newestJobs(lines string) []headJob {
+	newest := map[string]headJob{}
+	for line := range strings.Lines(lines) {
+		f := strings.SplitN(strings.TrimSpace(line), "\t", 3)
+		if len(f) < 3 {
+			continue
+		}
+		id, _ := strconv.Atoi(f[1])
+		if id > newest[f[2]].id {
+			newest[f[2]] = headJob{state: f[0], name: f[2], id: id}
+		}
+	}
+	return slices.SortedFunc(maps.Values(newest), func(a, b headJob) int { return cmp.Compare(a.id, b.id) })
 }
 
 // rerunJob reruns job id when pr-check failed pull request n in it, and

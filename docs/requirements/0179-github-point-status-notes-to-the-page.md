@@ -37,5 +37,5 @@ agent comments on PRs
 4. Clears the check a new page answers
    1. GIVEN Developer has an agent's PR
       1. WHEN I run `fitness status publish`
-         1. THEN only that PR's failed pr-check reruns
+         1. THEN only that PR's newest failed pr-check reruns
          2. THEN a refused rerun prints the command yet still publishes
