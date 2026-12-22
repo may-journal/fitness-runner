@@ -29,6 +29,8 @@ type Target struct {
 	Number int    `json:"number"`
 	Title  string `json:"title"`
 	Body   string `json:"body"`
+	// Author is the login that opened a pull request, set by a live read.
+	Author string `json:"author"`
 	// StateReason and ClosedAt are set on a closed issue's event payload.
 	StateReason string `json:"state_reason"`
 	ClosedAt    string `json:"closed_at"`
@@ -400,7 +402,7 @@ func (g Client) readIssue(n int) (string, []string, error) {
 
 // PR reads pull request n's number, title and body as GitHub holds them now.
 func (g Client) PR(n int) (Target, error) {
-	out, err := g.api("--jq", "{number, title, body: (.body // \"\")}", "pulls/"+strconv.Itoa(n))
+	out, err := g.api("--jq", "{number, title, body: (.body // \"\"), author: .user.login}", "pulls/"+strconv.Itoa(n))
 	if err != nil {
 		return Target{}, err
 	}
@@ -410,7 +412,7 @@ func (g Client) PR(n int) (Target, error) {
 }
 
 func (g Client) OpenPRs() ([]Target, error) {
-	out, err := g.api("--paginate", "--jq", ".[] | {number, title, body: (.body // \"\")}", "pulls?state=open&per_page=100")
+	out, err := g.api("--paginate", "--jq", ".[] | {number, title, body: (.body // \"\"), author: .user.login}", "pulls?state=open&per_page=100")
 	if err != nil {
 		return nil, err
 	}

@@ -21,3 +21,16 @@ agent comments on PRs
          2. THEN a finding passes
          3. THEN an answer to a person passes
          4. THEN a review comment passes
+2. Keeps the status page current
+   1. GIVEN Developer has an agent's PR
+      1. WHEN pr-check judges it
+         1. THEN a missing status page fails it
+         2. THEN a page naming an older commit fails it
+         3. THEN only its author's page counts
+         4. THEN a person's or automation's PR needs no page
+3. Holds the status page to the comment rules
+   1. GIVEN Developer has an agent's PR with a status page
+      1. WHEN pr-check judges it
+         1. THEN a long page fails it
+         2. THEN a short reference fails it
+         3. THEN a question fails it

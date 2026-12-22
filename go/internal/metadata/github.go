@@ -27,6 +27,11 @@
 // violations to the run summary and fails the run, so the red check blocks
 // the merge. A workflow_dispatch run sweeps every open PR.
 //
+// An agent's PR also needs its status page, the one `fitness status publish`
+// keeps, to name the head commit. A push leaves that page out of date, so the
+// run fails until the agent publishes again and reruns it. A PR by a person or
+// the org's automation needs no page.
+//
 // Never close and reopen a PR to rerun one check, since that reruns every
 // workflow. In other repos pr-check runs from this repo's workflow, so
 // `gh run rerun` gets a 404 there. Call the rerun endpoint directly instead:
@@ -166,7 +171,7 @@ var ghCommands = map[string]ghCommand{
 	"pr-check": {
 		kind: "pull", targets: prTargets,
 		checks: PRBodyChecks, doc: at(checkkit.PullBodyPath),
-		links: prLinks, args: prArgs, failOnFindings: true,
+		links: prJudgments, args: prArgs, failOnFindings: true,
 	},
 	"close-check": {
 		kind: "issues", targets: closeTargets,
@@ -378,7 +383,7 @@ func livePR(t target, gh aftereffect.Client) (target, error) {
 	if err != nil {
 		return t, fmt.Errorf("read PR #%d: %w", t.Number, err)
 	}
-	t.Title, t.Body = now.Title, now.Body
+	t.Title, t.Body, t.Author = now.Title, now.Body, now.Author
 	return t, nil
 }
 

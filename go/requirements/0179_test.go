@@ -3,14 +3,18 @@
 package requirements
 
 import (
+	"cmp"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
+
+	"github.com/may-journal/fitness-runner/go/pkg/prartifact"
 )
 
 func Test0179_1(t *testing.T) {
 	cases{
-		{"real claim, progress and ready notes an agent left on a PR", func(t *testing.T) {
+		{"claim, progress and ready notes an agent left, most from past PRs", func(t *testing.T) {
 			t.Parallel()
 			for body, kind := range map[string]string{
 				"Claude is building this now, as the second PR of a native stack.":                        "claim",
@@ -27,12 +31,12 @@ func Test0179_1(t *testing.T) {
 				}
 			}
 		}},
-		{"real findings and closing notes an agent left on a PR", func(t *testing.T) {
+		{"findings and closing notes an agent left, two from past PRs", func(t *testing.T) {
 			t.Parallel()
 			for _, body := range []string{
-				"Self-review by `code-review` found one issue, fixed in the latest push.",
+				"Self-review by Claude, medium effort. I read the diff and found nothing blocking.",
 				"Not needed: https://github.com/may-journal/fitness-checks/pull/375 stops the info note at its source.",
-				"Pushed 99ccf7d4, which shortens the comments. The suite still fails on prose-budget.",
+				"Pushed one fix. The suite still fails on prose-budget.",
 				"The fix is ready for a wider test on two repos.",
 			} {
 				out, code, _ := judgeNote(t, body, agentNote, "")
@@ -99,4 +103,143 @@ func judgeNote(t *testing.T, body, login, thread string) (string, int, replays) 
 	t.Helper()
 	saved := append([]response{{Match: []string{noteThread}, Stdout: thread}}, commentGitHub("")...)
 	return judgeComment(t, noteEvent(body, login), saved)
+}
+
+func Test0179_2(t *testing.T) {
+	cases{
+		{"an agent's PR with no status page, then one with another page alone", func(t *testing.T) {
+			t.Parallel()
+			for _, pages := range [][]page{nil, {{name: "review", commit: pageHead, by: agentNote}}} {
+				out, code, _ := judgePage(t, agentNote, pages)
+				sees(t, out, code, 1, "the PR has no status page; run fitness status publish https://github.com/"+repoPR+"/pull/1 --body-file status.md")
+			}
+		}},
+		{"an agent's PR whose page names the head, then the commit before a push, then no commit", func(t *testing.T) {
+			t.Parallel()
+			out, code, rp := judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote}})
+			sees(t, out, code, 0, "Passed.")
+			if !rp.called("gh", "commit_oid=all") {
+				t.Errorf("want pages read across every commit, got gh calls %q", rp.calls("gh"))
+			}
+			out, code, _ = judgePage(t, agentNote, []page{{name: "status", commit: pageOld, by: agentNote}})
+			sees(t, out, code, 1, "the status page is out of date: it names fedcba9 and the head is 0123456;", "then rerun this check")
+			out, code, _ = judgePage(t, agentNote, []page{{name: "status", by: agentNote}})
+			sees(t, out, code, 1, "it names no commit and the head is 0123456;")
+		}},
+		{"an agent's PR with a status page from each of two accounts", func(t *testing.T) {
+			t.Parallel()
+			out, code, _ := judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote}, {name: "status", commit: pageOld, by: "dev"}})
+			sees(t, out, code, 0, "Passed.")
+			out, code, _ = judgePage(t, agentNote, []page{{name: "status", commit: pageOld, by: agentNote}, {name: "status", commit: pageHead, by: "dev"}})
+			sees(t, out, code, 1, "the status page is out of date")
+		}},
+		{"PRs by a person, Dependabot and the release automation, with no status page", func(t *testing.T) {
+			t.Parallel()
+			for _, author := range []string{"dev", "dependabot[bot]", "may-journal-automation[bot]"} {
+				out, code, rp := judgePage(t, author, nil)
+				sees(t, out, code, 0, "Passed.")
+				if rp.called("gh", "/artifacts") {
+					t.Errorf("want no page read for %s, got gh calls %q", author, rp.calls("gh"))
+				}
+			}
+		}},
+		{"an agent's PR in a repo without artifacts, with no comment standing in, a current one and an old one", func(t *testing.T) {
+			t.Parallel()
+			refused := response{Match: []string{pagePull + "/artifacts"}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1}
+			out, code, _ := judgePage(t, agentNote, nil, refused, standInPage("", ""))
+			sees(t, out, code, 0, "cannot read the PR's status page")
+			out, code, _ = judgePage(t, agentNote, nil, refused, standInPage(agentNote, pageHead))
+			sees(t, out, code, 0, "Passed.")
+			out, code, _ = judgePage(t, agentNote, nil, refused, standInPage(agentNote, pageOld))
+			sees(t, out, code, 1, "it names no commit")
+		}},
+	}.run(t)
+}
+
+func Test0179_3(t *testing.T) {
+	cases{
+		{"an agent's PR whose status page is long, asks a question or shortens a link", func(t *testing.T) {
+			t.Parallel()
+			for body, want := range map[string]string{
+				strings.Repeat("The parser reads tabs. ", 40):               "status page: (comment): ",
+				"Should the parser read tabs?":                              "status page: line 1 asks a question",
+				"Review order: 3 of 5 in fitness-runner. Merge after #499.": `499" is a short reference; write its full https:// link`,
+				"See [the notes](docs/notes.md).":                           `the link target "docs/notes.md" is no full link`,
+			} {
+				out, code, _ := judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote, body: body}})
+				sees(t, out, code, 1, want)
+			}
+		}},
+		{"an agent's PR whose status page shows a question mark and a reference as code", func(t *testing.T) {
+			t.Parallel()
+			body := "The route `/list?page=2` works, and `#12` stays as text."
+			out, code, _ := judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote, body: body}})
+			sees(t, out, code, 0, "Passed.")
+		}},
+	}.run(t)
+}
+
+// pageOld is the commit before pageHead, and pagePull the REST path of the PR
+// that holds the pages.
+const (
+	pageOld  = "fedcba9876543210fedcba9876543210fedcba98"
+	pagePull = "repos/" + repoPR + "/pulls/1"
+)
+
+// goodPage is the text of the first status page a PR held.
+const goodPage = "The command publishes this page. Its docs and its test come next."
+
+// page is one artifact on PR 1, published by the account by. An empty body is
+// goodPage.
+type page struct{ name, commit, by, body string }
+
+// pagesOn is GitHub's answers for pages, each updated a day after the one
+// before it. The list leaves out each body, and a read of one page holds it.
+func pagesOn(t *testing.T, pages []page) []response {
+	t.Helper()
+	var reads []response
+	list := []map[string]any{}
+	for i, p := range pages {
+		one := map[string]any{"number": i + 1, "name": p.name, "commit_oid": p.commit,
+			"creator": map[string]any{"login": p.by}, "updated_at": "2026-01-0" + itoa(i+1) + "T00:00:00Z"}
+		list = append(list, maps.Clone(one))
+		one["body"] = cmp.Or(p.body, goodPage)
+		reads = append(reads, response{Match: []string{pagePull + "/artifacts/" + itoa(i+1) + "?"}, Stdout: printed(t, one)})
+	}
+	return append(reads, response{Match: []string{pagePull + "/artifacts?"}, Stdout: printed(t, list)})
+}
+
+// printed is v as gh prints it.
+func printed(t *testing.T, v any) string {
+	t.Helper()
+	out, err := json.Marshal(v)
+	mustDo(t, err)
+	return string(out) + "\n"
+}
+
+// standInPage is GitHub listing PR 1's comments. With a login, that account's
+// comment stands in for the status page and names commit.
+func standInPage(login, commit string) response {
+	comments := []map[string]any{}
+	if login != "" {
+		body := goodPage + " See https://github.com/" + repoPR + "/commit/" + commit + "\n\n" + prartifact.Marker("status")
+		comments = append(comments, map[string]any{"id": 9, "body": body, "user": map[string]any{"login": login}})
+	}
+	out, _ := json.Marshal(comments)
+	return response{Match: []string{"issues/1/comments"}, Stdout: string(out)}
+}
+
+// judgePage runs pr-check on a ready PR 1 by author that holds pages, GitHub
+// answering from saved first.
+func judgePage(t *testing.T, author string, pages []page, saved ...response) (string, int, replays) {
+	t.Helper()
+	title, body := "test(app): add one file", prPR(11)
+	live := printed(t, map[string]any{"number": 1, "title": title, "body": body, "author": author})
+	saved = append(saved, pagesOn(t, pages)...)
+	saved = append(saved,
+		response{Match: []string{"title, body", pagePull}, Stdout: live},
+		issuePR(t, 11, planPR("- [x] Write the tests."), "Plan"), noChangelogPR,
+		response{Match: []string{"base: .base.ref"}, Stdout: `{"base":"main","default":"main"}`},
+		response{Match: []string{"api " + pagePull}, Stdout: pageLook.Stdout})
+	return rerunPR(t, title, body, saved...)
 }
