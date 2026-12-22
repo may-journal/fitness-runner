@@ -74,6 +74,7 @@ flowchart TB
         notes[(27 Point status notes to the page<br/>Req 0179)]:::system
         published[28 Publish findings per commit<br/>Req 0180]:::screen
         media[29 Show screenshots on a PR<br/>Req 0181]:::screen
+        review[30 Keep one review page<br/>Req 0182]:::screen
     end
 
     dev --> install
@@ -128,6 +129,8 @@ flowchart TB
     published --> run
     judge -->|DD| media
     media --> run
+    pages -->|EE| review
+    review --> red
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -173,6 +176,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 27  | `comment-check` on an agent's status note.                   | System    | The note goes to the page, so comments hold what a person must read. |
 | 28  | A commit's findings and eval scores on its PR.                | Screen    | A reviewer opens them with no zip to download.                     |
 | 29  | A PR's screenshots page, from `fitness media publish`.       | Screen    | A reviewer sees the app under the repo's own access.               |
+| 30  | A PR's review page: the summary and each finding's state.   | Screen    | An open finding keeps pr-check red until it is settled.            |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -203,3 +207,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | BB  | An agent posts a status note as a comment.                  | Connector | The reply names the command that updates the page.                 |
 | CC  | A fitness job on a PR sets findings.                         | Connector | The page is tied to the commit judged, so it never misleads.       |
 | DD  | A PR changes how an app looks.                               | Connector | Its images stay with GitHub, never on a public host.               |
+| EE  | A self-review of the PR is done.                            | Connector | The summary sits on one page, and its findings stay inline.       |

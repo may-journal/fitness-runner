@@ -1143,7 +1143,7 @@ func configKeys(t *testing.T) []string {
 // subcommands are the commands fitness runs besides checks.
 var subcommands = strings.Fields(`llms list explain docs check init hook boxes
 strip-front-matter branch-check pr-check issue-check plan-check close-check
-dupe-check comment-check`)
+dupe-check comment-check review`)
 
 // repoFile reads a file of the fitness repository these tests live in.
 func repoFile(t *testing.T, path string) string {

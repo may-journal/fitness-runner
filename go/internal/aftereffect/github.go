@@ -404,7 +404,7 @@ func (g Client) readIssue(n int) (string, []string, error) {
 	return v.Body, v.Labels, err
 }
 
-// PR reads pull request n's number, title and body as GitHub holds them now.
+// PR reads pull request n's number, title, body and author as GitHub holds them now.
 func (g Client) PR(n int) (Target, error) {
 	out, err := g.api("--jq", "{number, title, body: (.body // \"\"), author: .user.login, created_at}", "pulls/"+strconv.Itoa(n))
 	if err != nil {

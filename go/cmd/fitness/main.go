@@ -23,6 +23,10 @@
 // Consumers need only the binaries: no runtime, no dependencies and no build
 // step.
 //
+// Post each finding of a self-review as an inline review comment, and its
+// summary with `fitness review publish`. pr-check fails while that page lists
+// an open finding.
+//
 // # Install
 //
 // A consumer who builds from source installs fitness, the installer and the
@@ -346,8 +350,7 @@ func listCheckNames() int {
 	return 0
 }
 
-// dispatch routes help and the subcommands (`init`, `hook <name>`,
-// `pr-check`, `issue-check`, `plan-check`, `close-check`, `dupe-check`, `comment-check`, `status`, `boxes`, `strip-front-matter`, `comments`, `check`, `list`, `explain`, `docs`) first.
+// dispatch routes help and the names in subcommands, such as `init`, first.
 func dispatch(args []string) int {
 	if isHelp(args) {
 		return printUsage()
@@ -472,6 +475,10 @@ func init() {
 		// notes, and replaces the page it published before.
 		//fitness:usage status publish <PR> --body-file <file> [--state=<state>] [--agent=<name>]
 		"status": runStatus,
+		// Publishes a self-review's summary on a PR's one review page, which
+		// lists each inline finding as fixed, answered or open.
+		//fitness:usage review publish <PR> [--body-file <file>] [--commit=<sha>]
+		"review": runReview,
 		// Judges what a Claude Code hook event on stdin names. That is an
 		// edited file, a gh body before it posts, or the changed files at a stop.
 		//fitness:usage claude-hook

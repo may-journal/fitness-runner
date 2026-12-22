@@ -16,11 +16,12 @@ import (
 // statusPage is the artifact that `fitness status publish` keeps on a PR.
 const statusPage = "status"
 
-// prJudgments judges a PR on GitHub by its links and its status page, side by
-// side. A push judges the links alone, since no page can name its commit yet.
+// prJudgments judges a PR on GitHub by its links and its pages, side by side. A
+// push judges the links alone, since it goes out before a page can show it.
 func prJudgments(t target, gh aftereffect.Client, b blobChecker) []string {
 	page := beside(func() []string { return newPagesOnly(statusEntry, t.CreatedAt, pageErrors(t, gh, b)) })
-	return slices.Concat(prLinks(t, gh, b), page())
+	open := beside(func() []string { return openFindings(t, gh) })
+	return slices.Concat(prLinks(t, gh, b), page(), open())
 }
 
 // pageErrors judges the status page of an agent's PR. A person or the org's

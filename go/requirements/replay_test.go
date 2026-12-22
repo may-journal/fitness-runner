@@ -85,6 +85,18 @@ func replay(name string, args []string) int {
 	return 97
 }
 
+// pagesRead matches the reads that look for a PR's pages, as artifacts and as
+// comments.
+var pagesRead = regexp.MustCompile(`^api --paginate repos/\S+/(pulls/\d+/artifacts\?per_page=100&commit_oid=all --jq .*|issues/\d+/comments\?per_page=100)$`)
+
+// noPages answers such a read with an empty list.
+func noPages(name, call string) string {
+	if name == "gh" && pagesRead.MatchString(call) {
+		return "[]"
+	}
+	return ""
+}
+
 // derived answers the gh reads that follow from what a test already saved:
 // the event's pull request, and a pull request's branches.
 func derived(name, call string, saved []response) string {
@@ -94,7 +106,7 @@ func derived(name, call string, saved []response) string {
 	if read := branchesRead.FindStringSubmatch(call); name == "gh" && read != nil {
 		return fmt.Sprintf(`{"base":%q,"default":"main"}`, savedBase(read[1], saved))
 	}
-	return ""
+	return noPages(name, call)
 }
 
 // answer acts out r: it waits, kills its caller when asked, writes r's

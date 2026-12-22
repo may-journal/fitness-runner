@@ -36,6 +36,10 @@
 // In a private repo, a PR whose body or comments embed an image that anyone
 // can open fails. GitHub attachments, files in a private repo and badges pass.
 //
+// The same agents' PRs fail while their review page lists an open finding too.
+// Fix or answer the finding, then run `fitness review publish <PR>`, which
+// also reruns the check.
+//
 // Never close and reopen a PR to rerun one check, since that reruns every
 // workflow. In other repos pr-check runs from this repo's workflow, so
 // `gh run rerun` gets a 404 there. Call the rerun endpoint directly instead:
