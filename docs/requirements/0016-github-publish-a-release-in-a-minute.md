@@ -46,7 +46,7 @@ releases
 6. Publishes then promotes in one job
    1. GIVEN Developer has tested release files
       1. WHEN the tag's release runs
-         1. THEN one job publishes them with no Go
+         1. THEN one Go-free job publishes attested files
          2. THEN it checks each downloaded hash
          3. THEN a bad hash stops promotion
          4. THEN its summary times each step

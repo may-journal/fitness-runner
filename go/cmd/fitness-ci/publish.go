@@ -13,7 +13,7 @@ import (
 func init() {
 	register("update-release-branch", "Bring main into each open release PR, so its CI runs again on the tree its merge makes, using the automation App's token in GH_TOKEN.", nil, updateReleaseBranch)
 	register("verify-release-tag", "Match the tag to version.txt with the Linux release tool, writing the version for later steps.", []string{"version"}, releaseToolStep("verify-tag"))
-	register("verify-published", "Download every published asset and its checksums back with the Linux release tool, failing unless each matches the release PR's build.", nil, releaseToolStep("verify-published"))
+	register("verify-published", "Download every published asset and its checksums back with the Linux release tool, failing unless each matches the release PR's build and GitHub proves the release workflow attested it, reading attestations with GH_TOKEN.", nil, releaseToolStep("verify-published"))
 	register("record-step-times", "Write each finished step of this job and its seconds into the job summary, read from GitHub with GH_TOKEN.", nil, recordStepTimes)
 	register("prefetch-candidate", "Seed FITNESS_CACHE_DIR with the release bundle through the VERIFIER program, then download every pinned check with `fitness prefetch` through the candidate installer for PLATFORM.", nil, prefetchCandidate)
 	register("record-tag-time", "Write the seconds from MERGED_AT, the merge, to TAGGED_AT, the tag, into the job summary for TAG, warning past 15 s.", nil, recordTagTime)

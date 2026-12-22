@@ -22,14 +22,20 @@
 //
 // This setup is for Linux amd64, from any directory. It installs into a
 // private directory under your home and verifies the executable before
-// running it. It needs curl and shasum, plus Git for file checks.
+// running it. It needs curl and shasum, plus Git for file checks. The
+// checksums prove the download arrived whole; the GitHub CLI's attestation
+// check proves this repo's release workflow published it from a tagged commit.
 //
 //	mkdir -p "$HOME/.local/fitness"
 //	cd "$HOME/.local/fitness"
 //	curl -fsSL https://github.com/may-journal/fitness-runner/releases/download/v1.2.0/fitness-install-1.2.0-linux-amd64 -o fitness-install-1.2.0-linux-amd64
 //	curl -fsSL https://github.com/may-journal/fitness-runner/releases/download/v1.2.0/checksums.txt -o checksums.txt
 //	grep '  fitness-install-1.2.0-linux-amd64$' checksums.txt | shasum -a 256 -c -
+//	gh attestation verify fitness-install-1.2.0-linux-amd64 --repo may-journal/fitness-runner --cert-identity-regex '^https://github\.com/may-journal/fitness-runner/\.github/workflows/release\.yml@refs/tags/v' --deny-self-hosted-runners
 //	chmod +x fitness-install-1.2.0-linux-amd64
+//
+// Releases whose tag predates attestations carry none, so the Fitness action
+// runs their installer unproven, as before.
 //
 // For another host, replace linux-amd64 in the asset URL, filename and later
 // commands with its platform. Linux uses linux-amd64 or linux-arm64, and

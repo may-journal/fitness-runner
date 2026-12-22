@@ -106,7 +106,7 @@
 //	verify-download  test published assets on the current host
 //	verify-published download every published asset and its checksums,
 //	                 retrying a 5xx or dropped connection, and match each
-//	                 to the release PR's build
+//	                 to the release PR's build and its attestation
 //	record           print asset sizes and install time as JSON
 //	verify-tag       match GITHUB_REF_NAME to the version file
 //	promote          mark a verified release stable and latest without a

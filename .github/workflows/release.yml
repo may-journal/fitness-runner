@@ -8,31 +8,28 @@ concurrency:
   group: fitness-release
   cancel-in-progress: false
   queue: max
-permissions:
-  actions: read
-  contents: write
+# Each job names its own permissions, so none takes more than it needs.
+permissions: {}
 jobs:
-  # One job publishes the files the release PR built and tested, downloads
-  # them back to check their hashes, then promotes them. It sets up no Go and
-  # builds nothing, since fitness-ci comes from the release bundle.
-  release:
+  # This job alone may sign, so the job that holds the release secrets cannot.
+  # It finds the files the release PR built and tested, and attests each
+  # bundle and installer before the release job publishes them.
+  attest:
     runs-on: ubuntu-latest
-    # Planned at under 45s. Not yet timed, so the limit leaves room for a
-    # download that stalls 30s and is tried again.
+    # A lookup, a download and one signing call.
     timeout-minutes: 3
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+    outputs:
+      run: ${{ steps.build.outputs.run }}
+      tree: ${{ steps.tree.outputs.sha }}
     steps:
-      - name: Create release automation token
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.AUTOMATION_APP_ID }}
-          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
-      # The notes read the tags before this one, and the App token pushes the
-      # module and major tags.
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - name: Name the tree the tag is of
         id: tree
         run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -57,6 +54,51 @@ jobs:
         env:
           TREE: ${{ steps.tree.outputs.sha }}
         run: echo "::error::No passing release PR run kept files for tree $TREE, so the tag publishes nothing. Merge a release PR only once its CI passed on the newest main."
+      # Each bundle and installer the release publishes, by its own digest, so
+      # anyone can prove this workflow published it from the tag's commit.
+      - name: Attest each bundle and installer
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            out/fitness-*.tar.gz
+            out/fitness-install-*
+      - name: Report job outcome
+        if: ${{ always() }}
+        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+  # One job publishes the files the release PR built and tested, downloads
+  # them back to check their hashes and attestations, then promotes them. It
+  # sets up no Go and builds nothing, since fitness-ci comes from the release
+  # bundle.
+  release:
+    needs: attest
+    runs-on: ubuntu-latest
+    # Planned at under 45s with its attestation checks. Not yet timed, so the
+    # limit leaves room for a 30s stalled download and retried checks.
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      attestations: read
+      contents: write
+    steps:
+      - name: Create release automation token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
+      # The notes read the tags before this one, and the App token pushes the
+      # module and major tags.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Download the files the attest job signed
+        uses: actions/download-artifact@v7
+        with:
+          name: fitness-release-${{ needs.attest.outputs.tree }}
+          run-id: ${{ needs.attest.outputs.run }}
+          github-token: ${{ github.token }}
+          path: out
       # The Linux bundle holds the fitness-ci the release PR tested. Its
       # unpacked files carry no version, so GoReleaser never publishes them.
       - name: Unpack fitness-ci from the release bundle
@@ -92,8 +134,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # A published file that differs from the release PR's build fails here,
-      # so the release is never promoted.
+      # as does one GitHub cannot prove the attest job signed. Either way the
+      # release is never promoted.
       - name: Download the published files back and check their hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: fitness-ci verify-published
       - name: Promote the verified release
         env:
