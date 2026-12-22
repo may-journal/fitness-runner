@@ -152,9 +152,9 @@ func linkedOnce(t *testing.T, posted, check, link string) {
 }
 
 // commentPages runs comment-findings-pages in job fitness on PR 2 for the
-// named pages and each one's artifact link. GitHub lists note as the PR's
-// comment 7, or none when it is empty.
-func commentPages(t *testing.T, pages string, urls []string, note string) ciRun {
+// named pages, each one's artifact link and extra environment. GitHub lists
+// note as the PR's comment 7, or none when it is empty.
+func commentPages(t *testing.T, pages string, urls []string, note string, extra ...string) ciRun {
 	t.Helper()
 	listed := []response{{Match: []string{issuesAutoMerge + "/2/comments --paginate"}}}
 	if note != "" {
@@ -163,7 +163,8 @@ func commentPages(t *testing.T, pages string, urls []string, note string) ciRun 
 			{Match: []string{issuesAutoMerge + "/comments/7 --jq .body"}, Stdout: note + "\n"},
 		}
 	}
-	env := []string{"PR=2", "GITHUB_JOB=fitness", "BOT=github-actions[bot]", "GH_TOKEN=token", "REPORTS_URL=https://example.com/reports", "FITNESS_FINDINGS_PAGES=" + pages}
+	env := []string{"PR=2", "GITHUB_JOB=fitness", "FITNESS_REPORT_ID=random", "BOT=github-actions[bot]", "GH_TOKEN=token", "REPORTS_URL=https://example.com/reports", "FITNESS_FINDINGS_PAGES=" + pages}
+	env = append(env, extra...)
 	for i, url := range urls {
 		env = append(env, "FINDINGS_PAGE_URL_"+strconv.Itoa(i+1)+"="+url)
 	}

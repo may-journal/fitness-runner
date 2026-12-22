@@ -5,7 +5,8 @@
 // `qualify` says whether a repo has enough fixes for a set. `build` pairs
 // each fix with the PR that caused it, and `mark` records a person's verdicts.
 // `score` runs fitness and the fix's own tests on each verified causing PR.
-// `rollup` sums many repos' scores per check without naming them.
+// `rollup` sums many repos' scores per check without naming them, and
+// `publish` shows that sum on a pull request.
 package main
 
 import (
@@ -46,12 +47,14 @@ type options struct {
 	fitness string
 	label   string
 	test    string
+	pr      string
+	commit  string
 	timeout time.Duration
 	// ctx stops score's commands when the user interrupts it.
 	ctx  context.Context
 	jobs int
-	// args are passed to fitness after its own flags, or name rollup's
-	// score files.
+	// args are passed to fitness after its own flags, or name the score
+	// files of rollup and publish.
 	args []string
 }
 
@@ -62,10 +65,11 @@ var subcommands = map[string]func(options) error{
 	"mark":    mark,
 	"score":   score,
 	"rollup":  rollup,
+	"publish": publish,
 }
 
 // usage names the subcommands.
-const usage = "use qualify, build, mark, score or rollup"
+const usage = "use qualify, build, mark, score, rollup or publish"
 
 func run(args []string) error {
 	if len(args) == 0 {
@@ -94,13 +98,15 @@ func parse(name string, args []string) (options, error) {
 	var o options
 	flags := flag.NewFlagSet("fitness-bugs "+name, flag.ContinueOnError)
 	flags.StringVar(&o.root, "root", ".", "the repository whose history holds the fixes")
-	flags.StringVar(&o.repo, "repo", "", "qualify: an owner/name GitHub repository to read instead of --root")
+	flags.StringVar(&o.repo, "repo", "", "qualify: an owner/name GitHub repository to read instead of --root; publish: the one --pr numbers")
 	flags.StringVar(&o.set, "set", "", "build, mark and score: the bug set file; required, and never committed")
 	flags.StringVar(&o.ref, "ref", "", "the branch whose first-parent history holds the fixes; origin/main, else HEAD")
 	flags.StringVar(&o.fitness, "fitness", "fitness", "score: the fitness binary to score")
 	flags.StringVar(&o.label, "label", "", "score: names the fitness version in the result; the binary's hash otherwise")
 	flags.StringVar(&o.out, "out", "", "score: the result file to write; required")
 	flags.StringVar(&o.test, "test", "", "score: a shell command that runs the fix's tests; Go tests run without one")
+	flags.StringVar(&o.pr, "pr", "", "publish: the pull request's link, or its number in --repo; required")
+	flags.StringVar(&o.commit, "commit", "", "publish: the full ID of the commit whose fitness build was scored; required")
 	flags.DurationVar(&o.timeout, "timeout", 10*time.Minute, "score: how long one fitness or test run may take")
 	flags.IntVar(&o.jobs, "jobs", 4, "score: how many pairs to score at once")
 	if err := cmp.Or(flags.Parse(args), needSet(name, &o)); err != nil {

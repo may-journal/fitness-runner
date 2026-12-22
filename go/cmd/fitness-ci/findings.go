@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -11,14 +12,10 @@ func init() {
 	register("comment-findings-pages", "Post or edit the job's comment on pull request PR linking each findings page, from the artifact links in FINDINGS_PAGE_URL_1 on.", nil, commentFindingsPages)
 }
 
-// findingsMarker ends the job's findings pages comment on a PR. A later run
-// of the job edits it, and two jobs never overwrite each other's.
+// findingsMarker ends the job's findings pages comment on a PR, so a later run
+// of the job edits it. It leaves out FITNESS_REPORT_ID, which changes each run.
 func findingsMarker() string {
-	job := env("GITHUB_JOB")
-	if id := env("FITNESS_REPORT_ID"); id != "" {
-		job += "-" + id
-	}
-	return "<!-- fitness:findings-pages:" + job + " -->"
+	return "<!-- fitness:findings-pages:" + env("GITHUB_JOB") + " -->"
 }
 
 // findingsPage prefixes the env variables naming the pages kept as their own
@@ -49,15 +46,25 @@ func commentFindingsPages(actions.Step, []string) error {
 	return nil
 }
 
-// linkFindingsPages writes PR pr's comment for pages. With no page it posts
-// none, but rewrites an earlier one so its links never outlive the findings.
+// linkFindingsPages writes PR pr's comment for pages. With no page, or a
+// published one, it only rewrites an earlier comment, so no link outlives them.
 func linkFindingsPages(pr string, pages []string) error {
-	marker := findingsMarker()
+	marker, text := findingsMarker(), publishedComment(env(findingsURL))
+	quiet := len(pages) == 0 || text != ""
 	id, err := noteID(pr, marker)
-	if err != nil || len(pages) == 0 && id == "" {
+	if err != nil || quiet && id == "" {
 		return err
 	}
-	return writeNote(pr, id, findingsComment(pages, env("REPORTS_URL")), marker)
+	return writeNote(pr, id, cmp.Or(text, findingsComment(pages, env("REPORTS_URL"))), marker)
+}
+
+// publishedComment points an earlier comment at the published page, or is ""
+// when no page is.
+func publishedComment(page string) string {
+	if page == "" {
+		return ""
+	}
+	return "**Fitness findings pages**\n\nThe latest run's findings are on [this pull request's findings page](" + page + ")."
 }
 
 // findingsComment lists each page with its link, collapsed like the speed

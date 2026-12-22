@@ -35,20 +35,29 @@ type checkRollup struct {
 // rollup sums the score files its arguments name and prints the result as
 // JSON.
 func rollup(o options) error {
-	if len(o.args) == 0 {
-		return fmt.Errorf("name the score files to roll up")
+	total, err := sumScores(o.args)
+	if err != nil {
+		return err
 	}
-	total := rollupFile{Version: scoreVersion}
-	checks := map[string]*checkRollup{}
-	for _, path := range o.args {
-		if err := total.add(path, o.args[0], checks); err != nil {
-			return err
-		}
-	}
-	total.Checks = mostCaught(checks, func(c checkRollup) (int, string) { return c.Caught, c.Check })
 	out, err := json.MarshalIndent(total, "", "  ")
 	fmt.Println(string(out))
 	return err
+}
+
+// sumScores sums the score files at paths.
+func sumScores(paths []string) (rollupFile, error) {
+	total := rollupFile{Version: scoreVersion}
+	if len(paths) == 0 {
+		return total, fmt.Errorf("name the score files to roll up")
+	}
+	checks := map[string]*checkRollup{}
+	for _, path := range paths {
+		if err := total.add(path, paths[0], checks); err != nil {
+			return total, err
+		}
+	}
+	total.Checks = mostCaught(checks, func(c checkRollup) (int, string) { return c.Caught, c.Check })
+	return total, nil
 }
 
 // add sums one score file into the totals and each check. Every file must

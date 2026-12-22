@@ -295,8 +295,7 @@ func judgedRed(c boxes.Check) bool {
 // fitness printed its path. A failed drawing only warns, since the run's
 // verdict is already in.
 func drawFindingsPage(name string) bool {
-	page := filepath.Join(env("RUNNER_TEMP"), "fitness-reports", "findings", name+".html")
-	path, err := actions.Call{}.Capture(env("FITNESS"), "view", name, "--out", page)
+	path, err := actions.Call{}.Capture(env("FITNESS"), "view", name, "--out", findingsFile(name))
 	if err != nil {
 		actions.Warning("Could not draw the findings page of " + name + ": " + err.Error())
 		return false
@@ -308,7 +307,17 @@ func reportOutcome(actions.Step, []string) error {
 	if env("JOB_STATUS") == "failure" && env("ALREADY_ANNOTATED") != "true" {
 		actions.Error("Workflow job " + env("GITHUB_JOB") + " failed; open its logs for the failed step and cause.")
 	}
-	url := env("REPORTS_URL")
+	if page := env(findingsURL); page != "" {
+		if err := actions.Summary(fmt.Sprintf("[Open the findings page](%s)\n", page)); err != nil {
+			return err
+		}
+	}
+	return summarizeReports(env("REPORTS_URL"))
+}
+
+// summarizeReports links the reports artifact at url from the job summary,
+// naming each findings page in it.
+func summarizeReports(url string) error {
 	if url == "" {
 		return nil
 	}
