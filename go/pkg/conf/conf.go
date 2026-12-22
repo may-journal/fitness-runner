@@ -39,6 +39,11 @@ type Config struct {
 	// such as v1.2.3 or a major such as v1. Once the release index lists a
 	// bundle, a pin of one check fails.
 	CheckVersions map[string]string `json:"checkVersions"`
+	// EngineVersion pins the engine the git hooks install: latest, the
+	// default, or a major such as v1, or an exact release such as v1.2.3. A
+	// new release reaches the hooks only once the pin allows it, and a major pin
+	// needs an installer from this release on.
+	EngineVersion string `json:"engineVersion"`
 	// Bundles names check bundles, each by `repo`, the owner/name that releases
 	// it, and `version`, an exact one such as v1.2.3. Each bundle's checks run in one
 	// process, and a bundle check stands in for a pinned one of its name.

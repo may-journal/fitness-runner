@@ -152,10 +152,40 @@ func readBounded(reader io.Reader, limit int64) ([]byte, error) {
 }
 
 func (i *Installer) resolveVersion(ctx context.Context, version string) (string, error) {
-	if version != "latest" {
-		return normalizeVersion(version)
+	switch {
+	case version == "latest":
+		return i.resolveLatest(ctx)
+	case majorPin.MatchString(version):
+		return i.resolveMajor(ctx, strings.TrimPrefix(version, "v"))
 	}
-	return i.resolveLatest(ctx)
+	return normalizeVersion(version)
+}
+
+// majorPin is a major version such as v1, which .fitnessrc.json's
+// engineVersion may name. A leading zero names no release.
+var majorPin = regexp.MustCompile(`^v?(0|[1-9][0-9]*)$`)
+
+// resolveMajor is the newest release of major GitHub gives, else the newest
+// one installed.
+func (i *Installer) resolveMajor(ctx context.Context, major string) (string, error) {
+	newest, err := i.newestOfMajor(ctx, major)
+	if err == nil {
+		return newest, nil
+	}
+	if installed := i.newestInstalled(major); installed != "" {
+		return installed, nil
+	}
+	return "", fmt.Errorf("no release of major v%s is listed or installed: %w", major, err)
+}
+
+// newestOfMajor is the latest release when it is of major, else the newest
+// release of major that GitHub lists.
+func (i *Installer) newestOfMajor(ctx context.Context, major string) (string, error) {
+	latest, err := i.resolveLatest(ctx)
+	if err != nil || ofMajor(latest, major) {
+		return latest, err
+	}
+	return i.newestListed(ctx, major)
 }
 
 func (i *Installer) expectedHash(ctx context.Context, version, asset string) (string, error) {

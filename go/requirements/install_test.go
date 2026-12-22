@@ -82,10 +82,9 @@ type rlLookups struct {
 	auth []string
 }
 
-// rlReleases serves lookups answering status with release version, and
-// returns them with the environment pointing the installer at them. The
-// environment sets no token variable.
-func rlReleases(t *testing.T, status int, version string) *rlLookups {
+// rlReleases serves lookups answering status with release version, and a
+// release list of tags. The environment it returns sets no token.
+func rlReleases(t *testing.T, status int, version string, tags ...string) *rlLookups {
 	t.Helper()
 	lookups := &rlLookups{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -95,6 +94,10 @@ func rlReleases(t *testing.T, status int, version string) *rlLookups {
 		w.WriteHeader(status)
 		if status != http.StatusOK {
 			fmt.Fprint(w, `{"message":"API rate limit exceeded"}`)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/releases") {
+			fmt.Fprintf(w, `[{"tag_name":"v%s"}]`, strings.Join(tags, `"},{"tag_name":"v`))
 			return
 		}
 		fmt.Fprintf(w, `{"tag_name":"v%s"}`, version)
@@ -112,7 +115,7 @@ func (l *rlLookups) sent() []string {
 }
 
 // rlDefault matches the version --help names as the installer's default.
-var rlDefault = regexp.MustCompile(`exact release version, or explicit latest \(default "([^"]+)"\)`)
+var rlDefault = regexp.MustCompile(`exact release version, a major such as v1 for its newest release, or explicit latest \(default "([^"]+)"\)`)
 
 // rlCandidate is the release version the candidate installer carries.
 func rlCandidate(t *testing.T) string {

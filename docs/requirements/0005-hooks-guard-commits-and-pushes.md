@@ -17,7 +17,7 @@ commits and pushes
 1. Installs the shipped hooks
    1. GIVEN Developer has a clone without current hooks
       1. WHEN I run `fitness init` or commit
-         1. THEN git runs the hooks the repo ships
+         1. THEN git runs the shipped hooks on the pinned engine
 2. Refuses a commit that breaks a check
    1. GIVEN Developer has the hooks
       1. WHEN I commit
@@ -48,7 +48,7 @@ commits and pushes
 7. Shows Claude the red checks
    1. GIVEN Developer works with Claude Code in a fitness repo
       1. WHEN Claude edits or stops or starts a session
-         1. THEN it shows Claude the red checks to fix
+         1. THEN it shows Claude the red checks
          2. THEN it logs in the cache folder named from its start
 8. Runs the repo's own tests before a push
    1. GIVEN Developer has an executable `.githooks/pre-push.local`

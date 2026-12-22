@@ -2,4 +2,7 @@
 # Shared may-journal git hook whose logic lives in the fitness Go binary;
 # re-run `fitness init` to update. Repo-specific build/tests go in an
 # executable .githooks/pre-commit.local, which this runs last.
-FITNESS_WITH_CHECKS=pinned exec "${FITNESS_INSTALL_DIR:-$HOME/.local/share/fitness}/fitness-install" --version latest -- hook pre-commit
+
+# The engine .fitnessrc.json pins as engineVersion, else the latest release.
+version="$(sed -n 's/.*"engineVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .fitnessrc.json 2>/dev/null | head -n 1)"
+FITNESS_WITH_CHECKS=pinned exec "${FITNESS_INSTALL_DIR:-$HOME/.local/share/fitness}/fitness-install" --version "${version:-latest}" -- hook pre-commit

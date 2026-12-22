@@ -90,7 +90,7 @@ func ParseOptions(args []string, version string, output io.Writer) (Options, err
 	var options Options
 	flags := flag.NewFlagSet("fitness-install", flag.ContinueOnError)
 	flags.SetOutput(output)
-	flags.StringVar(&options.Version, "version", version, "exact release version, or explicit latest")
+	flags.StringVar(&options.Version, "version", version, "exact release version, a major such as v1 for its newest release, or explicit latest")
 	flags.BoolVar(&options.InstallHook, "install-hook", false, "install a Go pre-commit hook without replacing existing hooks")
 	flags.BoolVar(&options.GitHubAction, "github-action", false, "read action inputs and publish action outputs")
 	flags.BoolVar(&options.InstallOnly, "install-only", false, "print the installed binary directory without running checks")
