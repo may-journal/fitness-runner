@@ -27,6 +27,20 @@ func installerEnv(t *testing.T) []string {
 	return slices.Concat([]string{"FITNESS_INSTALL_DIR=" + dir}, lookups.env, seededChecks(t, fiPrivateCache(t)))
 }
 
+// pinnedHooks is hooked for a happyRepo pinning the engine at pin, while the
+// releases API names latest as the newest and lists tags.
+func pinnedHooks(t *testing.T, pin, latest string, tags ...string) (string, []string, *rlLookups) {
+	t.Helper()
+	repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"engineVersion": "` + pin + `"}`})
+	dir := t.TempDir()
+	mustDo(t, os.Symlink(installer(t), filepath.Join(dir, "fitness-install")))
+	lookups := rlReleases(t, http.StatusOK, latest, tags...)
+	env := slices.Concat([]string{"FITNESS_INSTALL_DIR=" + dir}, lookups.env, seededChecks(t, fiPrivateCache(t)))
+	got, code := fitness(t, repo, env, "init")
+	sees(t, got, code, 0, "fitness init: installed hooks")
+	return repo, env, lookups
+}
+
 // hooked copies happyRepo with files over it, runs `fitness init` with the
 // installer placed by installerEnv, and returns the repo and that environment.
 func hooked(t *testing.T, files map[string]string) (string, []string) {

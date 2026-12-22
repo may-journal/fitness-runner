@@ -10,9 +10,8 @@ import (
 
 // runInit points git at the shipped .fitness-hooks folder, or installs the
 // shared hooks into .githooks, so a repo adopts them without copying files.
-// The hooks run the latest fitness through the installer in
-// $FITNESS_INSTALL_DIR, or ~/.local/share/fitness when it is unset, so PATH
-// needs no fitness.
+// The hooks run the .fitnessrc.json engineVersion, else the latest, through the
+// installer in $FITNESS_INSTALL_DIR or ~/.local/share/fitness, so PATH needs no fitness.
 func runInit(_ []string) int {
 	root, err := os.Getwd()
 	if err != nil {

@@ -27,9 +27,30 @@ func Test0005_1(t *testing.T) {
 			}
 			for name, checks := range map[string]string{"commit-msg": "FITNESS_WITH_CHECKS=pinned exec ", "pre-commit": "FITNESS_WITH_CHECKS=pinned exec ", "pre-push": "FITNESS_WITH_CHECKS=pinned exec "} {
 				data, _ := os.ReadFile(filepath.Join(repo, ".githooks", name))
-				if !strings.Contains(string(data), "\n"+checks+`"${FITNESS_INSTALL_DIR:-$HOME/.local/share/fitness}/fitness-install" --version latest -- hook `+name) {
+				if !strings.Contains(string(data), "\n"+checks+`"${FITNESS_INSTALL_DIR:-$HOME/.local/share/fitness}/fitness-install" --version "${version:-latest}" -- hook `+name) {
 					t.Errorf(".githooks/%s does not run the installer for hook %s as %q", name, name, checks)
 				}
+			}
+		}},
+		{"a repo pinning an exact engine while a newer release is out", func(t *testing.T) {
+			t.Parallel()
+			candidate := rlCandidate(t)
+			repo, env, lookups := pinnedHooks(t, candidate, "999.0.0")
+			out, code := user(t, repo, env, "commit", "--allow-empty", "-m", "docs(readme): touch nothing")
+			sees(t, out, code, 0)
+			if sent := lookups.sent(); len(sent) != 0 {
+				t.Errorf("a hook pinned to %s must not ask for the latest release, but asked %d times:\n%s", candidate, len(sent), out)
+			}
+		}},
+		{"a repo pinning a major while a newer major is out", func(t *testing.T) {
+			t.Parallel()
+			candidate := rlCandidate(t)
+			major, _, _ := strings.Cut(candidate, ".")
+			repo, env, lookups := pinnedHooks(t, "v"+major, "999.0.0", "999.0.0", candidate, major+".0.0")
+			out, code := user(t, repo, env, "commit", "--allow-empty", "-m", "docs(readme): touch nothing")
+			sees(t, out, code, 0, "fitness: version="+candidate+" ")
+			if sent := lookups.sent(); len(sent) != 2 {
+				t.Errorf("a hook pinned to v%s must ask for the latest release, then the release list, but asked %d times:\n%s", major, len(sent), out)
 			}
 		}},
 		{"a repo that already has a pre-commit hook", func(t *testing.T) {

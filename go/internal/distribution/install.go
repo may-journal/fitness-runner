@@ -65,7 +65,7 @@ func (i *Installer) Install(ctx context.Context, requested string) (string, erro
 	}
 	fmt.Fprintf(i.Log, "fitness: version=%s platform=%s sha256=%s\n", version, i.Platform, digest)
 	bin, err := i.installBundle(ctx, version, top, digest)
-	if err == nil && requested != "latest" {
+	if err == nil && onePin(requested) {
 		markRequested(filepath.Join(i.Cache, top+"-"+digest))
 	}
 	return bin, err
@@ -136,4 +136,10 @@ func chooseBundle(key, staged, top string, data []byte) (string, error) {
 		return "", err
 	}
 	return publishBundle(key, staged)
+}
+
+// onePin reports whether requested names one release, which a prune keeps,
+// rather than latest or a major.
+func onePin(requested string) bool {
+	return requested != "latest" && !majorPin.MatchString(requested)
 }
