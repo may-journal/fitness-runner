@@ -46,6 +46,7 @@ func commentTargets(ev ghEvent, gh aftereffect.Client, _ blobChecker) ([]target,
 			fmt.Printf("Skipped %s: %s.\n", t.Comment.URL, why)
 			continue
 		}
+		t.Private = ev.Repository.Private
 		judged = append(judged, t)
 	}
 	return judged, nil

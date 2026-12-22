@@ -59,6 +59,8 @@ type Target struct {
 	// EntryFilesAt reads from git the entry files of a local branch's lower
 	// PR at its head commit; nil reads them from GitHub.
 	EntryFilesAt func(head string) ([]FileChange, error) `json:"-"`
+	// Private is true on a PR in a private repo.
+	Private bool `json:"private"`
 	// Comment is set when the target is one comment on issue or PR Number.
 	Comment *Comment `json:"-"`
 	// Run is the run judging the target, which its verdict states; nil
@@ -411,6 +413,16 @@ func (g Client) PR(n int) (Target, error) {
 	var t Target
 	err = json.Unmarshal(out, &t)
 	return t, err
+}
+
+// Public reports whether anyone can read repo, an owner/name. One GitHub says
+// is not there may be private, so it is not public.
+func (g Client) Public(repo string) (bool, error) {
+	out, stderr, err := g.run("api", "--jq", ".private", "repos/"+repo)
+	if err != nil && goneREST(stderr) {
+		return false, nil
+	}
+	return strings.TrimSpace(string(out)) == "false", err
 }
 
 func (g Client) OpenPRs() ([]Target, error) {

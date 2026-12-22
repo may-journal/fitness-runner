@@ -420,6 +420,11 @@ func init() {
 		// its --fix, as an HTML page, and prints its path.
 		//fitness:usage view <check> [--out <file>]
 		"view": runView,
+		// Shows images and videos under their captions on a PR's screenshots
+		// page, for its head commit, and prints the link. Publishing again
+		// replaces the page.
+		//fitness:usage media publish <PR> <file[=caption]>...
+		"media": runMedia,
 		// Prints each check's duration from a --json report, slowest first.
 		//fitness:usage perf <report.json>
 		"perf": runPerf,

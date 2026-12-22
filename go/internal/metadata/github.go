@@ -33,6 +33,9 @@
 // by the org's automation, or opened before the release that carries this check
 // needs no page.
 //
+// In a private repo, a PR whose body or comments embed an image that anyone
+// can open fails. GitHub attachments, files in a private repo and badges pass.
+//
 // Never close and reopen a PR to rerun one check, since that reruns every
 // workflow. In other repos pr-check runs from this repo's workflow, so
 // `gh run rerun` gets a 404 there. Call the rerun endpoint directly instead:
@@ -79,6 +82,9 @@
 // status page holds it. An agent writes as one account, json-claude-bot. A
 // review comment, an answer to a person and a finding never fail for this. The
 // comment `fitness status publish` keeps beside the page is never judged.
+//
+// A new comment on a private repo's PR also fails for an image that anyone can
+// open, since no comment starts pr-check.
 //
 // may-journal/.github syncs this caller into each repo:
 //
@@ -182,7 +188,7 @@ var ghCommands = map[string]ghCommand{
 	},
 	"comment-check": {
 		kind: "issues", targets: commentTargets,
-		checks: CommentChecks, doc: at(checkkit.CommentBodyPath), links: commentLinks,
+		checks: CommentChecks, doc: at(checkkit.CommentBodyPath), links: commentJudgments,
 		effect: aftereffect.CommentReply, failOnFindings: true,
 		hint: aftereffect.RecheckHint,
 	},
@@ -361,8 +367,18 @@ func ghFailure(name string, err error) int {
 	return 1
 }
 
-// prTargets is the triggering PR, or every open PR on workflow_dispatch.
+// prTargets is the triggering PR, or every open PR on workflow_dispatch, each
+// marked when the event's repo is private.
 func prTargets(ev ghEvent, gh aftereffect.Client, _ blobChecker) ([]target, error) {
+	prs, err := eventPRs(ev, gh)
+	for i := range prs {
+		prs[i].Private = ev.Repository.Private
+	}
+	return prs, err
+}
+
+// eventPRs reads the PRs the event asks to judge.
+func eventPRs(ev ghEvent, gh aftereffect.Client) ([]target, error) {
 	if ev.name == "workflow_dispatch" {
 		return gh.OpenPRs()
 	}
@@ -437,6 +453,9 @@ type ghEvent struct {
 	Sender struct {
 		Login string `json:"login"`
 	} `json:"sender"`
+	Repository struct {
+		Private bool `json:"private"`
+	} `json:"repository"`
 }
 
 // readEvent loads the triggering event from the Actions environment.

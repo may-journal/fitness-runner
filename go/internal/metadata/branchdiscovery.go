@@ -102,7 +102,7 @@ const pullsQuery = `query($owner: String!, $name: String!, $head: String!) {
       nodes {
         number title body url headRefName baseRefName baseRefOid
         headRepository { nameWithOwner }
-        baseRepository { nameWithOwner }
+        baseRepository { nameWithOwner isPrivate }
         closingIssuesReferences(first: 20) {
           nodes { number body repository { nameWithOwner } labels(first: 30) { nodes { name } } }
         }
@@ -112,7 +112,7 @@ const pullsQuery = `query($owner: String!, $name: String!, $head: String!) {
 }`
 
 // pullsFilter prints each PR pullsQuery read as one branchPR line.
-const pullsFilter = `.data.repository.pullRequests.nodes[] | {number, title, body: (.body // ""), head: .headRefName, source: .headRepository.nameWithOwner, base: .baseRefName, baseSHA: .baseRefOid, url, repo: .baseRepository.nameWithOwner, closing: [.closingIssuesReferences.nodes[] | {number, body: (.body // ""), labels: [.labels.nodes[].name], repo: .repository.nameWithOwner}]}`
+const pullsFilter = `.data.repository.pullRequests.nodes[] | {number, title, body: (.body // ""), head: .headRefName, source: .headRepository.nameWithOwner, base: .baseRefName, baseSHA: .baseRefOid, url, repo: .baseRepository.nameWithOwner, private: (.baseRepository.isPrivate // false), closing: [.closingIssuesReferences.nodes[] | {number, body: (.body // ""), labels: [.labels.nodes[].name], repo: .repository.nameWithOwner}]}`
 
 // remoteConfigs holds each checkout's `git config --get-regexp ^remote\.`
 // read, started once, so the read may run beside other git calls.

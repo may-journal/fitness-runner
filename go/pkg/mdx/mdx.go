@@ -253,6 +253,63 @@ func StripComments(content string) string {
 	return htmlCommentRe.ReplaceAllString(content, " ")
 }
 
+// hiddenOpener matches what opens text GitHub never renders as Markdown: a
+// fenced block, an HTML comment or a code span.
+var hiddenOpener = regexp.MustCompile("(?m)^[ \\t>]*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?(?:(`{3,})[^`\\n]*|(~{3,})[^\\n]*)$|(<!--)|(`+)")
+
+// Shown returns content with its code and HTML comments replaced by spaces. It
+// reads them in one pass, so an opener inside another hides nothing.
+func Shown(content string) string {
+	var shown strings.Builder
+	for {
+		m := hiddenOpener.FindStringSubmatchIndex(content)
+		if m == nil {
+			return shown.String() + content
+		}
+		end := hiddenEnd(content, m)
+		shown.WriteString(content[:m[0]])
+		if end < 0 {
+			end = m[1]
+			shown.WriteString(content[m[0]:end])
+		}
+		shown.WriteString(" ")
+		content = content[end:]
+	}
+}
+
+// hiddenEnd is where the text that match m of hiddenOpener opens ends, or -1
+// when nothing closes it. An open fence runs to the end.
+func hiddenEnd(content string, m []int) int {
+	rest := content[m[1]:]
+	closer := regexp.MustCompile(`-->`)
+	switch {
+	case m[2] >= 0:
+		closer = regexp.MustCompile(`(?m)^[ \t>]*` + content[m[2]:m[3]] + "`*[ \\t]*$|\\z")
+	case m[4] >= 0:
+		closer = regexp.MustCompile(`(?m)^[ \t>]*` + content[m[4]:m[5]] + `~*[ \t]*$|\z`)
+	case m[8] >= 0:
+		return spanEnd(content, m[8], m[9])
+	}
+	if at := closer.FindStringIndex(rest); at != nil {
+		return m[1] + at[1]
+	}
+	return -1
+}
+
+// spanEnd is where the code span that content[start:end] opens closes, or -1.
+// The next run of as many backticks closes it.
+func spanEnd(content string, start, end int) int {
+	for _, run := range backticks.FindAllStringIndex(content[end:], -1) {
+		if run[1]-run[0] == end-start {
+			return end + run[1]
+		}
+	}
+	return -1
+}
+
+// backticks matches one run of backticks.
+var backticks = regexp.MustCompile("`+")
+
 // blankFenced is BlankFenced over content's lines.
 func blankFenced(content string) []string {
 	return blankFencedLines(strings.Split(content, "\n"))

@@ -1,6 +1,7 @@
 package aftereffect
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
+	"github.com/may-journal/fitness-runner/go/pkg/par"
 )
 
 // Comment is one issue or pull request review comment that comment-check
@@ -247,23 +249,31 @@ func (g Client) RecentComments(days int) ([]Target, error) {
 // ThreadComments lists the comments on issue or PR n changed since since. A
 // PR's review comments count too.
 func (g Client) ThreadComments(n int, pull bool, since time.Time) ([]Target, error) {
-	kinds := []string{"issues"}
+	lists := []string{"issues/%d/comments"}
 	if pull {
-		kinds = append(kinds, "pulls")
+		lists = append(lists, "pulls/%d/comments")
 	}
-	var all []Target
-	for _, kind := range kinds {
-		out, err := g.api("--paginate", "--jq", sweepJQ, kind+"/"+strconv.Itoa(n)+"/comments?per_page=100&since="+since.UTC().Format(time.RFC3339))
+	return g.comments(n, "&since="+since.UTC().Format(time.RFC3339), lists...)
+}
+
+// PRComments lists everything people wrote on pull request n below its body:
+// comments, review comments and reviews.
+func (g Client) PRComments(n int) ([]Target, error) {
+	return g.comments(n, "", "issues/%d/comments", "pulls/%d/comments", "pulls/%d/reviews")
+}
+
+// comments reads each list of what people wrote on issue or PR n, side by
+// side, and keeps their order. query narrows them all.
+func (g Client) comments(n int, query string, lists ...string) ([]Target, error) {
+	read, err := par.MapErr(context.Background(), len(lists), len(lists), func(_ context.Context, i int) ([]Target, error) {
+		out, err := g.api("--paginate", "--jq", sweepJQ, fmt.Sprintf(lists[i], n)+"?per_page=100"+query)
 		if err != nil {
 			return nil, err
 		}
 		found, err := decodeLines[sweptComment](out)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, sweptTargets(found, kind == "pulls")...)
-	}
-	return all, nil
+		return sweptTargets(found, strings.HasPrefix(lists[i], "pulls/")), err
+	})
+	return slices.Concat(read...), err
 }
 
 // listedRun is a run of a workflow as its runs list shows it.

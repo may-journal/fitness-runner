@@ -189,11 +189,12 @@ type linkedIssue struct {
 	labels []string
 }
 
-// prLinks judges a PR's title, changelog entry and closing keywords, and the
-// checklist of each issue it closes, side by side.
+// prLinks judges a PR's title, changelog entry, closing keywords and embedded
+// images, and the checklist of each issue it closes, side by side.
 func prLinks(t target, gh aftereffect.Client, b blobChecker) []string {
 	title := beside(func() []string { return b.errorsOf("semantic-commit", "--message", t.Title) })
 	entry := beside(func() []string { return changelogErrors(t, gh) })
+	images := beside(func() []string { return imageErrors(t, gh) })
 	closed, readErrs := readIssues(b.closedIssues(t.Body), gh)
 	unfinished := beside(func() []string { return checklistErrors(closed, b) })
 	required := requiredClosures(closed, b)
@@ -201,7 +202,7 @@ func prLinks(t target, gh aftereffect.Client, b blobChecker) []string {
 		required = nil // a failed read leaves the closed list incomplete, so no closure is judged
 	}
 	closes := closesErrors(t.Body, required, b)
-	return slices.Concat(title(), entry(), readErrs, closes, unfinished())
+	return slices.Concat(title(), entry(), readErrs, closes, unfinished(), images())
 }
 
 // checklistErrors judges the checklist of each issue the PR closes.
