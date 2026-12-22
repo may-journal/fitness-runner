@@ -96,12 +96,13 @@ func (a Attachment) markdown(link string) string {
 }
 
 // attach uploads d's files in order and returns its body with each one below.
+// A failure never wraps ErrUnavailable, since a 404 here means a missing permission.
 func attach(ctx context.Context, pr PR, repoID int64, d Document) (string, error) {
 	body := d.Body
 	for _, a := range d.Attachments {
 		link, err := upload(ctx, pr, repoID, a)
 		if err != nil {
-			return "", fmt.Errorf("uploading %s: %w", a.Path, err)
+			return "", fmt.Errorf("uploading %s, which needs a token that can write the repo's contents: %w", a.Path, err)
 		}
 		body = strings.TrimRight(body, "\n") + "\n\n" + a.markdown(link) + "\n"
 	}

@@ -9,8 +9,9 @@ import (
 )
 
 // Marker ends the comment that stands in for the artifact named name, so a
-// later publish edits it instead of posting another.
-func Marker(name string) string { return "<!-- fitness:artifact:" + name + " -->" }
+// later publish edits it. An agent's account writes the comment, so the marker
+// stays out of checkkit.MarkerPrefix, which only the bots may use.
+func Marker(name string) string { return "<!-- fitness-artifact:" + name + " -->" }
 
 // Comment is one comment on a pull request.
 type Comment struct {
@@ -58,12 +59,8 @@ func ReadComment(ctx context.Context, pr PR, name, author string) (Comment, bool
 // standsFor reports whether author wrote c for the artifact named name. The
 // marker must end c, so a comment that quotes it never counts.
 func (c Comment) standsFor(name, author string) bool {
-	return strings.HasSuffix(strings.TrimSpace(c.Body), Marker(name)) && (author == "" || login(c.User.Login) == login(author))
+	return strings.HasSuffix(strings.TrimSpace(c.Body), Marker(name)) && wrote(author, c.User.Login)
 }
-
-// login is name in one spelling, since GraphQL may leave out the [bot] REST
-// ends an app's login with.
-func login(name string) string { return strings.TrimSuffix(strings.ToLower(name), "[bot]") }
 
 // viewer is the login gh is signed in as. GraphQL also answers an app's
 // token, which REST refuses.

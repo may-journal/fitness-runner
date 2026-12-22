@@ -49,8 +49,8 @@ func decoded(ctx context.Context, v, payload any, args ...string) error {
 }
 
 // pages reads every page of the list at path.
-func pages[T any](ctx context.Context, path string) ([]T, error) {
-	out, err := gh(ctx, "", "--paginate", path)
+func pages[T any](ctx context.Context, path string, args ...string) ([]T, error) {
+	out, err := gh(ctx, "", append([]string{"--paginate", path}, args...)...)
 	if err != nil {
 		return nil, err
 	}

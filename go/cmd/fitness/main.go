@@ -10,6 +10,10 @@
 // With files staged, a run judges only those files. The pre-push hook passes a
 // feature push only when its PR closes an approved Plan or Bug.
 //
+// Put claim, progress and ready notes on the PR's one status page with
+// `fitness status publish <PR> --body-file <file>`, not in comments. Publishing
+// again replaces the page, and `fitness docs github` explains it.
+//
 // It exits 0 when every check passed or a command succeeded. It exits 1 when a
 // check found problems or the run could not start. It exits 2 when a command
 // got arguments it does not take or an unknown name.
@@ -376,7 +380,7 @@ func listCheckNames() int {
 }
 
 // dispatch routes help and the subcommands (`init`, `hook <name>`,
-// `pr-check`, `issue-check`, `plan-check`, `close-check`, `dupe-check`, `comment-check`, `boxes`, `strip-front-matter`, `comments`, `check`, `list`, `explain`, `docs`) first.
+// `pr-check`, `issue-check`, `plan-check`, `close-check`, `dupe-check`, `comment-check`, `status`, `boxes`, `strip-front-matter`, `comments`, `check`, `list`, `explain`, `docs`) first.
 func dispatch(args []string) int {
 	if isHelp(args) {
 		return printUsage()
@@ -492,6 +496,10 @@ func init() {
 		//fitness:usage comment-check --blob <text>
 		//fitness:usage comment-check
 		"comment-check": runCommentCheck,
+		// Publishes a PR's one status page, for claim, progress and ready
+		// notes, and replaces the page it published before.
+		//fitness:usage status publish <PR> --body-file <file> [--state=<state>] [--agent=<name>]
+		"status": runStatus,
 		// Judges what a Claude Code hook event on stdin names. That is an
 		// edited file, a gh body before it posts, or the changed files at a stop.
 		//fitness:usage claude-hook

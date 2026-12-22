@@ -97,7 +97,9 @@ func Look(ctx context.Context, pr PR) (Pull, error) {
 type Artifact struct {
 	Number int    `json:"number"`
 	Name   string `json:"name"`
-	Body   string `json:"body"`
+	// Body is the whole page, which Read and Publish fill in and List leaves
+	// out, since one page can hold megabytes.
+	Body string `json:"body"`
 	// Commit is the full ID of the commit the version is tied to, or "".
 	Commit    string    `json:"commit_oid"`
 	CreatedAt time.Time `json:"created_at"`
@@ -188,20 +190,23 @@ func (a Artifact) on(pr PR) Artifact {
 }
 
 // List returns the newest version of every artifact on pr, whichever commit
-// it is tied to, in number order.
+// it is tied to, in number order and without its body.
 func List(ctx context.Context, pr PR) ([]Artifact, error) {
 	return list(ctx, pr, "all")
 }
 
-// ListAt returns each artifact on pr as it stood for commit, a full ID.
-// GitHub also lists versions tied to no commit.
+// ListAt returns each artifact on pr as it stood for commit, a full ID, and
+// without its body. GitHub also lists versions tied to no commit.
 func ListAt(ctx context.Context, pr PR, commit string) ([]Artifact, error) {
 	return list(ctx, pr, commit)
 }
 
+// listFields keeps the bodies out of what gh prints for a list.
+const listFields = "[.[] | {number, name, commit_oid, created_at, updated_at, creator: {login: .creator.login}}]"
+
 // list reads the artifacts GitHub selects for commit.
 func list(ctx context.Context, pr PR, commit string) ([]Artifact, error) {
-	all, err := pages[Artifact](ctx, pr.path("/artifacts?per_page=100&commit_oid="+url.QueryEscape(commit)))
+	all, err := pages[Artifact](ctx, pr.path("/artifacts?per_page=100&commit_oid="+url.QueryEscape(commit)), "--jq", listFields)
 	if err != nil {
 		return nil, fmt.Errorf("listing the artifacts on %s: %w", pr.URL(), refusal(err))
 	}
@@ -211,13 +216,25 @@ func list(ctx context.Context, pr PR, commit string) ([]Artifact, error) {
 	return all, nil
 }
 
-// Read returns the newest version of the artifact named name on pr, and false
-// when there is none. Of several accounts' it returns the one updated last.
-func Read(ctx context.Context, pr PR, name string) (Artifact, bool, error) {
+// Read returns the newest version of author's artifact named name on pr, with
+// its body, and false when there is none. Each account has its own artifact of
+// a name, so an empty author takes the one any account updated last.
+func Read(ctx context.Context, pr PR, name, author string) (Artifact, bool, error) {
 	all, err := List(ctx, pr)
-	all = slices.DeleteFunc(all, func(a Artifact) bool { return a.Name != name })
+	all = slices.DeleteFunc(all, func(a Artifact) bool { return a.Name != name || !wrote(author, a.Creator.Login) })
 	if err != nil || len(all) == 0 {
 		return Artifact{}, false, err
 	}
-	return slices.MaxFunc(all, func(a, b Artifact) int { return a.UpdatedAt.Compare(b.UpdatedAt) }), true, nil
+	newest := slices.MaxFunc(all, func(a, b Artifact) int { return a.UpdatedAt.Compare(b.UpdatedAt) })
+	if err := decoded(ctx, &newest, nil, pr.path(fmt.Sprintf("/artifacts/%d?per_page=1", newest.Number)), "--jq", ".artifact"); err != nil {
+		return Artifact{}, false, fmt.Errorf("reading the %s artifact on %s: %w", name, pr.URL(), err)
+	}
+	return newest.on(pr), true, nil
+}
+
+// wrote reports whether login is author's, or any when author is empty.
+// GraphQL may leave out the [bot] REST ends an app's login with.
+func wrote(author, login string) bool {
+	plain := func(name string) string { return strings.TrimSuffix(strings.ToLower(name), "[bot]") }
+	return author == "" || plain(author) == plain(login)
 }
