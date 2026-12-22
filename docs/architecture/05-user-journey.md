@@ -71,6 +71,7 @@ flowchart TB
         bugs[21 Score fitness against past bugs<br/>Req 0019]:::screen
         router[(24 Route each event<br/>Req 0177)]:::system
         pages[26 Keep PR pages<br/>Req 0178]:::screen
+        notes[(27 Point status notes to the page<br/>Req 0179)]:::system
     end
 
     dev --> install
@@ -119,6 +120,8 @@ flowchart TB
     template --> red
     judge -->|AA| pages
     pages --> run
+    pages -->|BB| notes
+    notes --> red
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -161,6 +164,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 24  | `router.yml`, called by a repo's one caller workflow.         | System    | Each event starts only the checks it needs.                        |
 | 25  | The shared reader of a doc's sections, used by `doc-template`. | System  | Each fact stays in the place that owns it.                         |
 | 26  | A PR's own pages on its Artifacts tab.                      | Screen    | A reviewer reads one current page, not a trail of comments.        |
+| 27  | `comment-check` on an agent's status note.                   | System    | The note goes to the page, so comments hold what a person must read. |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -188,3 +192,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | Y   | An issue, comment or pull request event reaches the repo.     | Connector | One caller hands every event to the router.                        |
 | Z   | A doc holds a section its template lacks.                     | Connector | The refusal names the line, so nobody adds freeform pages.         |
 | AA  | A PR has a status note to share.                             | Connector | The note replaces the last one, so nobody reads an old state.      |
+| BB  | An agent posts a status note as a comment.                  | Connector | The reply names the command that updates the page.                 |

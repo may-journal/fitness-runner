@@ -1,0 +1,100 @@
+package metadata
+
+import (
+	"cmp"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
+	"github.com/may-journal/fitness-runner/go/pkg/prartifact"
+)
+
+// noteLead matches what opens a comment before its first sentence. That is
+// people it mentions, or the agent's name before a colon, a dash or a period.
+var noteLead = regexp.MustCompile(`^(?:@[\w-]+[,:]?\s+|(?:[\w'’]+ ){0,2}(?:claude|codex)(?: \([\w ]+\)| here)?(?::| \x{2014}|\.)\s+)*`)
+
+// statusNote is one kind of status note, by how its first sentence opens.
+type statusNote struct {
+	kind  string
+	opens *regexp.Regexp
+}
+
+// statusNotes are the notes a status page replaces. Each pattern matches only
+// at the start, so a comment that mentions a state in passing never counts.
+var statusNotes = []statusNote{
+	{"ready", regexp.MustCompile(`^(?:(?:this|the|pr|is|now) )*ready (?:for|to) (?:(?:your|re-?|final) ?)?(?:approval|approve|review|merge)\b`)},
+	{"claim", regexp.MustCompile(`^(?:(?:claude|codex|i)(?:['’]m| is| am)? )?(?:now )?(?:claiming|taking|picking up|working on|building|starting(?: on)?) (?:this|it)\b`)},
+	{"progress", regexp.MustCompile(`^(?:(?:claude|codex|i) )?(?:just )?(?:(?:rebased|installed|pushed|force-pushed) |(?:status|progress): |green (?:again|after|now)\b|still (?:working|building)\b)`)},
+}
+
+// findingWord matches a word that reports something broken. The author must
+// see that, so a progress note with one is a finding.
+var findingWord = regexp.MustCompile(`\b(?:fail(?:s|ed|ing|ure)?|broken?|breaks|bugs?|crash(?:es|ed)?|wrong|red|blocked|error)\b`)
+
+// noteKind is the kind of status note body is, or "" for any other comment.
+func noteKind(body string) string {
+	text := strings.ToLower(strings.Join(strings.Fields(body), " "))
+	text = strings.TrimPrefix(text, noteLead.FindString(text))
+	i := slices.IndexFunc(statusNotes, func(n statusNote) bool { return n.opens.MatchString(text) })
+	if i < 0 || statusNotes[i].kind == "progress" && findingWord.MatchString(text) {
+		return ""
+	}
+	return statusNotes[i].kind
+}
+
+// agentLogin reports whether login is an account an agent writes as, by the
+// "bot" that ends its name. The org's own automation is no agent.
+func agentLogin(login string) bool {
+	name := strings.TrimSuffix(strings.ToLower(login), "]")
+	return strings.HasSuffix(name, "bot") && !slices.Contains(KnownBots, login)
+}
+
+// commentLinks judges what the text checks cannot see. It fails a status note
+// an agent left on a PR, unless the note answers a person.
+func commentLinks(t target, gh aftereffect.Client, _ blobChecker) []string {
+	kind := strayNote(t)
+	if kind == "" {
+		return nil
+	}
+	answer, err := answersPerson(t, gh)
+	if err != nil {
+		return []string{readFailure(fmt.Sprintf("cannot read the comments before this %s note: %v", kind, err), err)}
+	}
+	if answer {
+		return nil
+	}
+	pr := prartifact.PR{Repo: gh.Repo(), Number: t.Number}
+	return []string{fmt.Sprintf("a %s note belongs on the PR's status page, not in a comment; %s, which updates %s, then delete this comment", kind, publishFix(pr), pr.TabURL())}
+}
+
+// publishFix tells an agent how to update pr's status page.
+func publishFix(pr prartifact.PR) string {
+	return "run fitness status publish " + pr.URL() + " --body-file status.md"
+}
+
+// strayNote is the kind of status note t is, when an agent left it on a PR's
+// conversation, else "". A review comment is never one.
+func strayNote(t target) string {
+	c := *t.Comment
+	if c.Review || !strings.Contains(c.URL, "/pull/") || !agentLogin(c.Author) {
+		return ""
+	}
+	return noteKind(t.Body)
+}
+
+// answersPerson reports whether the comment before t is a person's. It leaves
+// out the org's automation, which posts between a question and its answer.
+func answersPerson(t target, gh aftereffect.Client) (bool, error) {
+	thread, err := gh.ThreadComments(t.Number, false, time.Unix(0, 0))
+	before := slices.DeleteFunc(thread, func(o target) bool {
+		return o.Comment.ID >= t.Comment.ID || o.Comment.Author == aftereffect.BotLogin() || slices.Contains(KnownBots, o.Comment.Author)
+	})
+	if err != nil || len(before) == 0 {
+		return false, err
+	}
+	last := slices.MaxFunc(before, func(a, b target) int { return cmp.Compare(a.Comment.ID, b.Comment.ID) })
+	return !agentLogin(last.Comment.Author), nil
+}
