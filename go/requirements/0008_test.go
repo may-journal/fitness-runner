@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -159,6 +160,28 @@ func Test0008_4(t *testing.T) {
 				t.Errorf("release PR body still copies its notes, links a shipped entry, or the tool committed:\n%s", sent)
 			}
 			entryAllResolve(t, repo, sent)
+		}},
+		{"a release PR whose release adds seven, eight or eleven entry files, around what one list may hold", func(t *testing.T) {
+			t.Parallel()
+			for _, n := range []int{7, 8, 11} {
+				t.Run(strconv.Itoa(n), func(t *testing.T) {
+					t.Parallel()
+					patch := response{Match: []string{"--method PATCH", "repos/" + repoPR + "/pulls/7"}, Stdout: "{}\n"}
+					repo, head, added := entryMany(t, n)
+					rp := standIn(t, map[string][]response{"gh": {patch, entryReleasePR(t, entryCopiedNotes, head)}})
+					env := append(rp.env, "RELEASE_PR={\"number\":7}", "GITHUB_REPOSITORY="+repoPR)
+					out, code := releaseToolRun(t, repo, env, "release-pr")
+					sees(t, out, code, 0)
+					body := entrySentBody(t, rp)
+					judged, code := piped(t, repo, body, nil, "--blob", "-", "--checks=prose-budget")
+					sees(t, judged, code, 0, "All 1 checks passed")
+					slices.Reverse(added)
+					if !entryOrdered(body, append([]string{"/compare/v1.0.0..." + head}, added...)...) {
+						t.Errorf("release PR body does not link the compare view, then each new entry file newest first:\n%s", body)
+					}
+					entryAllResolve(t, repo, body)
+				})
+			}
 		}},
 		{"entry files, some without front matter, from before the previous tag and since, or no earlier tag", func(t *testing.T) {
 			t.Parallel()

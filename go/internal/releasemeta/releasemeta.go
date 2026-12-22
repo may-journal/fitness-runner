@@ -80,17 +80,32 @@ func FormatBody(body string, issueNumber int, repo, sha string, added []string) 
 	return fmt.Sprintf("> Prepare a reviewed Fitness release.\n\n## Background\n\nRelease Please groups merged changes for the next release. Binary builds and public checks run after this PR merges, and the tagged release lists the notes of its entry files.\n\nCloses #%d. Agent: Release Please.\n\n<!-- fitness-release-issue:%d -->\n\n## Changelog\n\n---\n\n%s\n\n%s\n\n---\nRelease Please manages this release PR.\n", issueNumber, issueNumber, heading, ships), nil
 }
 
+// maxListItems is the most items one list may hold, as the prose-budget
+// check allows by default, which pr-check applies to this body. That check
+// lives in fitness-checks, so requirement 0008.4 runs it on this body.
+const maxListItems = 8
+
 // shipsSince is the `## Changelog` list of a release since tag since: the
-// compare view, then one link per added entry file at sha.
+// compare view, then one link per added entry file at sha. Links that would
+// make the list too long go in numbered groups of at most maxListItems.
 func shipsSince(base, sha, since, compare string, added []string) string {
 	if len(added) == 0 {
 		return fmt.Sprintf("- What ships: no entry files since %s; see the [compare view](%s).", since, compare)
 	}
-	lines := []string{fmt.Sprintf("- What ships: the entry files added since %s, and the [compare view](%s).", since, compare)}
-	for _, p := range added {
-		lines = append(lines, fmt.Sprintf("- [`%s`](%s/blob/%s/%s)", p, base, sha, p))
+	ships := fmt.Sprintf("- What ships: the entry files added since %s, and the [compare view](%s).", since, compare)
+	links := make([]string, len(added))
+	for n, p := range added {
+		links[n] = fmt.Sprintf("- [`%s`](%s/blob/%s/%s)", p, base, sha, p)
 	}
-	return strings.Join(lines, "\n")
+	if len(links) < maxListItems {
+		return strings.Join(append([]string{ships}, links...), "\n")
+	}
+	groups := []string{ships}
+	for start := 0; start < len(links); start += maxListItems {
+		end := min(start+maxListItems, len(links))
+		groups = append(groups, fmt.Sprintf("#### Entries %d to %d\n\n%s", start+1, end, strings.Join(links[start:end], "\n")))
+	}
+	return strings.Join(groups, "\n\n")
 }
 
 // sinceTag is the previous release tag a release PR body's compare view

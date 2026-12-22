@@ -35,6 +35,7 @@ releases
       1. WHEN a release writes its notes
          1. THEN they list each new entry newest first
          2. THEN they hold a working compare link
+         3. THEN no list in the release PR holds more than eight items
 5. Links the tracking issue once
    1. GIVEN Developer has a release pull request
       1. WHEN Release Please runs

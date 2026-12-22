@@ -474,6 +474,42 @@ func entryPending(t *testing.T) (string, string) {
 	return repo, head
 }
 
+// entryMany is a repo whose v1.0.0 tag holds entryOldFile and whose Release
+// Please branch adds n entry files and a version commit. It returns the repo,
+// the branch head and the added files, oldest first.
+func entryMany(t *testing.T, n int) (string, string, []string) {
+	t.Helper()
+	repo := entryTagged(t, true)
+	git(t, repo, "reset", "-q", "--hard", "v1.0.0")
+	git(t, repo, "tag", "-d", "v1.1.0")
+	entries, added := map[string]string{}, make([]string, n)
+	for k := range n {
+		name := fmt.Sprintf("2026-10-10-%04d-entry-%02d", 900+k, k)
+		entries[name] = bareEntryText(fmt.Sprintf("2026.10.10.%04d", 900+k), fmt.Sprintf("Feat: add entry %d.", k))
+		added[k] = "changelog/" + name + ".md"
+	}
+	commit(t, repo, withEntries(entries), "feat(app): add many entries")
+	git(t, repo, "checkout", "-q", "-b", "release-please--branches--main")
+	commit(t, repo, map[string]string{"version.txt": "1.1.0\n"}, "chore(main): release 1.1.0")
+	return repo, iloHead(t, repo), added
+}
+
+// entrySentBody is the release PR body rp sent to GitHub in its PATCH call.
+func entrySentBody(t *testing.T, rp replays) string {
+	t.Helper()
+	for _, c := range rp.calls("gh") {
+		at := strings.Index(c, `{"body":`)
+		if !strings.Contains(c, "--method PATCH") || at < 0 {
+			continue
+		}
+		var sent struct{ Body string }
+		mustDo(t, json.NewDecoder(strings.NewReader(c[at:])).Decode(&sent))
+		return sent.Body
+	}
+	t.Fatalf("the release tool sent no release PR body:\n%s", strings.Join(rp.calls("gh"), "\n"))
+	return ""
+}
+
 // entryLinks finds each link to the fixture repo's compare, tree or blob
 // pages: the page kind, then its refs and path.
 var entryLinks = regexp.MustCompile(`https://github\.com/` + regexp.QuoteMeta(repoPR) + `/(compare|tree|blob)/([^)\s"\\]+)`)
