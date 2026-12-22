@@ -21,3 +21,12 @@ events the router heard
          2. THEN each job narrows its own permissions
          3. THEN no job with a secret builds a ref or PR code
          4. THEN its run on an issue event or another run's end starts no Auto-merge
+2. Handles a close in one job
+   1. GIVEN Developer has a sub-issue
+      1. WHEN it closes for any reason
+         1. THEN one job starts
+         2. THEN that job rejudges its parent
+3. Checks a new issue once
+   1. GIVEN Developer has a kind label
+      1. WHEN Developer opens an issue with it
+         1. THEN one issue check starts

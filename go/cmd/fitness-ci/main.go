@@ -140,7 +140,7 @@
 //	name: Issue check
 //	on:
 //	  issues:
-//	    types: [opened, edited, reopened, closed, labeled]
+//	    types: [opened, edited, reopened, labeled]
 //	  workflow_dispatch:
 //	jobs:
 //	  issue-check:

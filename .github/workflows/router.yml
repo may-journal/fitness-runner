@@ -28,10 +28,11 @@ env:
   FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
 
 jobs:
-  # A new, edited, labeled, reopened or closed issue, or a dispatch that asks
-  # for it, which sweeps every open issue.
+  # A new, edited, labeled or reopened issue, or a dispatch that asks for it,
+  # which sweeps every open issue. An issue opened with a label also sends a
+  # labeled event before anything updates it, and the opened run judges that label.
   issue-check:
-    if: github.event_name == 'issues' || (github.event_name == 'workflow_dispatch' && github.event.inputs.check == 'issue-check')
+    if: (github.event_name == 'issues' && github.event.action != 'closed' && (github.event.action != 'labeled' || github.event.issue.updated_at != github.event.issue.created_at)) ||(github.event_name == 'workflow_dispatch' && github.event.inputs.check == 'issue-check')
     permissions:
       contents: read
       issues: write
@@ -39,7 +40,8 @@ jobs:
     with:
       ref: ${{ inputs.ref }}
 
-  # A closed issue, which reopens when it closed with unchecked items.
+  # A closed issue, which reopens when it closed with unchecked items. The same
+  # job judges its parent Epic again.
   close-check:
     if: github.event_name == 'issues' && github.event.action == 'closed'
     permissions:
