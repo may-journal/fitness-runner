@@ -232,9 +232,8 @@ func Read(ctx context.Context, pr PR, name, author string) (Artifact, bool, erro
 	return newest.on(pr), true, nil
 }
 
-// wrote reports whether login is author's, or any when author is empty.
-// GraphQL may leave out the [bot] REST ends an app's login with.
+// wrote reports whether login is author's, or any when author is empty. An
+// author given without the [bot] that ends an app's login also names the app.
 func wrote(author, login string) bool {
-	plain := func(name string) string { return strings.TrimSuffix(strings.ToLower(name), "[bot]") }
-	return author == "" || plain(author) == plain(login)
+	return author == "" || strings.EqualFold(author, login) || strings.EqualFold(author+"[bot]", login)
 }

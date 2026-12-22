@@ -20,7 +20,7 @@ PRs with a status note
          1. THEN the page names the head commit
          2. THEN each file shows under its caption
          3. THEN a file GitHub refuses stops it before any upload
-         4. THEN only a repo without artifacts gets one edited comment
+         4. THEN one marked comment stands in only while GitHub refuses artifacts
 2. Reads a page for any tool
    1. GIVEN Developer has a PR with published pages
       1. WHEN a tool reads a page by name
