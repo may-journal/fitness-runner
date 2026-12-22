@@ -50,7 +50,7 @@ runs:
     # The performance trail: see the speed job in go/cmd/fitness-ci.
     - name: Retain the performance record
       if: ${{ always() }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-performance-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-performance/
@@ -59,7 +59,7 @@ runs:
     - name: Retain complete Fitness reports
       id: reports
       if: ${{ always() }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-reports-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-reports/
@@ -71,7 +71,7 @@ runs:
     - name: Keep findings page 1
       id: page-1
       if: ${{ always() && env.FITNESS_FINDINGS_PAGE_1 != '' }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_1 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_1 }}.html
@@ -79,7 +79,7 @@ runs:
     - name: Keep findings page 2
       id: page-2
       if: ${{ always() && env.FITNESS_FINDINGS_PAGE_2 != '' }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_2 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_2 }}.html
@@ -87,7 +87,7 @@ runs:
     - name: Keep findings page 3
       id: page-3
       if: ${{ always() && env.FITNESS_FINDINGS_PAGE_3 != '' }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_3 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_3 }}.html
@@ -95,7 +95,7 @@ runs:
     - name: Keep findings page 4
       id: page-4
       if: ${{ always() && env.FITNESS_FINDINGS_PAGE_4 != '' }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_4 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_4 }}.html
@@ -103,7 +103,7 @@ runs:
     - name: Keep findings page 5
       id: page-5
       if: ${{ always() && env.FITNESS_FINDINGS_PAGE_5 != '' }}
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_5 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_5 }}.html

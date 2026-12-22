@@ -25,3 +25,7 @@ published bundles and installers
       1. WHEN it downloads the installer
          1. THEN it verifies a release tag's run attested it before running it
          2. THEN an installer from before attestations runs on its own as before
+3. Runs only pinned actions
+   1. GIVEN Developer has a workflow or action of this repo
+      1. WHEN one uses another publisher's action
+         1. THEN it names a full commit SHA with its tag

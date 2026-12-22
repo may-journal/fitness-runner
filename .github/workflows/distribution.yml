@@ -30,13 +30,13 @@ jobs:
     timeout-minutes: 2
     steps:
       # A snapshot build reads no history, so the checkout is shallow.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup-go-cache
         with:
           cache-key: bundle
           save: true
       - name: Install GoReleaser
-        uses: goreleaser/goreleaser-action@v7.2.3
+        uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         with:
           version: v2.18.2
           install-only: true
@@ -51,7 +51,7 @@ jobs:
       - name: Name the tree the build is of
         id: tree
         run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: fitness-release
           path: |
@@ -82,12 +82,12 @@ jobs:
     # up to the next minute.
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # A pull request's smoke run judges only the files it changes, which
           # needs the base branch to diff against.
           fetch-depth: 0
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: fitness-release
           path: out
@@ -149,8 +149,8 @@ jobs:
     timeout-minutes: 6
     steps:
       # The requirement tests build their own repos, so the checkout is shallow.
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: fitness-release
           path: out
@@ -196,11 +196,11 @@ jobs:
     # timed, so it gets the bundle job's 55s twice over.
     timeout-minutes: 2
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: fitness-release
           path: out
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: fitness-release-${{ needs.bundle.outputs.tree }}
           path: out/

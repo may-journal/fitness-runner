@@ -27,7 +27,7 @@ jobs:
       run: ${{ steps.build.outputs.run }}
       tree: ${{ steps.tree.outputs.sha }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Name the tree the tag is of
@@ -43,7 +43,7 @@ jobs:
           TREE: ${{ steps.tree.outputs.sha }}
         run: gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fitness-release-$TREE" --jq 'first(.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id and (.workflow_run.head_branch | startswith("release-please--"))) | "run=\(.workflow_run.id)") // "run="' >> "$GITHUB_OUTPUT"
       - name: Download the files the release PR built and tested
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: fitness-release-${{ steps.tree.outputs.sha }}
           run-id: ${{ steps.build.outputs.run }}
@@ -82,18 +82,18 @@ jobs:
     steps:
       - name: Create release automation token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_KEY }}
       # The notes read the tags before this one, and the App token pushes the
       # module and major tags.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
       - name: Download the files the attest job signed
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: fitness-release-${{ needs.attest.outputs.tree }}
           run-id: ${{ needs.attest.outputs.run }}
@@ -127,7 +127,7 @@ jobs:
         run: fitness-ci write-release-notes
       - name: Publish tested assets with GoReleaser
         if: ${{ steps.publication.outputs.draft == 'true' }}
-        uses: goreleaser/goreleaser-action@v7.2.3
+        uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         with:
           version: v2.18.2
           args: release --clean --skip=archive --config .goreleaser-publish.yml
@@ -159,7 +159,7 @@ jobs:
       # A failed dispatch turns the run red, and a hand start of Engine bump there catches up.
       - name: Mint a token for fitness-checks
         id: dispatch-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_KEY }}
