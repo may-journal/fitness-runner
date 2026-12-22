@@ -1058,7 +1058,7 @@ func Test0006_7(t *testing.T) {
 			pr := response{Match: []string{lookupPR, "head=work"}, Stdout: string(data) + "\n"}
 			pushed, err := json.Marshal([]map[string]string{{"name": "lower", "tip": lowerTip}, {"name": "work", "tip": tip}})
 			mustDo(t, err)
-			saved := append(branchGitHub(pr, entryNoRelease, issuePR(t, 11, planBody("- [x] Write the tests."), "Plan")), response{Match: []string{lookupPR, "head=lower"}})
+			saved := append(branchGitHub(pr, entryNoRelease, issuePR(t, 11, planBody("- [x] Write the tests."), "Plan")), response{Match: []string{lookupPR, "head=lower"}}, nativeStacks(2, 1))
 			rp := standIn(t, map[string][]response{"gh": append(saved, entryNoStack...)})
 			out, code := fitness(t, repo, append(rp.env, "FITNESS_INTERNAL_HOOK=pre-push", "FITNESS_PUSH_BRANCHES="+string(pushed)), "branch-check")
 			sees(t, out, code, 0, "pr-check #1")
@@ -1075,7 +1075,7 @@ func Test0006_7(t *testing.T) {
 			commit(t, repo, map[string]string{lower: entryFileText(entryFirst, "Feat: add one file."), "src.txt": "lower, rebased\n"}, "feat(app): add one file")
 			git(t, repo, "update-ref", "refs/remotes/origin/lower", "HEAD")
 			commit(t, repo, map[string]string{own: entryFileText(entryLater, "Test: cover the file."), "src.txt": "upper\n"}, "test(app): add one file")
-			out, code := entryLocal(t, repo, stackedAnswer(t, entryFileBody(own), old))
+			out, code := entryLocal(t, repo, stackedAnswer(t, entryFileBody(own), old), nativeStacks(2, 1))
 			sees(t, out, code, 0, "pr-check #1")
 			if strings.Contains(out, "changelog entries") {
 				t.Errorf("a PR above a rewritten base must count only its own entry file:\n%s", out)
@@ -1093,7 +1093,7 @@ func Test0006_7(t *testing.T) {
 			commit(t, repo, map[string]string{lower: entryFileText(entryFirst, "Feat: add one file."), "src.txt": "lower, rebased\n"}, "feat(app): add one file")
 			rebased := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
 			commit(t, repo, map[string]string{own: entryFileText(entryLater, "Test: cover the file."), "src.txt": "upper\n"}, "test(app): add one file")
-			out, code := entryLocal(t, repo, stackedAnswer(t, entryFileBody(own), rebased))
+			out, code := entryLocal(t, repo, stackedAnswer(t, entryFileBody(own), rebased), nativeStacks(2, 1))
 			sees(t, out, code, 0, "pr-check #1")
 		}},
 		{"a PR on a native stack's upper branch, whose local fetch of its base branch is behind GitHub, counts one entry file of its own", func(t *testing.T) {
@@ -1105,7 +1105,7 @@ func Test0006_7(t *testing.T) {
 			commit(t, repo, map[string]string{lower: entryFileText(entryFirst, "Feat: add one file.")}, "feat(app): add one file")
 			api := strings.TrimSpace(gitOutput(t, repo, "rev-parse", "HEAD"))
 			commit(t, repo, map[string]string{own: entryFileText(entryLater, "Test: cover the file."), "src.txt": "upper\n"}, "test(app): add one file")
-			out, code := entryLocal(t, repo, stackedAnswer(t, entryFileBody(own), api))
+			out, code := entryLocal(t, repo, stackedAnswer(t, entryFileBody(own), api), nativeStacks(2, 1))
 			sees(t, out, code, 0, "pr-check #1")
 		}},
 	}.run(t)

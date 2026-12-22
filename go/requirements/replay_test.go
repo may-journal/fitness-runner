@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -76,12 +77,24 @@ func replay(name string, args []string) int {
 			return r.answer()
 		}
 	}
-	if pr, ok := eventPR(name, call); ok {
-		fmt.Println(pr)
+	if answer := derived(name, call, saved); answer != "" {
+		fmt.Println(answer)
 		return 0
 	}
 	fmt.Fprintf(os.Stderr, "%s stand-in: no saved response for: %s\n", name, call)
 	return 97
+}
+
+// derived answers the gh reads that follow from what a test already saved:
+// the event's pull request, and a pull request's branches.
+func derived(name, call string, saved []response) string {
+	if pr, ok := eventPR(name, call); ok {
+		return pr
+	}
+	if read := branchesRead.FindStringSubmatch(call); name == "gh" && read != nil {
+		return fmt.Sprintf(`{"base":%q,"default":"main"}`, savedBase(read[1], saved))
+	}
+	return ""
 }
 
 // answer acts out r: it waits, kills its caller when asked, writes r's
@@ -123,6 +136,25 @@ func eventPR(name, call string) (string, bool) {
 	}
 	out, err := json.Marshal(pr)
 	return string(out), err == nil
+}
+
+// branchesRead matches the read of the branch a pull request merges into and
+// of its repo's default branch.
+var branchesRead = regexp.MustCompile(`^api repos/\S+/pulls/(\d+) --jq \{base: \.base\.ref, default: \.base\.repo\.default_branch\}$`)
+
+// savedBase is the base that a saved answer gives pull request number, else
+// main.
+func savedBase(number string, saved []response) string {
+	for _, r := range saved {
+		var pr struct {
+			Number json.Number `json:"number"`
+			Base   string      `json:"base"`
+		}
+		if json.Unmarshal([]byte(r.Stdout), &pr) == nil && pr.Number.String() == number && pr.Base != "" {
+			return pr.Base
+		}
+	}
+	return "main"
 }
 
 // eventPRFields are the pull request fields a gh read of one PR returns.
