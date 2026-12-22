@@ -50,3 +50,9 @@ checks
          1. THEN the run is red naming the check
          2. THEN other checks still show info
 8. Removed in 2026.11.27.2030: moved to go/pkg/lang/node as 0001.2
+9. Holds the org policy
+   1. GIVEN Developer has an org policy in the org's `.github` repo
+      1. WHEN a repo setting loosens it
+         1. THEN the run is red naming the setting
+      2. WHEN `fitness config` runs
+         1. THEN it names the file that set each value

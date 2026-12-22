@@ -124,6 +124,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/internal/metadata"
 	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -271,6 +272,7 @@ func main() {
 	}
 	args, off := withoutNoBuiltins(os.Args[1:])
 	noBuiltins = off
+	distribution.ReadOrgPolicies(os.Stderr)
 	loadChecks(args)
 	os.Exit(dispatch(args))
 }
