@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -25,6 +26,9 @@ type configView struct {
 	// File is the config file the repo has, or "" when it has none and
 	// every key takes its default.
 	File string `json:"file"`
+	// PolicyFile is the org policy beside the config file, as
+	// org/.github/fitness-policy.json, or "" when the org has none.
+	PolicyFile string `json:"policyFile,omitempty"`
 	// Policy is the policy a run uses: org or external.
 	Policy string `json:"policy"`
 	// PolicyFrom says what set Policy: --policy, the config file, or the
@@ -153,8 +157,19 @@ func resolveConfig(options selection.Options) (configView, error) {
 	if view.Settings, err = conf.Settings(root, declared...); err != nil {
 		return view, err
 	}
+	view.PolicyFrom = orgPolicyFrom(view)
 	view.Checks = checkStates(root, cfg, options, enabled)
 	return view, nil
+}
+
+// orgPolicyFrom is view's PolicyFrom, naming the org policy file when only
+// that file sets the policy key.
+func orgPolicyFrom(view configView) string {
+	i := slices.IndexFunc(view.Settings, func(s conf.Setting) bool { return s.Key == "policy" })
+	if view.PolicyFrom == conf.FileName && i >= 0 && view.Settings[i].Source == "org policy" {
+		return view.PolicyFile
+	}
+	return view.PolicyFrom
 }
 
 // readSettings reads the repo's config file from the working directory:
@@ -167,8 +182,11 @@ func readSettings() (root string, view configView, cfg *conf.Config, err error) 
 	if err != nil {
 		return root, view, nil, err
 	}
-	if cfg != nil {
+	if _, statErr := os.Stat(filepath.Join(root, conf.FileName)); statErr == nil {
 		view.File = conf.FileName
+	}
+	if policy, _ := conf.OrgPolicy(root); policy != nil { // Load already read it
+		view.PolicyFile = policy.Where()
 	}
 	return root, view, cfg, nil
 }
@@ -410,7 +428,11 @@ func printConfig(w io.Writer, view configView, asJSON bool) {
 	if file == "" {
 		file = "none, so every key takes its default"
 	}
-	fmt.Fprintf(w, "Config file: %s\nPolicy: %s, from %s\n\nSettings:\n", file, view.Policy, view.PolicyFrom)
+	fmt.Fprintf(w, "Config file: %s\n", file)
+	if view.PolicyFile != "" {
+		fmt.Fprintf(w, "Org policy: %s\n", view.PolicyFile)
+	}
+	fmt.Fprintf(w, "Policy: %s, from %s\n\nSettings:\n", view.Policy, view.PolicyFrom)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, s := range view.Settings {
 		value, _ := json.Marshal(s.Value)

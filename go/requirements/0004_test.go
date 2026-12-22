@@ -1,11 +1,17 @@
 package requirements
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func Test0004_1(t *testing.T) {
@@ -364,6 +370,97 @@ func Test0004_7(t *testing.T) {
 			sees(t, out, code, 1, "requiredChecks names cspell, which disabledChecks turns off")
 		}},
 	}.run(t)
+}
+
+func Test0004_9(t *testing.T) {
+	t.Run("0004.9.1 a repo setting that loosens the org policy fails the run", func(t *testing.T) {
+		loosened.run(t)
+	})
+	t.Run("0004.9.2 fitness config names the file that set each value", func(t *testing.T) {
+		sourced.run(t)
+	})
+}
+
+// sourced holds the cases of 0004.9.2, whose `fitness config` names the file
+// that set each value.
+var sourced = cases{
+	{"an org policy setting external, and a repo config setting nothing", func(t *testing.T) {
+		t.Parallel()
+		repo, env, org := orgRepo(t, "org-sets", `{}`, `{"policy": "external"}`)
+		out, code := fitness(t, repo, env, "config")
+		sees(t, out, code, 0, "Org policy: "+org+"/.github/fitness-policy.json", "Policy: external, from "+org+"/.github/fitness-policy.json")
+	}},
+	{"an org policy requiring cspell, and a repo config requiring markdown-links", func(t *testing.T) {
+		t.Parallel()
+		repo, env, _ := orgRepo(t, "org-joins", `{"requiredChecks": ["markdown-links"]}`, `{"requiredChecks": ["cspell"], "planApprovers": ["org-lead"]}`)
+		var view configView
+		stdoutWith(t, repo, env, &view, "config", "--json")
+		seesEntry(t, view.Settings, configSetting{Key: "requiredChecks", Value: []any{"cspell", "markdown-links"}, Source: "org policy and file"})
+		seesEntry(t, view.Settings, configSetting{Key: "planApprovers", Value: []any{"org-lead"}, Source: "org policy"})
+		seesEntry(t, view.Settings, configSetting{Key: "disabledChecks", Value: nil, Source: "unset"})
+	}},
+	{"an org with no policy file", func(t *testing.T) {
+		t.Parallel()
+		repo, env, _ := orgRepo(t, "org-none", `{"policy": "external", "disabledChecks": ["cspell"]}`, "")
+		out, code := fitness(t, repo, env, "config")
+		sees(t, out, code, 0, "Policy: external, from .fitnessrc.json")
+		absentText(t, out, "Org policy:")
+	}},
+}
+
+// loosened holds the cases of 0004.9.1, whose repo setting loosens the org
+// policy.
+var loosened = cases{
+	{"an org policy requiring cspell, and a repo config turning it off", func(t *testing.T) {
+		t.Parallel()
+		repo, env, org := orgRepo(t, "org-requires", `{"disabledChecks": ["cspell"]}`, `{"policy": "external", "requiredChecks": ["cspell"]}`)
+		out, code := fitness(t, repo, env, "--all")
+		sees(t, out, code, 1, ".fitnessrc.json sets disabledChecks, which loosens the org policy in "+org+"/.github/fitness-policy.json: it turns off cspell, which the org requires")
+	}},
+	{"an org policy of org, and a repo config choosing external", func(t *testing.T) {
+		t.Parallel()
+		repo, env, org := orgRepo(t, "org-bar", `{"policy": "external"}`, `{"policy": "org"}`)
+		out, code := fitness(t, repo, env, "--all")
+		sees(t, out, code, 1, ".fitnessrc.json sets policy external, which loosens the org policy in "+org+"/.github/fitness-policy.json")
+	}},
+	{"an org policy read an hour ago, and GitHub silent", func(t *testing.T) {
+		t.Parallel()
+		org := newOrg("org-silent")
+		repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"policy": "external", "disabledChecks": ["cspell"]}` + "\n"})
+		git(t, repo, "remote", "add", "origin", "https://github.com/"+org+"/app.git")
+		record := map[string]any{"value": map[string]any{"found": true, "text": `{"requiredChecks": ["cspell"]}`}, "checked": time.Now().Add(-time.Hour)}
+		raw, err := json.Marshal(record)
+		mustDo(t, err)
+		write(t, os.Getenv("FITNESS_CACHE_DIR"), map[string]string{"org-policy/" + org + ".json": string(raw)})
+		out, code := fitness(t, repo, []string{"GITHUB_API_URL=" + silentListener(t)}, "--all")
+		sees(t, out, code, 1, "could not read "+org+"/.github/fitness-policy.json", "so this run applies the policy read", "it turns off cspell, which the org requires")
+	}},
+}
+
+// newOrg is an org name of this run alone, so no record a past run left in
+// the shared cache answers for it.
+func newOrg(name string) string {
+	return name + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+}
+
+// orgRepo is a repo of a new org with config as its .fitnessrc.json. Its env's
+// GitHub API serves policy as the org's policy file, or none for "".
+func orgRepo(t *testing.T, name, config, policy string) (repo string, env []string, org string) {
+	t.Helper()
+	org = newOrg(name)
+	repo = example(t, "happyRepo", map[string]string{".fitnessrc.json": config + "\n"})
+	git(t, repo, "remote", "add", "origin", "https://github.com/"+org+"/app.git")
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if policy == "" || r.URL.Path != "/repos/"+org+"/.github/contents/fitness-policy.json" {
+			http.NotFound(w, r)
+			return
+		}
+		// GitHub's contents API holds a file's text in base64.
+		file := map[string]string{"type": "file", "name": "fitness-policy.json", "encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(policy))}
+		_ = json.NewEncoder(w).Encode(file)
+	}))
+	t.Cleanup(api.Close)
+	return repo, []string{"GITHUB_API_URL=" + api.URL}, org
 }
 
 // cannotJudge is a repo whose local check house-rule exits 3 without a

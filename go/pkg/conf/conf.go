@@ -9,7 +9,9 @@ import (
 	"cmp"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +20,8 @@ import (
 
 // Config is the shape of .fitnessrc.json, the optional file at a repo's
 // root that tunes which checks run and how strictly they judge. A check's own
-// keys are in `fitness explain <check>`.
+// keys are in `fitness explain <check>`, and an org's fitness-policy.json may
+// set some for every repo, as conf.Policy tells.
 type Config struct {
 	// Policy selects org or external use; both default to all checks.
 	// External lets a repo pick, replace, and turn off checks; org runs every
@@ -180,18 +183,32 @@ var Defaults = func() Config {
 // configSection is Config's registered keys, which Load reads.
 var configSection = Register[Config](Defaults, source)
 
-// Load reads root's config, and a missing file returns (nil, nil) so the
-// caller falls back to defaults. A config that still sets a retired exclusion
-// key, or a budgetMode it does not know, returns an error naming it.
+// Load reads root's config with its org policy beside it, or (nil, nil)
+// without either, so the caller falls back to defaults. An old exclusion
+// key, an unknown budgetMode, or a repo key that loosens the policy
+// is an error naming each one.
 func Load(root string) (*Config, error) {
 	cfg, err := configSection.Load(root)
-	if err != nil || cfg == nil {
+	if err == nil {
+		err = budgetModeErr(cfg)
+	}
+	if err != nil {
 		return nil, err
 	}
-	if modes := []string{"", BudgetWarn, BudgetFail, BudgetOff}; !slices.Contains(modes, cfg.BudgetMode) {
-		return nil, fmt.Errorf("%s sets budgetMode to %q; use %s, %s or %s", FileName, cfg.BudgetMode, BudgetWarn, BudgetFail, BudgetOff)
+	policy, err := OrgPolicy(root)
+	if err != nil || policy == nil {
+		return cfg, err
 	}
-	return cfg, nil
+	return policy.apply(cfg)
+}
+
+// budgetModeErr is an error naming a budgetMode cfg sets that Load does not
+// know, else nil, as for a nil config.
+func budgetModeErr(cfg *Config) error {
+	if cfg == nil || slices.Contains([]string{"", BudgetWarn, BudgetFail, BudgetOff}, cfg.BudgetMode) {
+		return nil
+	}
+	return fmt.Errorf("%s sets budgetMode to %q; use %s, %s or %s", FileName, cfg.BudgetMode, BudgetWarn, BudgetFail, BudgetOff)
 }
 
 // Load reads root's config into a T, which holds the keys a caller owns,
@@ -311,9 +328,19 @@ func BugSetOn(root string) (bool, error) {
 	if err != nil || cfg == nil {
 		return err == nil, err
 	}
-	raw, err := os.ReadFile(filepath.Join(root, FileName))
+	enabled, err := bugSetEnabled(root)
 	if err != nil {
 		return false, err
+	}
+	return enabled == nil || *enabled, nil
+}
+
+// bugSetEnabled is the bugSet.enabled of root's file, or nil when it sets
+// none or is missing, as beside an org policy alone.
+func bugSetEnabled(root string) (*bool, error) {
+	raw, err := os.ReadFile(filepath.Join(root, FileName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
 	var set struct {
 		BugSet struct {
@@ -321,5 +348,5 @@ func BugSetOn(root string) (bool, error) {
 		} `json:"bugSet"`
 	}
 	_ = json.Unmarshal(raw, &set) // raw already parsed as a Config
-	return set.BugSet.Enabled == nil || *set.BugSet.Enabled, nil
+	return set.BugSet.Enabled, err
 }

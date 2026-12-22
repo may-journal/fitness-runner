@@ -197,6 +197,8 @@ func main() { os.Exit(run(os.Args[1:])) }
 // `gh auth token`, fails instead of asking for a password.
 func run(args []string) int {
 	gitx.DisablePrompts(".")
+	// An org policy may pin the checks a repo does not, so pinned-only installs them.
+	distribution.ReadOrgPolicies(os.Stderr)
 	options, err := commandOptions(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0

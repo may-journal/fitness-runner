@@ -206,16 +206,18 @@ type Setting struct {
 	Key string `json:"key"`
 	// Value is what the key holds: the file's value, else its default.
 	Value any `json:"value"`
-	// Source says where Value came from: file, default, or unset.
+	// Source says where Value came from: file, org policy, org policy and
+	// file, default, or unset.
 	Source string `json:"source"`
 	// Description is the doc comment on the key's Go field.
 	Description string `json:"description"`
 }
 
-// Settings lists each key in root's config file with its value and source.
-// The registered keys come in Keys order, then the declared ones.
+// Settings lists each key of root's config and org policy with its value
+// and source, in Keys order and then the declared keys.
 func Settings(root string, declared ...Key) ([]Setting, error) {
-	if _, err := Load(root); err != nil {
+	cfg, err := Load(root)
+	if err != nil {
 		return nil, err
 	}
 	keys, err := Keys()
@@ -227,7 +229,31 @@ func Settings(root string, declared ...Key) ([]Setting, error) {
 	if raw, err := os.ReadFile(filepath.Join(root, FileName)); err == nil {
 		_ = json.Unmarshal(raw, &file) // Load already parsed it
 	}
-	return settingsOf(keys, file), nil
+	policy, _ := OrgPolicy(root) // Load already read it
+	return withPolicy(settingsOf(keys, file), policy, cfg), nil
+}
+
+// withPolicy marks each setting a non-nil policy sets, valued as the joined
+// config cfg holds it.
+func withPolicy(settings []Setting, policy *Policy, cfg *Config) []Setting {
+	joined := map[string]any{}
+	raw, _ := json.Marshal(cfg)
+	_ = json.Unmarshal(raw, &joined) // a Config always round-trips
+	for i, s := range settings {
+		if policy.sets(s.Key) {
+			settings[i].Value, settings[i].Source = joined[s.Key], policySource(s.Source)
+		}
+	}
+	return settings
+}
+
+// policySource is the source of a key the org policy sets, whose repo
+// source was repo.
+func policySource(repo string) string {
+	if repo == "file" {
+		return "org policy and file"
+	}
+	return "org policy"
 }
 
 // settingsOf flattens keys to their leaves, valued from the file's object.

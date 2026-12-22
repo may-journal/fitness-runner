@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/may-journal/fitness-runner/go/internal/distribution"
 	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
@@ -55,6 +56,7 @@ func hookCommitMsg(args []string) int {
 		return 1
 	}
 	markAmend()
+	distribution.ReadRecordedPolicies()
 	return runMessageChecks(commitMsgChecks(), msg)
 }
 
