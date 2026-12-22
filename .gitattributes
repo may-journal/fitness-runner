@@ -4,7 +4,3 @@ go/cmd/fitness/usage.go linguist-generated text eol=lf
 tests/requirement-times.tsv linguist-generated text eol=lf
 version.txt linguist-generated text eol=lf
 .release-please-manifest.json linguist-generated text eol=lf
-# Files the generator writes into: its marker lines must match byte for byte,
-# so a Windows checkout keeps them LF.
-README.md text eol=lf
-go/docs/runner/fitness.md text eol=lf

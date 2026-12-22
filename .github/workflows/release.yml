@@ -62,6 +62,8 @@ jobs:
       - name: Unpack fitness-ci from the release bundle
         id: unpack
         run: tar -xzf out/fitness-*-linux-amd64.tar.gz -C out --strip-components=1
+      - name: Write llms.txt with the tested fitness
+        run: out/fitness llms > out/llms.txt
       - name: Put fitness-ci on PATH
         run: echo "$PWD/out" >> "$GITHUB_PATH"
       # It also writes the version as this step's output for later steps.

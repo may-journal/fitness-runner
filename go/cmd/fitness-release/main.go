@@ -84,10 +84,9 @@
 //
 // # Generated docs
 //
-// `go -C go generate ./cmd/fitness` writes the command line into fitness. It
-// also fills the marked regions of the llms page, the README and the config
-// topic. Edit the usage comment or the Markdown around a region, never the
-// region. The generated check fails a stale one.
+// `go -C go generate ./cmd/fitness` writes the command line into usage.go.
+// Edit the usage comment, never that file. The generated check fails a stale
+// one, and any Markdown page in go/docs.
 //
 // # Commands
 //
@@ -98,8 +97,7 @@
 //
 //	version          print the version from version.txt
 //	tag              print its root v tag
-//	checks           write the command line into fitness and the marked
-//	                 regions that list commands, checks, topics and config keys
+//	checks           write the command line into usage.go
 //	bundle-hashes    print archive hashes for installer build flags
 //	assemble         gather GoReleaser outputs for native checks
 //	smoke            test built assets without public downloads

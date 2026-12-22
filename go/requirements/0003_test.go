@@ -1,4 +1,4 @@
-// cspell:ignore zorbleflux
+// cspell:ignore claudesession hookcost prepush zorbleflux
 
 package requirements
 
@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -808,7 +807,7 @@ func Test0003_7(t *testing.T) {
 				sees(t, strings.ReplaceAll(out, `\`, ""), code, 0, "# "+check.Name, "Scope: "+check.Scope+" · Stage: "+check.Stage, opening(check.Summary))
 			}
 		}},
-		{"wants a check's documentation as data, the engine's own check from `go/docs/runner/local-branch.md`", func(t *testing.T) {
+		{"wants a check's documentation as data, the engine's own check from its doc comment", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
 			got := explainJSON(t, repo, "local-branch")
@@ -817,8 +816,8 @@ func Test0003_7(t *testing.T) {
 			if got != want || got.Scope == "" {
 				t.Errorf("fitness explain --json gave name %q, scope %q, summary %q; fitness list says %q", got.Name, got.Scope, got.Summary, summary)
 			}
-			if "# local-branch\n\n"+got.Body != repoFile(t, "go/docs/runner/local-branch.md") || !strings.Contains(got.Body, "## Usage") {
-				t.Errorf("the body is not go/docs/runner/local-branch.md after its title, with its usage:\n%s", got.Body)
+			if comment := commentText(t, "go/cmd/fitness-check-local-branch/doc.go"); !strings.Contains(comment, words(got.Body[len("Runs"):])) || !opensWith(got.Body, summary) {
+				t.Errorf("the body is not local-branch's package comment:\n%s", got.Body)
 			}
 		}},
 		{"a repo with fitness installed: `--help`, `llms`, `docs` and `list` print no em dash", func(t *testing.T) {
@@ -846,19 +845,28 @@ func Test0003_7(t *testing.T) {
 			out, code := fitness(t, example(t, "happyRepo", files), nil, "explain", "house-rule")
 			sees(t, out, code, 0, "# house-rule", "Note: --describe gave no metadata")
 		}},
-		{"a repo with fitness installed: each topic prints its Markdown file in `go/docs`, and the list shows the sentence it opens with", func(t *testing.T) {
+		{"a repo with fitness installed: each topic prints the doc comments of the code it covers, each config key with its type and default, and the list shows the first sentence", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
-			out, code := fitness(t, repo, nil, "docs")
-			sees(t, out, code, 0, "hooks", "config")
-			names := topicNames(out)
-			for _, want := range []string{"config", "coverage", "github", "hooks", "languages", "local-checks"} {
-				if !slices.Contains(names, want) {
-					t.Fatalf("fitness docs lists %q, not topic %q:\n%s", names, want, out)
-				}
+			list, code := fitness(t, repo, nil, "docs")
+			sees(t, list, code, 0)
+			owners := map[string]string{"config": "go/pkg/conf/conf.go", "github": "go/cmd/fitness/prepush.go", "hook-cost": "go/cmd/fitness/hookcost.go", "hook-log": "go/cmd/fitness/claudesession.go",
+				"hooks": "go/cmd/fitness/init.go", "local-checks": "go/cmd/fitness/local.go"}
+			if names := topicNames(list); !slices.Equal(names, slices.Sorted(maps.Keys(owners))) {
+				t.Fatalf("fitness docs lists %q, want the topics of %v", names, owners)
 			}
-			for _, name := range names {
-				printsTopicFile(t, repo, out, name)
+			pages := map[string]string{}
+			for name, owner := range owners {
+				pages[name] = printsComment(t, repo, list, name, owner)
+			}
+			for _, key := range configKeys(t) {
+				sees(t, pages["config"], 0, 0, "\n- `"+key+"` (")
+			}
+			sees(t, pages["config"], 0, 0, "- `perfRuns` (integer, default 5): How many runs each side of the pull request speed job takes")
+			sees(t, pages["hook-log"], 0, 0, "- `messageChars`: The length of the message Claude read.", "- `wallMs`: ", "- `allowed`: ")
+			sees(t, pages["hook-cost"], 0, 0, "- `fixTokens`: ", "- `unknownSessions`: ")
+			if strings.Contains(pages["hook-log"]+pages["hook-cost"], "`: \n") {
+				t.Errorf("a hook field has no doc comment:\n%s\n%s", pages["hook-log"], pages["hook-cost"])
 			}
 		}},
 		{"asks for a topic that does not exist", func(t *testing.T) {
@@ -871,22 +879,17 @@ func Test0003_7(t *testing.T) {
 			out, code := fitness(t, example(t, "happyRepo", nil), nil, "docs", "--json")
 			sees(t, out, code, 2, "name one topic, as `fitness docs [topic]`")
 		}},
-		{"a repo with fitness installed: the page from `go/docs/runner/fitness.md`, which each release attaches as llms.txt, explains fitness, its exit codes, every subcommand, the check the engine runs itself, where every installable check is listed, and every docs topic", func(t *testing.T) {
+		{"a repo with fitness installed: the llms page, which each release attaches as llms.txt, explains fitness, its exit codes, every subcommand, the check the engine runs itself, where every installable check is listed, and every docs topic", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
 			page, code := fitness(t, repo, nil, "llms")
-			sees(t, page, code, 0, "# fitness", "## Exit codes", "## Commands", "## Checks", "## Topics", "(https://github.com/may-journal/fitness-checks/tree/main/cmd)")
-			if source := repoFile(t, "go/docs/runner/fitness.md"); !strings.HasSuffix("\n"+page, "\n"+source) {
-				t.Errorf("fitness llms does not print go/docs/runner/fitness.md:\n%s", page)
-			}
+			sees(t, page, code, 0, "# fitness\n\nRuns a repo's fitness checks.", "It exits 0 when", "\n  local-branch  ", "https://github.com/may-journal/fitness-checks/tree/main/cmd")
 			for _, name := range subcommands {
-				sees(t, page, code, 0, "`fitness "+name)
+				sees(t, page, code, 0, "\n  fitness "+name)
 			}
-			sees(t, page, code, 0, "- `local-branch`: ")
 			topics, _ := fitness(t, repo, nil, "docs")
-			for _, name := range topicNames(topics) {
-				sees(t, page, code, 0, "`fitness docs "+name+"`")
-			}
+			_, topics, _ = strings.Cut(topics, "\nconfig ") // past the installer's line
+			sees(t, page, code, 0, "\nconfig "+topics)
 		}},
 		{"asks for help", func(t *testing.T) {
 			t.Parallel()
@@ -910,60 +913,43 @@ func Test0003_7(t *testing.T) {
 		{"reads the command list in the llms page", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
-			_, commands, _ := strings.Cut(repoFile(t, "go/docs/runner/fitness.md"), "<!-- begin fitness commands -->")
-			commands, _, _ = strings.Cut(commands, "<!-- end fitness commands -->")
-			forms := regexp.MustCompile("`(fitness [^`]+)`").FindAllStringSubmatch(commands, -1)
-			if len(forms) < 10 {
-				t.Fatalf("the llms page's Commands region has no command list:\n%s", commands)
-			}
-			out, code := fitness(t, repo, nil, "--help")
-			for _, form := range forms {
-				if code != 0 || !strings.Contains(out, "\n  "+form[1]+"\n") {
-					t.Errorf("fitness --help (exit %d) does not print %q from the llms page:\n%s", code, form[1], out)
-				}
+			help, _ := fitness(t, repo, nil, "--help")
+			_, forms, _ := strings.Cut(help, "\nRun checks:\n")
+			forms, _, _ = strings.Cut(forms, "\n\nNew here")
+			page, code := fitness(t, repo, nil, "llms")
+			sees(t, page, code, 0, forms)
+			if len(helpCommands(help)) < 10 {
+				t.Errorf("fitness --help lists too few commands:\n%s", help)
 			}
 		}},
-		{"a fitness checkout: rebuilding usage.go and every generated region from the code and `go/docs` changes no committed file", func(t *testing.T) {
+		{"a fitness checkout: rebuilding usage.go from the code changes no committed file", func(t *testing.T) {
 			t.Parallel()
 			out, code := rebuildDocs(t, filepath.Join("..", ".."))
 			sees(t, out, code, 0, `"ok":true`)
 		}},
-		{"a fitness checkout whose usage.go was edited by hand and whose topic summary changed: the rebuild names each file that drifted", func(t *testing.T) {
+		{"a fitness checkout whose usage.go was edited by hand: the rebuild names it", func(t *testing.T) {
 			t.Parallel()
 			root := docsSources(t)
-			write(t, root, map[string]string{
-				"go/cmd/fitness/usage.go": repoFile(t, "go/cmd/fitness/usage.go") + "\n// A line edited by hand.\n",
-				"go/docs/hooks.md":        strings.Replace(repoFile(t, "go/docs/hooks.md"), "installs the canonical", "installs the shared", 1),
-			})
+			write(t, root, map[string]string{"go/cmd/fitness/usage.go": repoFile(t, "go/cmd/fitness/usage.go") + "\n// A line edited by hand.\n"})
 			out, code := rebuildDocs(t, root)
-			sees(t, out, code, 1, "go/cmd/fitness/usage.go: stale or edited by hand", "go/docs/runner/fitness.md: stale or edited by hand")
+			sees(t, out, code, 1, "go/cmd/fitness/usage.go: stale or edited by hand")
 		}},
-		{"a fitness checkout: `fitness llms` explains every subcommand `fitness --help` lists, and the config topic every key of `.fitnessrc.json`", func(t *testing.T) {
+		{"a fitness checkout with a new Markdown page in go/docs, and one in a folder below it: the check names each", func(t *testing.T) {
 			t.Parallel()
-			out, code := fitness(t, example(t, "happyRepo", nil), nil, "--help")
-			commands := unnamed(repoFile(t, "go/docs/runner/fitness.md"), "`fitness ", helpCommands(out))
-			keys := unnamed(withoutRegions(repoFile(t, "go/docs/config.md")), "- `", readmeConfigKeys(t))
-			if code != 0 || len(commands) > 0 || len(keys) > 0 {
-				t.Errorf("fitness --help exit %d; the llms page names none of these subcommands %q, and go/docs/config.md lists no keys %q", code, commands, keys)
-			}
+			root := docsSources(t)
+			write(t, root, map[string]string{"go/docs/guide.md": "# guide\n", "go/docs/runner/PAGE.MD": "# page\n"})
+			out, code := rebuildDocs(t, root)
+			sees(t, out, code, 1, "go/docs/guide.md: delete this page", "go/docs/runner/PAGE.MD: delete this page")
 		}},
-		{"a fitness checkout whose usage comment holds an `e.g.`: every generated file carries the whole sentence, not a cut one", func(t *testing.T) {
+		{"a fitness checkout whose usage comment holds an `e.g.`: usage.go carries the whole sentence, not a cut one", func(t *testing.T) {
 			t.Parallel()
 			root := docsSources(t)
 			old, edited := "Prints a page that teaches an AI the whole CLI.", "Prints a page, e.g. for an AI, that teaches the whole CLI."
 			files := map[string]string{}
-			for _, name := range []string{"go/docs/runner/fitness.md", "go/cmd/fitness/usage.go", "go/cmd/fitness/help.go", "go/cmd/fitness/main.go"} {
+			for _, name := range []string{"go/cmd/fitness/usage.go", "go/cmd/fitness/help.go", "go/cmd/fitness/main.go"} {
 				files[name] = strings.ReplaceAll(repoFile(t, name), old, edited)
 			}
 			write(t, root, files)
-			out, code := rebuildDocs(t, root)
-			sees(t, out, code, 0, `"ok":true`)
-		}},
-		{"a fitness checkout whose config struct gains a field tagged `json:\"-\"`: the rebuild lists no config key for it", func(t *testing.T) {
-			t.Parallel()
-			root := docsSources(t)
-			conf := repoFile(t, "go/pkg/conf/conf.go")
-			write(t, root, map[string]string{"go/pkg/conf/conf.go": strings.Replace(conf, "type Config struct {\n", "type Config struct {\n\tHidden string `json:\"-\"`\n", 1)})
 			out, code := rebuildDocs(t, root)
 			sees(t, out, code, 0, `"ok":true`)
 		}},

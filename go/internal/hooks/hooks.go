@@ -1,5 +1,4 @@
-// Package hooks embeds the git hooks `fitness init` installs, as
-// go/docs/hooks.md describes.
+// Package hooks embeds the git hooks `fitness init` installs.
 package hooks
 
 import "embed"

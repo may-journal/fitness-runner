@@ -1,4 +1,4 @@
-// Package goal is the coverage goal every coverage check judges by; exact counts decide it, so a rounded total can fall short (go/docs/coverage.md).
+// Package goal is the coverage goal every coverage check judges by; exact counts decide it, so a rounded total can fall short.
 package goal
 
 import "strconv"

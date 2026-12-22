@@ -22,29 +22,37 @@ import (
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
 )
 
-// hookLogName is the file in Fitness's cache folder that holds one JSON line
-// per judged hook event and one total per ended session.
+// hookLogName is the file in which `fitness claude-hook` keeps one JSON line
+// per judged hook event and one total per ended session. Past rotateBytes it
+// moves to claude-hooks.jsonl.old, and writing it never fails a hook.
 const hookLogName = "claude-hooks.jsonl"
 
-// hookLogLine is one judged event in the log. `fitness docs hook-log`
-// documents each field.
+// hookLogLine is one judged event in the log.
 type hookLogLine struct {
-	Time    time.Time `json:"time"`
-	Session string    `json:"session"`
-	Event   string    `json:"event"`
-	// Tool is the tool the event judged, or "" for a stop or start.
-	Tool    string `json:"tool,omitempty"`
-	Blocked bool   `json:"blocked"`
-	// Failed counts the failed checks, and Lines their finding lines.
+	// Time is when the hook answered, in UTC.
+	Time time.Time `json:"time"`
+	// Session is Claude Code's session ID.
+	Session string `json:"session"`
+	// Event is the hook event, such as PostToolUse or Stop.
+	Event string `json:"event"`
+	// Tool is the tool the event judged, absent for a stop or start.
+	Tool string `json:"tool,omitempty"`
+	// Blocked says whether the hook blocked or denied the event.
+	Blocked bool `json:"blocked"`
+	// Failed is how many checks failed.
 	Failed int `json:"failedChecks"`
-	Lines  int `json:"findingLines"`
-	// Checks names the failed checks, and MessageChars and MessageTokens
-	// size the block message Claude reads.
-	Checks        []string `json:"checks,omitempty"`
-	MessageChars  int      `json:"messageChars,omitempty"`
-	MessageTokens int      `json:"messageTokens,omitempty"`
-	Ms            int64    `json:"ms"`
-	Error         string   `json:"error,omitempty"`
+	// Lines is how many finding lines those checks printed.
+	Lines int `json:"findingLines"`
+	// Checks names the failed checks.
+	Checks []string `json:"checks,omitempty"`
+	// MessageChars is the length of the message Claude read.
+	MessageChars int `json:"messageChars,omitempty"`
+	// MessageTokens is that message's estimated tokens, by charsPerToken.
+	MessageTokens int `json:"messageTokens,omitempty"`
+	// Ms is how long the hook took.
+	Ms int64 `json:"ms"`
+	// Error is why the hook could not judge.
+	Error string `json:"error,omitempty"`
 }
 
 // hookTally sums the judged events of one kind in a session.
@@ -56,14 +64,19 @@ type hookTally struct {
 	Ms     int64 `json:"ms"`
 }
 
-// sessionTotal is the line SessionEnd adds: each event's tally, the time
-// inside fitness hooks, and what the transcript says the session spent.
+// sessionTotal is the line SessionEnd adds for a session with a judged event.
+// Without a readable transcript it ends at hookMs.
 type sessionTotal struct {
-	Time    time.Time            `json:"time"`
-	Session string               `json:"session"`
-	Event   string               `json:"event"`
-	Hooks   map[string]hookTally `json:"hooks"`
-	HookMs  int64                `json:"hookMs"`
+	// Time is when the session ended, in UTC.
+	Time time.Time `json:"time"`
+	// Session is Claude Code's session ID.
+	Session string `json:"session"`
+	// Event is SessionEnd.
+	Event string `json:"event"`
+	// Hooks holds runs, blocks, failedChecks, findingLines and ms per event.
+	Hooks map[string]hookTally `json:"hooks"`
+	// HookMs is the time spent inside fitness hooks.
+	HookMs int64 `json:"hookMs"`
 	*transcriptCost
 }
 

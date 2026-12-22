@@ -49,8 +49,9 @@ func turnedOff(cfg *conf.Config, name string) bool {
 	return cfg != nil && cfg.Policy == selection.External && slices.Contains(cfg.DisabledChecks, name)
 }
 
-// loadLocalChecks finds the repo's local checks, so every later lookup
-// searches them before the bundled programs.
+// loadLocalChecks finds the repo's own checks in its fitness/ and localChecks
+// folders, which run in place of installed ones of their name. The go/check
+// package doc shows how to write one.
 func loadLocalChecks(cfg *conf.Config, root string) error {
 	var configured string
 	if cfg != nil {

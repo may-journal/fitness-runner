@@ -7,16 +7,13 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/may-journal/fitness-runner/go/docs"
 )
 
 // WriteChecks rewrites every file Generated returns, so no one keeps the
-// generated Go file or the marked regions by hand.
+// generated Go file by hand.
 func (c Config) WriteChecks() error {
 	files, err := c.Generated()
 	if err != nil {
@@ -59,82 +56,36 @@ func (c Config) differs(path string, want []byte) (bool, error) {
 	return !bytes.Equal(got, want), nil
 }
 
-// Generated returns each file the generator writes, by repository path. It
-// puts the code's own facts in marked regions of Markdown and in usage.go.
+// Generated returns each file the generator writes, by repository path. That is
+// usage.go, from the usage comments.
 func (c Config) Generated() (map[string][]byte, error) {
-	in, err := c.readSources()
-	if err != nil {
+	usage, err := c.usage()
+	if err := errors.Join(c.onlyLocalBranch(), c.noPages(), err); err != nil {
 		return nil, err
 	}
-	return c.render(in)
+	body, err := usageSource(usage)
+	return map[string][]byte{usageFile: body}, err
 }
 
-// sources is what the generator reads: the code's facts, and the Markdown
-// whose summaries the lists repeat.
-type sources struct {
-	topics, runner []docs.Topic
-	usage          usageDoc
-	configKeys     []string
-}
-
-// readSources reads the topics and runner pages in go/docs, the documented
-// command line, and the config file's top-level keys.
-func (c Config) readSources() (s sources, err error) {
-	folder := os.DirFS(filepath.Join(c.Root, filepath.FromSlash(docsFolder)))
-	linked := c.onlyLocalBranch()
-	s.topics, err = docs.Read(folder, ".")
-	runner, runnerErr := docs.Read(folder, docs.RunnerFolder)
-	s.runner, runnerErr = runner, errors.Join(runnerErr, hasPages(runner))
-	var usageErr, keysErr error
-	s.usage, usageErr = c.usage()
-	s.configKeys, keysErr = c.configKeys()
-	return s, errors.Join(linked, err, runnerErr, usageErr, keysErr)
-}
-
-// render lays out every generated file: usage.go and the marked regions.
-func (c Config) render(s sources) (map[string][]byte, error) {
-	usage, err := usageSource(s.usage)
-	checks := checkList(s.runner)
-	page, pageErr := c.withRegions(llmsPage, []region{
-		{runMarker, usageSourceNote, entryList(s.usage.Runner)},
-		{commandsMarker, usageSourceNote, entryList(s.usage.Commands)},
-		{checksMarker, checksSourceNote, checks},
-		{topicsMarker, "the Markdown files in go/docs", topicList(s.topics)},
-	})
-	config, configErr := c.withRegions(configDocFile, []region{
-		{configMarker, "the json tags of Config in go/pkg/conf/conf.go", keyList(s.configKeys)},
-	})
-	if err := errors.Join(err, pageErr, configErr); err != nil {
-		return nil, err
-	}
-	return map[string][]byte{usageFile: usage, llmsPage: page, configDocFile: config}, nil
-}
-
-// docsFolder holds the runner's Markdown, relative to the repository root.
+// docsFolder once held the runner's help pages, relative to the repository root.
 const docsFolder = "go/docs"
 
-// llmsPage is the page `fitness llms` prints, which each release attaches
-// as llms.txt, relative to the repository root.
-var llmsPage = path.Join(docsFolder, docs.RunnerFolder, "fitness.md")
-
-// configDocFile is the config topic, which lists the config file's top-level
-// keys, relative to the repository root.
-var configDocFile = path.Join(docsFolder, "config.md")
-
-// The markers of the regions the generator writes.
-const (
-	runMarker      = "fitness run"
-	commandsMarker = "fitness commands"
-	checksMarker   = "fitness checks"
-	topicsMarker   = "fitness topics"
-	configMarker   = "fitness config"
-)
-
-// usageSourceNote and checksSourceNote name where a region's facts come from.
-const (
-	usageSourceNote  = "the usage comments in go/cmd/fitness and go/internal/selection"
-	checksSourceNote = "the local-branch page in go/docs/runner"
-)
+// noPages fails each Markdown file under docsFolder, since the help commands
+// print doc comments.
+func (c Config) noPages() error {
+	var errs []error
+	err := filepath.WalkDir(filepath.Join(c.Root, filepath.FromSlash(docsFolder)), func(file string, _ fs.DirEntry, err error) error {
+		if err == nil && strings.EqualFold(filepath.Ext(file), ".md") {
+			rel, _ := filepath.Rel(c.Root, file)
+			errs = append(errs, fmt.Errorf("%s: delete this page; put each fact in the doc comment of the setting or command it describes, which `fitness docs` prints", filepath.ToSlash(rel)))
+		}
+		return err
+	})
+	if !errors.Is(err, fs.ErrNotExist) {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
 
 // localBranchFolder is the package of local-branch, the one check the
 // engine runs itself, relative to the repository root.
@@ -156,43 +107,8 @@ func (c Config) onlyLocalBranch() error {
 	return nil
 }
 
-// checkList lists each check the engine runs itself with the summary its
-// page in go/docs/runner opens with.
-func checkList(runner []docs.Topic) string {
-	var b strings.Builder
-	for _, t := range runner {
-		if "go/cmd/fitness-check-"+t.Name == localBranchFolder {
-			fmt.Fprintf(&b, "- `%s`: %s\n", t.Name, t.Summary)
-		}
-	}
-	return b.String()
-}
-
-// topicList lists each `fitness docs` topic with its summary.
-func topicList(topics []docs.Topic) string {
-	var b strings.Builder
-	for _, t := range topics {
-		fmt.Fprintf(&b, "- `fitness docs %s`: %s\n", t.Name, t.Summary)
-	}
-	return b.String()
-}
-
-// Input reports whether a changed path can change the generator's output:
-// a Go source, Markdown in go/docs, or a file it writes.
+// Input reports whether a changed path can change the generator's verdict: a
+// Go source or a file in go/docs.
 func Input(path string) bool {
 	return strings.HasSuffix(path, ".go") || strings.HasPrefix(path, docsFolder+"/")
-}
-
-// runnerPages are the pages the binary reads from go/docs/runner by name.
-var runnerPages = []string{"fitness", "local-branch"}
-
-// hasPages fails when a page the binary reads is missing from runner.
-func hasPages(runner []docs.Topic) error {
-	var errs []error
-	for _, name := range runnerPages {
-		if !slices.ContainsFunc(runner, func(t docs.Topic) bool { return t.Name == name }) {
-			errs = append(errs, fmt.Errorf("go/docs/runner/%s.md is missing; the fitness binary reads it", name))
-		}
-	}
-	return errors.Join(errs...)
 }

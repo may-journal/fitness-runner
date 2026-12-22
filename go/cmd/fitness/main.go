@@ -1,10 +1,18 @@
-// Command fitness runs a repo's fitness checks, as go/docs/runner/fitness.md
-// describes.
+// Command fitness runs a repo's fitness checks. Each decides
+// whether it applies, so any repo runs the same suite with no config.
 //
 // Whoever makes a mistake, a person or an AI, hears about it the moment they
 // make it. Each rule is a check: a small static Go binary,
 // fitness-check-<name>, that passes or fails the code deterministically. This
 // runner starts them all at once, from git hooks, CI and AI agent sessions.
+//
+// A check ends passed, failed, info or skipped, and info never fails a run.
+// With files staged, a run judges only those files. The pre-push hook passes a
+// feature push only when its PR closes an approved Plan or Bug.
+//
+// It exits 0 when every check passed or a command succeeded. It exits 1 when a
+// check found problems or the run could not start. It exits 2 when a command
+// got arguments it does not take or an unknown name.
 //
 // Consumers need only the binaries: no runtime, no dependencies and no build
 // step.
@@ -290,7 +298,7 @@ func runBuiltin(name string, args []string) int {
 		fmt.Fprintf(os.Stderr, "fitness: no built-in check %s; `fitness check --list` names it\n", name)
 		return 2
 	}
-	checkkit.Document(localBranchDoc.Summary)
+	checkkit.Document(firstSentence(localBranchDoc()))
 	desc, described := checkkit.DescribeOf(localBranchMain)
 	if !described {
 		fmt.Fprintf(os.Stderr, "fitness: built-in check %s gave no describe metadata for the engine's judgment; reinstall fitness\n", name)
@@ -379,7 +387,8 @@ func init() {
 		// reads.
 		//fitness:usage explain <check> [--json]
 		"explain": runExplain,
-		// Lists the guide topics, or prints one, from the Markdown in go/docs.
+		// Lists the guide topics, or prints one, from the doc comments of the
+		// settings and commands it covers.
 		//fitness:usage docs [topic]
 		"docs": runDocs,
 		// Prints each check the engine runs itself, one per line, or runs
@@ -1051,7 +1060,7 @@ func describeBuiltin(name string, prog checkkit.Program) (resolved, bool) {
 	if !ok {
 		return resolved{}, false
 	}
-	desc.Summary = cmp.Or(desc.Summary, localBranchDoc.Summary)
+	desc.Summary = cmp.Or(desc.Summary, firstSentence(localBranchDoc()))
 	return resolved{name: name, prog: prog, desc: desc}, true
 }
 

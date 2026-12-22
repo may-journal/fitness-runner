@@ -22,25 +22,36 @@ func (u tokenUse) addUse(o tokenUse) tokenUse {
 	return tokenUse{u.Input + o.Input, u.CacheCreation + o.CacheCreation, u.CacheRead + o.CacheRead, u.Output + o.Output}
 }
 
-// transcriptCost is what a session's transcript says it spent, as
-// `fitness docs hook-log` documents: tokens, wall time, waits and fixes.
+// transcriptCost is what a session's transcript says it spent.
 type transcriptCost struct {
-	Tokens tokenUse   `json:"tokens"`
-	WallMs int64      `json:"wallMs"`
-	WaitMs int64      `json:"waitMs"`
-	Fixes  []blockFix `json:"fixes,omitempty"`
+	// Tokens counts input, cacheCreation, cacheRead and output tokens.
+	Tokens tokenUse `json:"tokens"`
+	// WallMs is the time from the transcript's first line to its last, idle
+	// gaps included.
+	WallMs int64 `json:"wallMs"`
+	// WaitMs is the time in the waitCommands, overlaps counted once.
+	WaitMs int64 `json:"waitMs"`
+	// Fixes holds one entry per block.
+	Fixes []blockFix `json:"fixes,omitempty"`
 }
 
 // blockFix is what one block cost in tokens and time. It counts up to the
-// next allowed run of its event and tool, or to the session's end.
+// next allowed run of its event and tool, the next block or the session's end.
 type blockFix struct {
-	Time    time.Time `json:"time"`
-	Event   string    `json:"event"`
-	Tool    string    `json:"tool,omitempty"`
-	Checks  []string  `json:"checks,omitempty"`
-	Allowed bool      `json:"allowed"`
-	Ms      int64     `json:"ms"`
-	Tokens  tokenUse  `json:"tokens"`
+	// Time is when the hook blocked.
+	Time time.Time `json:"time"`
+	// Event is the hook event blocked.
+	Event string `json:"event"`
+	// Tool is the tool blocked, where every edit tool counts as one.
+	Tool string `json:"tool,omitempty"`
+	// Checks names the failed checks.
+	Checks []string `json:"checks,omitempty"`
+	// Allowed says whether a later run passed.
+	Allowed bool `json:"allowed"`
+	// Ms is how long the fix took.
+	Ms int64 `json:"ms"`
+	// Tokens is what the fix spent.
+	Tokens tokenUse `json:"tokens"`
 }
 
 // replyLine is the part of a transcript line the cost reads. That is its

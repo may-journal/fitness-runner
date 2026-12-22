@@ -22,38 +22,52 @@ import (
 // unread body or an old block.
 const unnamedCheck = "(unnamed)"
 
-// checkCost is one check's row: what its blocks cost. A block that names
-// several checks splits its cost evenly among them.
+// checkCost is one check's row in `fitness hook-cost`: what its blocks cost.
+// A block that names several checks splits its cost evenly among them.
 type checkCost struct {
-	Check  string `json:"check"`
-	Blocks int    `json:"blocks"`
+	// Check is the check's name, or (unnamed) for blocks that name none.
+	Check string `json:"check"`
+	// Blocks counts the blocks that named the check.
+	Blocks int `json:"blocks"`
 	// Priced counts the blocks whose session total priced them.
-	Priced        int      `json:"pricedBlocks"`
-	MessageTokens float64  `json:"messageTokens"`
-	HookMs        float64  `json:"hookMs"`
-	FixTokens     *float64 `json:"fixTokens"`
-	FixMs         *float64 `json:"fixMs"`
+	Priced int `json:"pricedBlocks"`
+	// MessageTokens is the tokens of the blocks' messages.
+	MessageTokens float64 `json:"messageTokens"`
+	// HookMs is the time the blocks' hooks took.
+	HookMs float64 `json:"hookMs"`
+	// FixTokens is what the priced blocks' fixes spent, or null when unknown.
+	FixTokens *float64 `json:"fixTokens"`
+	// FixMs is how long those fixes took, or null when unknown.
+	FixMs *float64 `json:"fixMs"`
 	// FixDollars is what the fix tokens cost at the configured prices,
 	// absent when none are set.
 	FixDollars *float64 `json:"fixDollars,omitempty"`
 }
 
-// costSummary is fitness's share of the priced sessions' tokens and time.
+// costSummary is the summary `fitness hook-cost --json` adds: fitness's share
+// of the priced sessions' tokens and time.
 type costSummary struct {
-	Days     int   `json:"days"`
-	Sessions int   `json:"sessions"`
-	Unknown  int   `json:"unknownSessions"`
-	Tokens   int   `json:"sessionTokens"`
-	WallMs   int64 `json:"sessionMs"`
-	// FitnessTokens and FitnessMs are what the priced blocks' fixes and the
-	// hooks spent.
-	FitnessTokens int   `json:"fitnessTokens"`
-	FitnessMs     int64 `json:"fitnessMs"`
-	WaitMs        int64 `json:"waitMs"`
-	// Prices says whether the config sets token prices. Only then do
-	// SessionDollars and FitnessDollars price the tokens.
-	Prices         bool     `json:"pricesConfigured"`
+	// Days is how many days of sessions it read.
+	Days int `json:"days"`
+	// Sessions counts the sessions that ended in those days.
+	Sessions int `json:"sessions"`
+	// Unknown counts those with no token total, which no share includes.
+	Unknown int `json:"unknownSessions"`
+	// Tokens is what the priced sessions spent.
+	Tokens int `json:"sessionTokens"`
+	// WallMs is how long the priced sessions lasted.
+	WallMs int64 `json:"sessionMs"`
+	// FitnessTokens is what the priced blocks' fixes spent.
+	FitnessTokens int `json:"fitnessTokens"`
+	// FitnessMs is the time of those fixes and of the hooks.
+	FitnessMs int64 `json:"fitnessMs"`
+	// WaitMs is the time in the waitCommands.
+	WaitMs int64 `json:"waitMs"`
+	// Prices says whether the config sets token prices.
+	Prices bool `json:"pricesConfigured"`
+	// SessionDollars prices the sessions' tokens, absent without prices.
 	SessionDollars *float64 `json:"sessionDollars,omitempty"`
+	// FitnessDollars prices the fixes' tokens, absent without prices.
 	FitnessDollars *float64 `json:"fitnessDollars,omitempty"`
 }
 

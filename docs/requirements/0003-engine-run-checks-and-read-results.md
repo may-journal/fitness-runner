@@ -51,8 +51,8 @@ runs
    1. GIVEN AI agent has fitness installed
       1. WHEN it runs `fitness list` or `explain` or `docs` or `llms` or `--help`
          1. THEN each command comes from its usage comment
-         2. THEN pages come from Markdown or doc comments
-         3. THEN a test fails stale generated pages
+         2. THEN pages come from doc comments
+         3. THEN a check fails stale or Markdown pages
          4. THEN it prints no em dash
 8. Judges comments as prose
    1. GIVEN Developer has code with comments

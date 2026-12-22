@@ -1,4 +1,4 @@
-// Package conf loads the repository's .fitnessrc.json, giving each check a typed section for its own keys (go/docs/config.md).
+// Package conf loads the repository's .fitnessrc.json, giving each check a typed section for its own keys.
 //
 // A check lists the keys it reads in the config field of its `--describe`
 // line, which KeysOf builds from its options struct. One check owns each key,
@@ -17,7 +17,8 @@ import (
 )
 
 // Config is the shape of .fitnessrc.json, the optional file at a repo's
-// root that tunes which checks run and how strictly they judge.
+// root that tunes which checks run and how strictly they judge. A check's own
+// keys are in `fitness explain <check>`.
 type Config struct {
 	// Policy selects org or external use; both default to all checks.
 	// External lets a repo pick, replace, and turn off checks; org runs every
@@ -38,21 +39,20 @@ type Config struct {
 	// such as v1.2.3 or a major such as v1. Once the release index lists a
 	// bundle, a pin of one check fails.
 	CheckVersions map[string]string `json:"checkVersions"`
-	// Bundles names check bundles by the GitHub repo that releases them and
-	// an exact version such as v1.2.3. Each bundle's checks run in one
+	// Bundles names check bundles, each by `repo`, the owner/name that releases
+	// it, and `version`, an exact one such as v1.2.3. Each bundle's checks run in one
 	// process, and a bundle check stands in for a pinned one of its name.
 	Bundles []Bundle `json:"bundles"`
 	// PlanApprovers lists the GitHub logins whose comment saying approve
-	// approves a Plan for the pre-push gate, under either policy. Unset, the
-	// repo's owner and its org's members may approve, as GitHub reports each
-	// comment author's association.
+	// approves a Plan for the pre-push gate, never a bot or the pusher. Unset,
+	// the repo's owner and its org's members may approve.
 	PlanApprovers []string `json:"planApprovers"`
 	// ScopedPullRequests true skips a pull request's full scan, for a huge
 	// repo. A push to main still scans every file.
 	ScopedPullRequests bool `json:"scopedPullRequests"`
 	// Packages lists globs, such as "cmd/*", that name a monorepo's package
-	// folders, so each check judges every package on its own. Unset, the
-	// repo root is the one package, and a glob matching no folder fails.
+	// folders, or "." for the root, so each check judges every package alone.
+	// Unset, the root is the one package, and a glob matching no folder fails.
 	Packages []string `json:"packages"`
 	// BudgetMode is what a local run does past a budget: warn names it, fail
 	// turns the run red and off says nothing. CI only ever warns.
@@ -67,7 +67,8 @@ type Config struct {
 	// takes, by turns, for the perf-vs-main check to compare.
 	PerfRuns int `json:"perfRuns"`
 	// HookLog holds the keys of the Claude hook log, which `fitness
-	// claude-hook` writes and `fitness docs hook-log` describes.
+	// claude-hook` writes and `fitness docs hook-log` describes. A number at
+	// zero or less takes its default.
 	HookLog HookLog `json:"hookLog"`
 	// BugSet holds the keys of scripts/bug-set.sh, which scores fitness
 	// against the repo's past bugs.
@@ -78,7 +79,8 @@ type Config struct {
 // hook log and tune how it counts. A number unset or at zero or less takes
 // its default.
 type HookLog struct {
-	// Folder holds the log, and unset it is the fitness cache folder. A
+	// Folder holds the log, and unset it is the fitness cache folder:
+	// $FITNESS_CACHE_DIR, else fitness in $XDG_CACHE_HOME or ~/.cache. A
 	// leading ~/ starts at the home folder, and a relative path at the repo.
 	Folder string `json:"folder"`
 	// RotateBytes is the size past which the log moves to its .old file and
@@ -189,7 +191,7 @@ func Load(root string) (*Config, error) {
 
 // Load reads root's config into a T, which holds the keys a caller owns,
 // such as a language module's options. It returns (nil, nil) without a
-// config file and fails as the package's Load does.
+// config file, and an error for a retired exclusion key.
 func (*Section[T]) Load(root string) (*T, error) {
 	raw, err := os.ReadFile(filepath.Join(root, FileName))
 	if err != nil {
@@ -249,8 +251,8 @@ func pronoun(n int) string {
 	return "them"
 }
 
-// Speed holds the speed keys of root's config. A key unset or at zero or
-// less takes its default, so no repo drops a speed rule.
+// Speed holds the speed keys of root's config. A key unset, or a number at
+// zero or less, takes its default.
 func Speed(root string) (Config, error) {
 	cfg, err := Load(root)
 	if err != nil {

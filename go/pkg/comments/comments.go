@@ -20,7 +20,61 @@ import (
 	"go/parser"
 	"go/token"
 	"strings"
+	"unicode"
 )
+
+// Opening is the package comment of src, up to its first heading.
+func Opening(src []byte) string {
+	parsed, ok := parseGo(src)
+	if !ok {
+		return ""
+	}
+	opening, _, _ := strings.Cut("\n"+parsed.file.Doc.Text(), "\n# ")
+	return strings.TrimSpace(opening)
+}
+
+// DeclDoc is the comment on src's top-level function, constant or variable
+// name, without the name it opens with, or "" for none.
+func DeclDoc(src []byte, name string) string {
+	parsed, ok := parseGo(src)
+	if !ok {
+		return ""
+	}
+	for _, decl := range parsed.file.Decls {
+		if named, group := declared(decl); named == name {
+			return Unnamed(name, strings.TrimSpace(group.Text()))
+		}
+	}
+	return ""
+}
+
+// declared is the function, or the first constant or variable, that decl
+// declares, and its comment.
+func declared(decl ast.Decl) (string, *ast.CommentGroup) {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		return d.Name.Name, d.Doc
+	case *ast.GenDecl:
+		if spec, ok := d.Specs[0].(*ast.ValueSpec); ok {
+			return spec.Names[0].Name, d.Doc
+		}
+	}
+	return "", nil
+}
+
+// Unnamed is a declaration's doc comment without the leading name and "is".
+func Unnamed(name, doc string) string {
+	rest, ok := strings.CutPrefix(doc, name+" ")
+	if !ok || rest == "" {
+		return doc
+	}
+	if after, is := strings.CutPrefix(rest, "is "); is && after != "" {
+		rest = after
+	}
+	r := []rune(rest)
+	r[0] = unicode.ToUpper(r[0])
+	return string(r)
+}
 
 // Types maps each type in src, keyed Type, and each struct field, keyed
 // Type.Field.Inner, to its doc comment as one line.

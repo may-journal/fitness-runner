@@ -1,5 +1,5 @@
-// Package repocheck finds and builds a repo's own checks, as
-// go/docs/local-checks.md describes.
+// Package repocheck finds and builds a repo's own checks, which
+// the go/check package doc shows how to write.
 package repocheck
 
 import (
