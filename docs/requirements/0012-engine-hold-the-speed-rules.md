@@ -14,13 +14,13 @@ runs and pull requests
 
 ## Requirements
 
-1. Fails a check past its budget
+1. Holds a check to its budget
    1. GIVEN Developer has a check slower than its use cases allow
       1. WHEN fitness runs locally
-         1. THEN the run is red naming its time against its budget
-         2. THEN `firstUseCaseMs` sets the budget of one use case
-         3. THEN `useCaseScalePct` sets what each extra use case adds
-         4. THEN it names the next step
+         1. THEN it warns unless `budgetMode` is `fail` or `off`
+         2. THEN any other `budgetMode` fails naming the three
+         3. THEN `firstUseCaseMs` sets the budget of one use case
+         4. THEN `useCaseScalePct` sets what each extra one adds
 2. Fails a result no process judged
    1. GIVEN Developer has a check whose result is marked reused
       1. WHEN fitness runs it
@@ -46,7 +46,7 @@ runs and pull requests
 6. Judges each test of a test runner
    1. GIVEN Developer has a slow test runner
       1. WHEN fitness runs locally
-         1. THEN only a test past its own budget makes it red
+         1. THEN only a test past its own budget counts as slow
          2. THEN it names a runner that times no test
 7. Times tool calls apart
    1. GIVEN Developer has a check that waits on tool calls

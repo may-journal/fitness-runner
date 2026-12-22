@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/may-journal/fitness-runner/go/internal/boxes"
@@ -13,36 +15,52 @@ import (
 )
 
 // budgeted is a `fitness` run from the command line, whose every check and
-// test is held to its own budget. A hook runs the suite through run, under
-// its own stage totals instead.
+// test is held to its own budget. A hook keeps its own stage totals instead.
 func budgeted(argv []string) int {
 	result := runResult(argv)
 	if result.err != nil {
 		return result.code
 	}
-	return withinBudgets(result.perf, result.code)
+	// CI never fails on time, which there is the shared runner's, not the repo's.
+	if mode := budgetKeys().BudgetMode; mode != conf.BudgetOff {
+		return withinBudgets(result.perf, result.code, mode == conf.BudgetFail && !inCI())
+	}
+	return result.code
 }
 
-// withinBudgets fails a local run when a check or test in perf ran past its
-// budget, naming each. In CI it only prints them.
-func withinBudgets(perf perfReport, code int) int {
+// withinBudgets names each check and test in perf past its budget. It fails
+// the run for one when fails is set, and otherwise returns code.
+func withinBudgets(perf perfReport, code int, fails bool) int {
 	if names := timeless(perf); len(names) > 0 {
 		fmt.Fprintf(os.Stderr, "fitness: no budget judged %s, whose output times no single test.\n", strings.Join(names, ", "))
 	}
 	slow := overBudget(perf)
-	switch {
-	case len(slow) == 0:
-		return code
-	case inCI():
-		fmt.Fprintf(os.Stderr, "fitness: %s\nfitness: CI records these times and fails nothing, since a shared runner's time is the machine's, not the repo's.\n",
-			strings.Join(slow, "\nfitness: "))
+	if len(slow) == 0 {
 		return code
 	}
-	for _, line := range slow {
-		report.Error("fitness budget", errors.New(line))
+	if fails {
+		failSlow(slow)
+		return 1
+	}
+	warnSlow(slow)
+	return code
+}
+
+// warnSlow names every slow one on one line, so it buries no finding.
+func warnSlow(slow []slowRun) {
+	names := make([]string, len(slow))
+	for i, s := range slow {
+		names[i] = fmt.Sprintf("%s %d of %d ms", s.name, s.ms, s.budgetMs)
+	}
+	fmt.Fprintf(os.Stderr, "fitness: slow, but nothing fails for it (budgetMode in %s): %s\n", conf.FileName, strings.Join(names, ", "))
+}
+
+// failSlow reports each slow one as an error, then the rule.
+func failSlow(slow []slowRun) {
+	for _, s := range slow {
+		report.Error("fitness budget", errors.New(s.String()))
 	}
 	fmt.Fprintln(os.Stderr, budgetRule())
-	return 1
 }
 
 // budgetRule says why a run past a budget is red, and the next step.
@@ -53,37 +71,45 @@ func budgetRule() string {
 		speed.FirstUseCaseMs, speed.UseCaseScalePct, conf.FileName)
 }
 
-// overBudget says, for each check and test in perf past its budget, how long
-// it took, its use cases and its budget.
-func overBudget(perf perfReport) []string {
-	var slow []string
+// slowRun is a check or test that ran past its budget.
+type slowRun struct {
+	name         string
+	ms, budgetMs int64
+	useCases     int
+}
+
+// String says how long it took, its use cases and its budget.
+func (s slowRun) String() string {
+	cases := "1 use case"
+	if s.useCases != 1 {
+		cases = fmt.Sprintf("%d use cases", s.useCases)
+	}
+	return fmt.Sprintf("%s took %d ms with %s, over its %d ms budget", s.name, s.ms, cases, s.budgetMs)
+}
+
+// overBudget lists each check and test in perf past its budget, slowest
+// first.
+func overBudget(perf perfReport) []slowRun {
+	var slow []slowRun
 	for _, c := range perf.Checks {
 		if c.BudgetMs > 0 && c.Ms > c.BudgetMs {
-			slow = append(slow, pastBudget(c.Name, c.Ms, c.UseCases, c.BudgetMs))
+			slow = append(slow, slowRun{c.Name, c.Ms, c.BudgetMs, c.UseCases})
 		}
 		slow = append(slow, slowTests(c)...)
 	}
+	slices.SortStableFunc(slow, func(a, b slowRun) int { return cmp.Compare(b.ms, a.ms) })
 	return slow
 }
 
-// slowTests is a line for each of c's tests past its budget.
-func slowTests(c perfCheck) []string {
-	var slow []string
+// slowTests lists c's tests past their budgets.
+func slowTests(c perfCheck) []slowRun {
+	var slow []slowRun
 	for _, t := range c.Tests {
 		if ms := int64(t.Ms); ms > t.BudgetMs {
-			slow = append(slow, pastBudget("test "+t.Name+" in "+c.Name, ms, t.UseCases, t.BudgetMs))
+			slow = append(slow, slowRun{"test " + t.Name + " in " + c.Name, ms, t.BudgetMs, t.UseCases})
 		}
 	}
 	return slow
-}
-
-// pastBudget is the line naming one check or test past its budget.
-func pastBudget(name string, ms int64, useCases int, budgetMs int64) string {
-	cases := "1 use case"
-	if useCases != 1 {
-		cases = fmt.Sprintf("%d use cases", useCases)
-	}
-	return fmt.Sprintf("%s took %d ms with %s, over its %d ms budget", name, ms, cases, budgetMs)
 }
 
 // timeless names the checks of the tests stage that ran but gave no test's

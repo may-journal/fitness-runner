@@ -6,11 +6,13 @@
 package conf
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -52,8 +54,11 @@ type Config struct {
 	// folders, so each check judges every package on its own. Unset, the
 	// repo root is the one package, and a glob matching no folder fails.
 	Packages []string `json:"packages"`
+	// BudgetMode is what a local run does past a budget: warn names it, fail
+	// turns the run red and off says nothing. CI only ever warns.
+	BudgetMode string `json:"budgetMode" enum:"warn,fail,off"`
 	// FirstUseCaseMs is the time budget, in milliseconds, of a check or test
-	// with one use case. A local run fails when one runs past its budget.
+	// with one use case.
 	FirstUseCaseMs int `json:"firstUseCaseMs"`
 	// UseCaseScalePct is the percent of firstUseCaseMs each use case after
 	// the first adds to a budget.
@@ -135,6 +140,13 @@ type BugSet struct {
 	Enabled bool `json:"enabled"`
 }
 
+// The values of budgetMode.
+const (
+	BudgetWarn = "warn"
+	BudgetFail = "fail"
+	BudgetOff  = "off"
+)
+
 // FileName is the config file the runner reads at the repo root.
 const FileName = ".fitnessrc.json"
 
@@ -148,6 +160,7 @@ var source []byte
 var Defaults = func() Config {
 	var c Config
 	c.Policy = "org"
+	c.BudgetMode = BudgetWarn
 	c.FirstUseCaseMs = 1000
 	c.UseCaseScalePct = 10
 	c.PerfRuns = 5
@@ -162,9 +175,16 @@ var configSection = Register[Config](Defaults, source)
 
 // Load reads root's config, and a missing file returns (nil, nil) so the
 // caller falls back to defaults. A config that still sets a retired exclusion
-// key returns an error naming each one.
+// key, or a budgetMode it does not know, returns an error naming it.
 func Load(root string) (*Config, error) {
-	return configSection.Load(root)
+	cfg, err := configSection.Load(root)
+	if err != nil || cfg == nil {
+		return nil, err
+	}
+	if modes := []string{"", BudgetWarn, BudgetFail, BudgetOff}; !slices.Contains(modes, cfg.BudgetMode) {
+		return nil, fmt.Errorf("%s sets budgetMode to %q; use %s, %s or %s", FileName, cfg.BudgetMode, BudgetWarn, BudgetFail, BudgetOff)
+	}
+	return cfg, nil
 }
 
 // Load reads root's config into a T, which holds the keys a caller owns,
@@ -240,6 +260,7 @@ func Speed(root string) (Config, error) {
 	if cfg == nil {
 		return speed, nil
 	}
+	speed.BudgetMode = cmp.Or(cfg.BudgetMode, speed.BudgetMode)
 	speed.FirstUseCaseMs = positive(cfg.FirstUseCaseMs, speed.FirstUseCaseMs)
 	speed.UseCaseScalePct = positive(cfg.UseCaseScalePct, speed.UseCaseScalePct)
 	speed.PerfRuns = positive(cfg.PerfRuns, speed.PerfRuns)
