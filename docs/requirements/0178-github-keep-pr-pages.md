@@ -25,3 +25,9 @@ PRs with a status note
    1. GIVEN Developer has a PR with published pages
       1. WHEN a tool reads a page by name
          1. THEN it gets the version updated last
+3. Keeps one status page
+   1. GIVEN Developer has a PR
+      1. WHEN I run `fitness status publish` twice
+         1. THEN one status page holds the second text
+         2. THEN it opens with a row stating how current it is
+         3. THEN an unreadable command line publishes nothing

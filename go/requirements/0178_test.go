@@ -2,8 +2,12 @@ package requirements
 
 import (
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +44,18 @@ func Test0178_1(t *testing.T) {
 				t.Errorf("want the page to hold %s, got %v after %q", want, err, rp.calls("gh"))
 			}
 		}},
+		{"a real PR named by FITNESS_LIVE_PR, and a page with an image", func(t *testing.T) {
+			pr, dot := realPR(t), filepath.Join(t.TempDir(), "dot.png")
+			f, err := os.Create(dot)
+			mustDo(t, err)
+			mustDo(t, errors.Join(png.Encode(f, image.NewGray(image.Rect(0, 0, 8, 8))), f.Close()))
+			_, err = prartifact.Publish(t.Context(), pr, prartifact.Document{Name: "live-test", Body: "One dot.", Attachments: []prartifact.Attachment{{Path: dot}}})
+			mustDo(t, err)
+			a, _, err := prartifact.Read(t.Context(), pr, "live-test", "")
+			if err != nil || !strings.Contains(a.Body, "![dot.png](https://github.com/user-attachments/assets/") {
+				t.Errorf("the page holds no image: %+v, %v", a, err)
+			}
+		}},
 		{"a page with files GitHub refuses", func(t *testing.T) {
 			dir, rp := pageFiles(t), pageGitHub(t)
 			var files []prartifact.Attachment
@@ -54,7 +70,7 @@ func Test0178_1(t *testing.T) {
 			}
 		}},
 		{"a repo without artifacts, with no comment, the tool's own, and a stranger's with the marker", func(t *testing.T) {
-			own := `{"id":9,"body":"Old\n\n<!-- fitness:artifact:review -->","html_url":"link9","user":{"login":"app[bot]"}}`
+			own := `{"id":9,"body":"Old\n\n<!-- fitness-artifact:review -->","html_url":"link9","user":{"login":"app[bot]"}}`
 			for comments, want := range map[string]string{
 				"[]": "link1", "[" + own + "]": "link9", "[" + strings.Replace(own, "app[bot]", "stranger", 1) + "]": "link1",
 			} {
@@ -62,6 +78,14 @@ func Test0178_1(t *testing.T) {
 				if err != nil || link != want {
 					t.Errorf("with comments %s: got %q, %v; want %q", comments, link, err, want)
 				}
+			}
+		}},
+		{"a page whose image the token may not upload", func(t *testing.T) {
+			rp := pageGitHub(t, response{Match: []string{"name=home.png"}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1})
+			link, err := prartifact.PublishOrComment(t.Context(), pagePR, prartifact.Document{Name: "review", Body: "Hi", Attachments: []prartifact.Attachment{{Path: filepath.Join(pageFiles(t), "home.png")}}})
+			pageRefused(t, err, "home.png", "write the repo's contents", "HTTP 404")
+			if errors.Is(err, prartifact.ErrUnavailable) || rp.called("gh", "/comments") || rp.called("gh", putPage) {
+				t.Errorf("want nothing published, got %q, %v after %q", link, err, rp.calls("gh"))
 			}
 		}},
 		{"a page GitHub finds invalid, and one it rate limits", func(t *testing.T) {
@@ -78,21 +102,133 @@ func Test0178_1(t *testing.T) {
 
 func Test0178_2(t *testing.T) {
 	cases{
-		{"a PR with one name published by two accounts, listed over two pages", func(t *testing.T) {
-			pageGitHub(t, response{Match: []string{"artifacts?per_page=100&commit_oid=all"}, Stdout: `[{"number":1,"name":"review","updated_at":"2026-01-02T00:00:00Z"},{"number":2,"name":"other","updated_at":"2026-01-03T00:00:00Z"}]` +
-				`[{"number":4,"name":"review","updated_at":"2026-01-01T00:00:00Z"}]`})
-			a, found, err := prartifact.Read(t.Context(), pagePR, "review")
-			if err != nil || !found || a.URL != pagePR.URL()+"/artifacts/1" {
-				t.Errorf("Read = %+v, %v, %v", a, found, err)
+		{"a PR with one name published by two accounts for an older commit, listed over two pages", func(t *testing.T) {
+			rp := pageGitHub(t,
+				response{Match: []string{"artifacts?per_page=100&commit_oid=all --jq"}, Stdout: `[{"number":1,"name":"review","updated_at":"2026-01-02T00:00:00Z","creator":{"login":"app[bot]"}},{"number":2,"name":"other","updated_at":"2026-01-03T00:00:00Z"}]` +
+					`[{"number":4,"name":"review","updated_at":"2026-01-01T00:00:00Z","creator":{"login":"dev"}}]`},
+				response{Match: []string{"artifacts/1?per_page=1 --jq .artifact"}, Stdout: `{"number":1,"body":"app's","commit_oid":"old"}`},
+				response{Match: []string{"artifacts/4?per_page=1 --jq .artifact"}, Stdout: `{"number":4,"body":"dev's","commit_oid":"old"}`})
+			for author, want := range map[string]string{"": "app's", "app": "app's", "dev": "dev's", "stranger": ""} {
+				pageReads(t, author, want)
+			}
+			if rp.called("gh", "commit_oid=all --jq", "body") {
+				t.Errorf("a list must leave out the bodies, got %q", rp.calls("gh"))
 			}
 		}},
 		{"a PR with no page of that name", func(t *testing.T) {
 			pageGitHub(t, response{Match: []string{"commit_oid=all"}, Stdout: `[{"number":2,"name":"other","updated_at":null}]`})
-			if _, found, err := prartifact.Read(t.Context(), pagePR, "gone"); found || err != nil {
+			if _, found, err := prartifact.Read(t.Context(), pagePR, "gone", ""); found || err != nil {
 				t.Errorf("a name nobody published: found %v, %v", found, err)
 			}
 		}},
 	}.runAlone(t)
+}
+
+func Test0178_3(t *testing.T) {
+	cases{
+		{"a draft PR, then the same PR said to be ready by another agent", func(t *testing.T) {
+			t.Parallel()
+			rp := statusGitHub(t)
+			out, code := statusPublish(t, rp, "Claimed.\n", "CLAUDECODE=1")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
+			out, code = statusPublish(t, rp, "Done.\n", "--state=ready", "--agent=Codex")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
+			puts := slices.DeleteFunc(rp.calls("gh"), func(c string) bool { return !strings.Contains(c, putStatus) })
+			if len(puts) != 2 {
+				t.Fatalf("want the status page published twice, got %q", puts)
+			}
+			for i, row := range []string{`Claude \| building \| .* \|\\n\\nClaimed\.`, `Codex \| ready \| .* \|\\n\\nDone\.`} {
+				opening := `"body":"\| Head commit \| Agent \| State \| Updated \|.*/commit/` + pageHead + `\) \| `
+				if !regexp.MustCompile(opening + row).MatchString(puts[i]) {
+					t.Errorf("publish %d must open with %s, got %s", i+1, row, puts[i])
+				}
+			}
+		}},
+		{"a command line with no PR, no file, no agent, an empty file or an unknown state", func(t *testing.T) {
+			t.Parallel()
+			rp, repo := statusGitHub(t), example(t, "happyRepo", map[string]string{"note.md": "Hi\n", "blank.md": "\n"})
+			for want, args := range map[string][]string{
+				"say what to do: publish": {},
+				"name one PR":             {"publish", "--body-file=note.md", "--agent=Codex"},
+				"--body-file":             {"publish", "7", "--agent=Codex"},
+				"--agent":                 {"publish", "7", "--body-file=note.md"},
+				"blank.md is empty":       {"publish", pagePR.URL(), "--body-file=blank.md", "--agent=Codex"},
+				`not "done"`:              {"publish", "7", "--body-file=note.md", "--agent=Codex", "--state=done"},
+			} {
+				out, code := fitness(t, repo, append(rp.env, "CLAUDECODE="), append([]string{"status"}, args...)...)
+				if code == 0 || !strings.Contains(out, want) {
+					t.Errorf("status %q: exit %d, want %q in:\n%s", args, code, want, out)
+				}
+			}
+			if calls := rp.calls("gh"); len(calls) > 0 {
+				t.Errorf("want no GitHub call, got %q", calls)
+			}
+		}},
+		{"a real PR named by FITNESS_LIVE_PR, published on twice", func(t *testing.T) {
+			t.Parallel()
+			pr, repo := realPR(t), example(t, "happyRepo", map[string]string{"first.md": "First text.\n", "second.md": "Second text.\n"})
+			for _, file := range []string{"first.md", "second.md"} {
+				out, code := fitness(t, repo, nil, "status", "publish", pr.URL(), "--body-file", file, "--agent=Claude")
+				sees(t, out, code, 0, pr.TabURL())
+			}
+			all, err := prartifact.List(t.Context(), pr)
+			mustDo(t, err)
+			all = slices.DeleteFunc(all, func(a prartifact.Artifact) bool { return a.Name != "status" })
+			page, _, err := prartifact.Read(t.Context(), pr, "status", "")
+			mustDo(t, err)
+			if len(all) != 1 || !strings.HasSuffix(strings.TrimSpace(page.Body), "Second text.") {
+				t.Errorf("want one status page holding the second text, got %+v and %+v", all, page)
+			}
+		}},
+	}.run(t)
+}
+
+// pageReads asserts author's review page holds want, or is missing for "".
+func pageReads(t *testing.T, author, want string) {
+	t.Helper()
+	a, found, err := prartifact.Read(t.Context(), pagePR, "review", author)
+	if err != nil || a.Body != want || found != (want != "") {
+		t.Errorf("Read by %q = %+v, %v, %v; want body %q", author, a, found, err, want)
+	}
+}
+
+// realPR is the real PR FITNESS_LIVE_PR links, which its cases publish on:
+//
+//	FITNESS_LIVE_PR=<link> sh tests/requirements.sh -run 'Test0178' -v
+func realPR(t *testing.T) prartifact.PR {
+	t.Helper()
+	link := os.Getenv("FITNESS_LIVE_PR")
+	if link == "" {
+		t.Skip("set FITNESS_LIVE_PR to a PR's link to publish on it")
+	}
+	pr, err := prartifact.ParsePR(link, "")
+	mustDo(t, err)
+	return pr
+}
+
+// putStatus is part of the call that publishes the status page.
+const putStatus = "-X PUT repos/" + repoPR + "/pulls/7/artifacts/status"
+
+// statusGitHub is a stand-in GitHub that takes pagePR's status page.
+func statusGitHub(t *testing.T) replays {
+	t.Helper()
+	return standIn(t, map[string][]response{"gh": {{Match: []string{putStatus}, Stdout: `{"number":3}`}, pageLook}})
+}
+
+// statusPublish publishes body as pagePR's status page with extra, each an
+// argument or a KEY=value for the environment.
+func statusPublish(t *testing.T, rp replays, body string, extra ...string) (string, int) {
+	t.Helper()
+	repo := example(t, "happyRepo", map[string]string{"note.md": body})
+	env, args := append(rp.env, "CLAUDECODE="), []string{"status", "publish", "--body-file", "note.md", pagePR.URL()}
+	for _, e := range extra {
+		if strings.HasPrefix(e, "--") {
+			args = append(args, e)
+		} else {
+			env = append(env, e)
+		}
+	}
+	return fitness(t, repo, env, args...)
 }
 
 // pageRefused asserts err names each of wants.
