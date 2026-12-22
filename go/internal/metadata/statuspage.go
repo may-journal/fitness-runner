@@ -39,7 +39,7 @@ func pageErrors(t target, gh aftereffect.Client, b blobChecker) []string {
 	case err != nil:
 		return []string{pageReadFailure(err)}
 	case !found:
-		return []string{"the PR has no status page; " + publishFix(pr) + ", then rerun this check"}
+		return []string{"the PR has no status page; " + publishFix(pr) + ", which also reruns this check"}
 	}
 	return append(staleErrors(pr, page.Commit, pull.Head), b.pageText(page.Body)...)
 }
@@ -54,7 +54,7 @@ func staleErrors(pr prartifact.PR, commit, head string) []string {
 	if commit == head {
 		return nil
 	}
-	return []string{fmt.Sprintf("the status page is out of date: it names %s and the head is %.7s; %s, then rerun this check", shortCommit(commit), head, publishFix(pr))}
+	return []string{fmt.Sprintf("the status page is out of date: it names %s and the head is %.7s; %s, which also reruns this check", shortCommit(commit), head, publishFix(pr))}
 }
 
 // shortCommit is commit as a finding names it.

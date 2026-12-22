@@ -121,7 +121,7 @@ func (o *statusOptions) check() error {
 
 // publishStatus publishes the `status` artifact on the PR's Artifacts tab, or
 // edits one marked comment where GitHub refuses artifacts. Publishing again
-// replaces the page.
+// replaces the page and reruns the PR's failed pr-check.
 func publishStatus(o statusOptions) (string, error) {
 	body, err := readPageBody(o.bodyFile)
 	if err != nil {
@@ -133,11 +133,15 @@ func publishStatus(o statusOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return prartifact.PublishOrComment(ctx, o.pr, prartifact.Document{
+	link, err := prartifact.PublishOrComment(ctx, o.pr, prartifact.Document{
 		Name:   statusName,
 		Body:   statusHeader(pull, o, time.Now()) + body,
 		Commit: pull.Head,
 	})
+	if err == nil {
+		rerunPRCheck(ctx, o.pr, pull.Head)
+	}
+	return link, err
 }
 
 // readPageBody reads a page's text from file, or from stdin for -.

@@ -34,3 +34,8 @@ agent comments on PRs
          1. THEN a long page fails it
          2. THEN a short reference fails it
          3. THEN a question fails it
+4. Clears the check a new page answers
+   1. GIVEN Developer has an agent's PR
+      1. WHEN I run `fitness status publish`
+         1. THEN only that PR's failed pr-check reruns
+         2. THEN a refused rerun prints the command yet still publishes

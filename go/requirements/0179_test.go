@@ -122,7 +122,7 @@ func Test0179_2(t *testing.T) {
 				t.Errorf("want pages read across every commit, got gh calls %q", rp.calls("gh"))
 			}
 			out, code, _ = judgePage(t, agentNote, []page{{name: "status", commit: pageOld, by: agentNote}})
-			sees(t, out, code, 1, "the status page is out of date: it names fedcba9 and the head is 0123456;", "then rerun this check")
+			sees(t, out, code, 1, "the status page is out of date: it names fedcba9 and the head is 0123456;", "which also reruns this check")
 			out, code, _ = judgePage(t, agentNote, []page{{name: "status", by: agentNote}})
 			sees(t, out, code, 1, "it names no commit and the head is 0123456;")
 		}},
@@ -242,4 +242,46 @@ func judgePage(t *testing.T, author string, pages []page, saved ...response) (st
 		response{Match: []string{"base: .base.ref"}, Stdout: `{"base":"main","default":"main"}`},
 		response{Match: []string{"api " + pagePull}, Stdout: pageLook.Stdout})
 	return rerunPR(t, title, body, saved...)
+}
+
+func Test0179_4(t *testing.T) {
+	cases{
+		{"a PR whose head has a pr-check failed, another PR's findings and a failed test", func(t *testing.T) {
+			t.Parallel()
+			rp := failedJobs(t, "501\n502\n503\n", response{Match: []string{"-X POST", "/rerun"}})
+			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3", "rerunning the failed pr-check (jobs: 1)")
+			if rp.count("gh", "-X POST", "/rerun") != 1 || !rp.called("gh", "-X POST", "actions/jobs/501/rerun") {
+				t.Errorf("want job 501 alone rerun, got gh calls %q", rp.calls("gh"))
+			}
+		}},
+		{"a PR whose head has no failed job", func(t *testing.T) {
+			t.Parallel()
+			rp := failedJobs(t, "")
+			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
+			absentText(t, out, "rerun")
+			if rp.called("gh", "/rerun") {
+				t.Errorf("want nothing rerun, got gh calls %q", rp.calls("gh"))
+			}
+		}},
+		{"a token that may not rerun a job", func(t *testing.T) {
+			t.Parallel()
+			rp := failedJobs(t, "501\n", response{Match: []string{"-X POST", "/rerun"}, Stderr: "gh: Resource not accessible (HTTP 403)", Exit: 1})
+			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3", "the page is published", "run gh api -X POST repos/"+repoPR+"/actions/jobs/501/rerun")
+		}},
+	}.run(t)
+}
+
+// failedJobs is GitHub taking pagePR's status page, listing ids as the failed
+// jobs at its head. Job 501 alone holds a pr-check finding on pagePR.
+func failedJobs(t *testing.T, ids string, saved ...response) replays {
+	t.Helper()
+	saved = append(saved,
+		response{Match: []string{"commits/" + pageHead + "/check-runs", `.conclusion == "failure"`}, Stdout: ids},
+		response{Match: []string{"check-runs/501/annotations", `startswith("pr-check: #7:")`}, Stdout: "found\n"},
+		response{Match: []string{"/annotations"}},
+		response{Match: []string{putStatus}, Stdout: `{"number":3}`}, pageLook)
+	return standIn(t, map[string][]response{"gh": append(saved, pageNoComment...)})
 }

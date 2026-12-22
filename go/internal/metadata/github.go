@@ -29,7 +29,7 @@
 //
 // An agent's PR also needs its status page, the one `fitness status publish`
 // keeps, to name the head commit. A push leaves that page out of date, so the
-// run fails until the agent publishes again and reruns it. A PR by a person or
+// run fails until the agent publishes again, which reruns it. A PR by a person or
 // the org's automation needs no page.
 //
 // Never close and reopen a PR to rerun one check, since that reruns every
