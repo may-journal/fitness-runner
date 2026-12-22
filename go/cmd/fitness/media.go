@@ -19,8 +19,9 @@ const mediaPage = "screenshots"
 // mediaDeadline bounds one publish, uploads included.
 const mediaDeadline = 10 * time.Minute
 
-// runMedia shows images and videos on a PR's screenshots page and prints its
-// link. The PR is a link, or a number in this repo:
+// runMedia shows images and videos on a PR's screenshots page, which names the
+// commit it was published at, and prints its link. The PR is a link, or a number
+// in this repo:
 //
 //	fitness media publish 12 home.png="Home, dark mode" tap.mp4="Tap a day"
 func runMedia(args []string) int {
@@ -80,7 +81,7 @@ func publishMedia(ctx context.Context, name string, files []prartifact.Attachmen
 	}
 	return prartifact.PublishOrComment(ctx, pr, prartifact.Document{
 		Name:        mediaPage,
-		Body:        fmt.Sprintf("Screenshots and videos of commit %s.", pull.Head),
+		Body:        fmt.Sprintf("Published at commit %s.", pull.Head),
 		Commit:      pull.Head,
 		Attachments: files,
 	})

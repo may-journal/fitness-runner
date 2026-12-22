@@ -27,7 +27,7 @@ func Test0181_1(t *testing.T) {
 			page := mediaRead(t, rp)
 			for _, want := range []string{
 				"Home, dark mode\n\n![Home, dark mode](https://github.com/user-attachments/assets/1)",
-				"tap.mov\n\nhttps://github.com/user-attachments/assets/2", "commit " + pageHead,
+				"tap.mov\n\nhttps://github.com/user-attachments/assets/2", "Published at commit " + pageHead + ".",
 			} {
 				if !strings.Contains(page.Body, want) {
 					t.Errorf("the page is missing %q:\n%s", want, page.Body)

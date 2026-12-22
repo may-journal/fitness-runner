@@ -18,7 +18,7 @@ PRs in private repos that show images
    1. GIVEN Developer has a PR
       1. WHEN I run `fitness media publish` with both kinds of file
          1. THEN its screenshots page shows each image or video under its caption
-         2. THEN the page names the head commit
+         2. THEN the page opens with the commit it was published at
          3. THEN each file over the limit is named before any upload
 2. Keeps private images off public hosts
    1. GIVEN Developer has a PR in a private repo
