@@ -50,8 +50,12 @@ import (
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
-const releaseRoot = "https://github.com/may-journal/fitness-runner/releases"
-const latestRelease = "https://api.github.com/repos/may-journal/fitness-runner/releases/latest"
+// releaseRoot is where the engine's releases live: the repo
+// FITNESS_RELEASE_REPO names on github.com, else today's.
+func releaseRoot() string {
+	return "https://github.com/" + conf.ReleaseRepo() + "/releases"
+}
+
 const checksumName = "checksums.txt"
 
 var versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)

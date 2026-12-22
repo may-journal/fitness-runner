@@ -23,6 +23,12 @@ on:
 # pull-requests write, and actions read with one-run-per-thread. Asking for
 # more here would stop the run of any caller that grants less.
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   comment-check:
     # A known bot's comment skips before a runner starts, using KnownBots in

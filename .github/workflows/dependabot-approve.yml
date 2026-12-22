@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   approve:
     # Only Dependabot's PRs start a runner; the guard step checks again

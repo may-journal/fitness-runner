@@ -14,9 +14,15 @@ import (
 	"time"
 )
 
-// checkIndexURL is the release index fitness-checks republishes with every
+// checkIndexURL is the release index the checks repo republishes with every
 // check release.
-const checkIndexURL = checksRoot + "/download/fitness-check-index/index.json"
+var checkIndexURL = func() string { return checksRoot() + "/download/fitness-check-index/index.json" }
+
+// CheckIndexURL is the release index of the checks repo FITNESS_CHECKS_REPO
+// names, else of today's.
+func CheckIndexURL() string {
+	return checkIndexURL()
+}
 
 // checkIndexName is the cache file recording the last index read.
 const checkIndexName = "check-index.json"
@@ -172,7 +178,7 @@ func publishedIndex(index checkIndex) error {
 // still cut off after the tries is errUnanswered.
 func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
 	var index checkIndex
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, checkIndexURL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, checkIndexURL(), nil)
 	if err != nil {
 		return index, err
 	}
@@ -200,7 +206,7 @@ func indexAnswer(client *http.Client, request *http.Request) (checkIndex, error)
 		return checkIndex{}, errNoIndex
 	}
 	if response.StatusCode != http.StatusOK {
-		return checkIndex{}, fmt.Errorf("download %s: HTTP %d", checkIndexURL, response.StatusCode)
+		return checkIndex{}, fmt.Errorf("download %s: HTTP %d", checkIndexURL(), response.StatusCode)
 	}
 	return decodeIndex(response)
 }

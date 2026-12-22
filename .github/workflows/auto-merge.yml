@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   auto-merge:
     # An open, ready PR needs it only without auto-merge or when reopened, since

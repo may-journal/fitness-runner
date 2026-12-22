@@ -1,7 +1,8 @@
 name: Install Fitness
 description: >-
   Put fitness and every check on PATH: the pinned bundle, or a build of an
-  explicitly requested source ref.
+  explicitly requested source ref. FITNESS_RELEASE_REPO and
+  FITNESS_CHECKS_REPO in the job's env name an org's own sources.
 inputs:
   ref:
     description: Optional source ref to compile; empty installs the pinned bundle.

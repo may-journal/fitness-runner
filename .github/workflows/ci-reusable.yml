@@ -32,6 +32,12 @@ on:
         type: boolean
         default: false
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   fitness:
     # A private repo's own branches run in the self-hosted fitness group, which bills no minutes.

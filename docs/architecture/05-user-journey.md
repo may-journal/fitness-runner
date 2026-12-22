@@ -46,6 +46,7 @@ flowchart TB
         packages[(12 Judge each package<br/>Req 0010)]:::system
         bundles[(22 Run checks from a bundle<br/>Req 0020)]:::system
         single[(23 Download checks as one bundle<br/>Req 0021)]:::system
+        adopt(26 Adopt fitness in another org<br/>Req 1391):::action
     end
 
     subgraph daily["Daily work"]
@@ -116,6 +117,8 @@ flowchart TB
     router --> actions
     run -->|Z| template
     template --> red
+    dev -->|AA| adopt
+    adopt --> install
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -157,6 +160,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 23  | Fitness's own checks, downloaded as one bundle.             | System    | One verified download and one process serve every check.           |
 | 24  | `router.yml`, called by a repo's one caller workflow.         | System    | Each event starts only the checks it needs.                        |
 | 25  | The shared reader of a doc's sections, used by `doc-template`. | System  | Each fact stays in the place that owns it.                         |
+| 26  | An org's own source settings, from its org variables.         | Action    | Another org runs its own builds with nothing of ours to patch.     |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -183,3 +187,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | X   | The release index lists a bundle of the checks.               | Connector | Every install and run downloads it once, not each check.          |
 | Y   | An issue, comment or pull request event reaches the repo.     | Connector | One caller hands every event to the router.                        |
 | Z   | A doc holds a section its template lacks.                     | Connector | The refusal names the line, so nobody adds freeform pages.         |
+| AA  | The developer works in another org.                           | Connector | Its settings point every install at its own repos.                 |

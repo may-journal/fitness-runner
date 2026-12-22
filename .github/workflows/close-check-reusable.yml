@@ -17,6 +17,12 @@ permissions:
   issues: write
   pull-requests: read
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   close-check:
     # Dropped work may stay unfinished, so a not planned or duplicate close

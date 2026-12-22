@@ -15,11 +15,8 @@ import (
 
 	"github.com/may-journal/fitness-runner/go/pkg/bundle"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
-
-// checksRepo is the repo whose releases hold fitness's own checks and their
-// bundle.
-const checksRepo = "may-journal/fitness-checks"
 
 // exactPin matches a pin naming one release, such as v1.2.3.
 var exactPin = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
@@ -182,7 +179,7 @@ func (i *Installer) downloadChecksBundle(ctx context.Context, index *bundleIndex
 func (i *Installer) bundleArchive(ctx context.Context, index *bundleIndex, version, asset string) ([]byte, error) {
 	artifact, listed := index.Versions[strings.TrimPrefix(version, "v")].Artifacts[i.Platform]
 	if !listed {
-		return i.verifiedBundle(ctx, checksRepo, bundle.TagPrefix+version, asset)
+		return i.verifiedBundle(ctx, conf.ChecksRepo(), bundle.TagPrefix+version, asset)
 	}
 	data, err := i.download(ctx, artifact.URL, asset)
 	return data, matching(data, err, artifact.SHA256, asset)
