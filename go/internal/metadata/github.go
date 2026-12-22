@@ -36,7 +36,8 @@
 // In a private repo, a PR whose body or comments embed an image that anyone
 // can open fails. GitHub attachments, files in a private repo and badges pass.
 //
-// The same agents' PRs fail while their review page lists an open finding too.
+// The same PRs fail while their review page lists an open finding, once opened
+// after the release that carries that check.
 // Fix or answer the finding, then run `fitness review publish <PR>`, which
 // also reruns the check.
 //

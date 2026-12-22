@@ -20,7 +20,7 @@ const statusPage = "status"
 // push judges the links alone, since it goes out before a page can show it.
 func prJudgments(t target, gh aftereffect.Client, b blobChecker) []string {
 	page := beside(func() []string { return newPagesOnly(statusEntry, t.CreatedAt, pageErrors(t, gh, b)) })
-	open := beside(func() []string { return openFindings(t, gh) })
+	open := beside(func() []string { return newPagesOnly(reviewEntry, t.CreatedAt, openFindings(t, gh)) })
 	return slices.Concat(prLinks(t, gh, b), page(), open())
 }
 

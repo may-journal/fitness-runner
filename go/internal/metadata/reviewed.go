@@ -9,6 +9,9 @@ import (
 	"github.com/may-journal/fitness-runner/go/pkg/prartifact"
 )
 
+// reviewEntry is the changelog heading that this check's release notes hold.
+const reviewEntry = "### 2026.12.21.1846"
+
 // openFindings names each open finding on the review page an agent published
 // on its own PR t. No one else's PR is judged.
 func openFindings(t target, gh aftereffect.Client) []string {

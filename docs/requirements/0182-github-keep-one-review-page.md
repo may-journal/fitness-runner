@@ -26,3 +26,4 @@ PRs with a review page
       1. WHEN pr-check judges the PR
          1. THEN it fails while the page lists an open finding
          2. THEN it passes once a new page shows the finding fixed
+         3. THEN it passes a PR opened before the check's release

@@ -3,6 +3,7 @@ package requirements
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -95,10 +96,10 @@ func Test0182_2(t *testing.T) {
 			finding := reviewThread("r1", false, "Important: this fails.")
 			body, _ := reviewPublished(t, finding)
 			stranger := page{name: "review", by: "stranger", body: strings.ReplaceAll(body, "_r1", "_r9")}
-			out, code, _ := judgePage(t, agentNote, []page{reviewStatus, {name: "review", by: agentNote, body: body}, stranger})
+			out, code, _ := judgeReview(t, agentNote, []page{reviewStatus, {name: "review", by: agentNote, body: body}, stranger})
 			sees(t, out, code, 1, "the review page lists an open finding: "+pagePR.URL()+`\#discussion\_r1`, "1 findings", "fitness review publish 1")
 			body, _ = reviewPublished(t, strings.Replace(finding, `"resolved":false`, `"resolved":true`, 1))
-			out, code, _ = judgePage(t, agentNote, []page{reviewStatus, {name: "review", by: agentNote, body: body}, stranger})
+			out, code, _ = judgeReview(t, agentNote, []page{reviewStatus, {name: "review", by: agentNote, body: body}, stranger})
 			sees(t, out, code, 0, "Passed.")
 		}},
 		{"a repo without artifacts, where the agent's comment or a stranger's lists the open finding", func(t *testing.T) {
@@ -106,7 +107,7 @@ func Test0182_2(t *testing.T) {
 			body, _ := reviewPublished(t, reviewThread("r1", false, "Important: this fails."))
 			for login, want := range map[string]int{agentNote: 1, "stranger": 0} {
 				comments := printed(t, []map[string]any{{"body": body + "\n" + prartifact.Marker("review"), "user": map[string]string{"login": login}}})
-				out, code, _ := judgePage(t, agentNote, nil,
+				out, code, _ := judgeReview(t, agentNote, nil,
 					response{Match: []string{pagePull + "/artifacts"}, Stderr: "gh: Not Found (HTTP 404)\n", Exit: 1},
 					response{Match: []string{"issues/1/comments"}, Stdout: comments})
 				sees(t, out, code, want, "pr-check #1")
@@ -114,11 +115,11 @@ func Test0182_2(t *testing.T) {
 		}},
 		{"an agent's page with no findings section, and a person's and another bot's page with an open finding", func(t *testing.T) {
 			t.Parallel()
-			out, code, _ := judgePage(t, agentNote, []page{reviewStatus, {name: "review", by: agentNote, body: "Looks good.\n"}})
+			out, code, _ := judgeReview(t, agentNote, []page{reviewStatus, {name: "review", by: agentNote, body: "Looks good.\n"}})
 			sees(t, out, code, 1, "it has no findings section")
 			body, _ := reviewPublished(t, reviewThread("r1", false, "Important: this fails."))
 			for _, author := range []string{"dev", "other-bot"} {
-				out, code, _ = judgePage(t, author, []page{{name: "review", by: author, body: body}})
+				out, code, _ = judgeReview(t, author, []page{{name: "review", by: author, body: body}})
 				sees(t, out, code, 0, "Passed.")
 			}
 		}},
@@ -129,7 +130,7 @@ func Test0182_2(t *testing.T) {
 				moved := printed(t, []map[string]any{{"body": prartifact.Moved + pagePR.URL() + "/artifacts/3\n\n" + prartifact.Marker("review"), "user": map[string]string{"login": login}}})
 				saved := []response{refused, {Match: []string{"issues/" + n + "/comments"}, Stdout: moved}}
 				if login == agentNote {
-					out, code, _ := judgePage(t, login, nil, saved...)
+					out, code, _ := judgeReview(t, login, nil, saved...)
 					sees(t, out, code, 0, "cannot read the review page")
 					continue
 				}
@@ -142,8 +143,24 @@ func Test0182_2(t *testing.T) {
 		{"a page GitHub fails to list, and one it cannot be reached for", func(t *testing.T) {
 			t.Parallel()
 			for answer, want := range map[string]int{"gh: Validation Failed (HTTP 422)\n": 1, "error connecting to api.github.com\n": 0} {
-				out, code, _ := judgePage(t, agentNote, nil, response{Match: []string{pagePull + "/artifacts"}, Stderr: answer, Exit: 1})
+				out, code, _ := judgeReview(t, agentNote, nil, response{Match: []string{pagePull + "/artifacts"}, Stderr: answer, Exit: 1})
 				sees(t, out, code, want, "cannot read the review page")
+			}
+		}},
+		{"an agent's open finding on a PR opened before the check's release, and before any", func(t *testing.T) {
+			t.Parallel()
+			body, _ := reviewPublished(t, reviewThread("r1", false, "Important: this fails."))
+			for _, released := range []response{reviewReleased("2027-01-03T00:00:00Z"), reviewReleased()} {
+				out, code, rp := judgePage(t, agentNote, []page{reviewStatus, {name: "review", by: agentNote, body: body}}, released)
+				sees(t, out, code, 0, "Passed.")
+				if !rp.called("gh", "releases?", reviewEntry) {
+					t.Errorf("want the release looked up, got gh calls %q", rp.calls("gh"))
+				}
+			}
+			entry, err := os.ReadFile("../../changelog/2026-12-21-1846-review-artifact.md")
+			mustDo(t, err)
+			if !strings.HasPrefix(string(entry), reviewEntry+"\n") {
+				t.Errorf("want this check's changelog entry under the heading it looks for, got %.40q", entry)
 			}
 		}},
 		{"a page published while the PR's pr-check is red", func(t *testing.T) {
@@ -154,6 +171,21 @@ func Test0182_2(t *testing.T) {
 			sees(t, out, code, 0, "fitness review: rerunning the failed pr-check (jobs: 1)")
 		}},
 	}.run(t)
+}
+
+// reviewEntry heads the changelog entry whose release starts the check.
+const reviewEntry = "### 2026.12.21.1846"
+
+// reviewReleased is GitHub listing the releases that carry the check, one
+// published at each time.
+func reviewReleased(times ...string) response {
+	return response{Match: []string{"releases?", reviewEntry}, Stdout: strings.Join(times, "\n")}
+}
+
+// judgeReview is judgePage once the check is released.
+func judgeReview(t *testing.T, author string, pages []page, saved ...response) (string, int, replays) {
+	t.Helper()
+	return judgePage(t, author, pages, append(saved, reviewReleased(pageReleased))...)
 }
 
 // reviewStatus is the status page an agent's PR needs beside its review page.
