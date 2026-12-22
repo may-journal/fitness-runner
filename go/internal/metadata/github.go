@@ -76,8 +76,9 @@
 // each failing thread. A comment that always passed gets no reply.
 //
 // An agent's claim, progress or ready note on a PR fails, since the PR's
-// status page holds it. An agent is an account whose name ends in "bot". A
-// review comment, an answer to a person and a finding never fail for this.
+// status page holds it. An agent writes as one account, json-claude-bot. A
+// review comment, an answer to a person and a finding never fail for this. The
+// comment `fitness status publish` keeps beside the page is never judged.
 //
 // may-journal/.github syncs this caller into each repo:
 //

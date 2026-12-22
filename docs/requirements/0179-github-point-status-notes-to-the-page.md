@@ -18,9 +18,9 @@ agent comments on PRs
    1. GIVEN Developer has an agent that comments on PRs
       1. WHEN comment-check judges its comment
          1. THEN a status note fails naming the page
-         2. THEN a finding passes
+         2. THEN a finding or a review comment passes
          3. THEN an answer to a person passes
-         4. THEN a review comment passes
+         4. THEN the PR's one status comment passes
 2. Keeps the status page current
    1. GIVEN Developer has an agent's PR
       1. WHEN pr-check judges it

@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/may-journal/fitness-runner/go/internal/report"
 	"github.com/may-journal/fitness-runner/go/pkg/gitx"
+	"github.com/may-journal/fitness-runner/go/pkg/mdx"
 	"github.com/may-journal/fitness-runner/go/pkg/prartifact"
 )
 
@@ -40,7 +42,7 @@ type statusOptions struct {
 }
 
 // runStatus handles `fitness status publish <PR> --body-file <file>`. Put each
-// claim, progress and ready note on that page, not in a comment.
+// claim, progress and ready note there, not in a comment of its own.
 func runStatus(args []string) int {
 	o, err := parseStatus(args)
 	if err != nil {
@@ -119,9 +121,9 @@ func (o *statusOptions) check() error {
 	return nil
 }
 
-// publishStatus publishes the `status` artifact on the PR's Artifacts tab, or
-// edits one marked comment where GitHub refuses artifacts. Publishing again
-// replaces the page and reruns the PR's failed pr-check.
+// publishStatus keeps one text in the `status` artifact on the PR's Artifacts
+// tab and in one marked comment, for the phone app. Publishing again replaces
+// both, and reruns the PR's failed pr-check.
 func publishStatus(o statusOptions) (string, error) {
 	body, err := readPageBody(o.bodyFile)
 	if err != nil {
@@ -133,40 +135,74 @@ func publishStatus(o statusOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	link, err := prartifact.PublishOrComment(ctx, o.pr, prartifact.Document{
+	link, err := prartifact.PublishWithComment(ctx, o.pr, prartifact.Document{
 		Name:   statusName,
 		Body:   statusHeader(pull, o, time.Now()) + body,
 		Commit: pull.Head,
-	})
-	if err == nil {
-		rerunPRCheck(ctx, o.pr, pull.Head)
+	}, statusNote(pull, o, body))
+	if err == nil || strings.HasPrefix(link, o.pr.TabURL()) {
+		rerunPRCheck(ctx, "fitness status", o.pr, pull.Head)
 	}
 	return link, err
 }
 
-// readPageBody reads a page's text from file, or from stdin for -.
+// quoteMarks matches what sets a line apart as a quote.
+var quoteMarks = regexp.MustCompile(`(?m)^[ \t>]+|\r$`)
+
+// holdsTable reports whether text shows a Markdown table, in a quote too.
+func holdsTable(text string) bool {
+	lines := strings.Split(quoteMarks.ReplaceAllString(mdx.StripCode(text), ""), "\n")
+	for i := range len(lines) - 1 {
+		if mdx.IsTableHeader(lines[i], lines[i+1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// readPageBody reads a page's text from file, or from stdin for -. The text
+// also shows in a comment, where a table does not fit a phone.
 func readPageBody(file string) (string, error) {
 	raw, err := os.ReadFile(file)
 	if file == "-" {
 		raw, err = io.ReadAll(os.Stdin)
 	}
-	if err == nil && strings.TrimSpace(string(raw)) == "" {
-		err = fmt.Errorf("%s is empty", file)
+	switch {
+	case err != nil:
+		return "", err
+	case strings.TrimSpace(string(raw)) == "":
+		return "", fmt.Errorf("%s is empty", file)
+	case holdsTable(string(raw)):
+		return "", fmt.Errorf("%s holds a table, which a phone cuts off; write a list", file)
 	}
-	return string(raw), err
+	return string(raw), nil
 }
 
 // statusHeader opens the page with the head commit, the agent, the state and
-// the time. A state nobody named is building for a draft, and ready for a PR
-// open for review.
+// the time.
 func statusHeader(pull prartifact.Pull, o statusOptions, now time.Time) string {
-	state := o.state
-	if state == "" {
-		state = stateReady
-		if pull.Draft {
-			state = stateBuilding
-		}
-	}
 	return fmt.Sprintf("| Head commit | Agent | State | Updated |\n| --- | --- | --- | --- |\n| [`%.7s`](https://github.com/%s/commit/%s) | %s | %s | %s |\n\n",
-		pull.Head, o.pr.Repo, pull.Head, strings.ReplaceAll(o.agent, "|", `\|`), state, now.UTC().Format("2006-01-02 15:04 UTC"))
+		pull.Head, o.pr.Repo, pull.Head, strings.ReplaceAll(o.agent, "|", `\|`), o.stateOf(pull), now.UTC().Format("2006-01-02 15:04 UTC"))
+}
+
+// stateOf is the state o names. A state nobody named is building for a draft,
+// and ready for a PR open for review.
+func (o statusOptions) stateOf(pull prartifact.Pull) string {
+	if o.state == "" && pull.Draft {
+		return stateBuilding
+	}
+	return cmp.Or(o.state, stateReady)
+}
+
+// statusNote is the comment beside the page, for the page's link. A heading
+// starts body, so the opening adds no paragraph to body's section.
+func statusNote(pull prartifact.Pull, o statusOptions, body string) func(link string) string {
+	text := fmt.Sprintf("Status by %s: %s at commit [`%.7s`](https://github.com/%s/commit/%s), updated %s.",
+		o.agent, o.stateOf(pull), pull.Head, o.pr.Repo, pull.Head, time.Now().UTC().Format("2006-01-02 15:04 UTC"))
+	return func(link string) string {
+		if link != "" {
+			text += " The same text is on this PR's Artifacts tab, as its [status page](" + link + ")."
+		}
+		return text + "\n\n## Status\n\n" + strings.TrimSpace(body)
+	}
 }

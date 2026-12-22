@@ -21,6 +21,8 @@ type Comment struct {
 	// thread; Root is that thread's first comment.
 	Review bool
 	Root   int64
+	// CreatedAt is when it was posted, as GitHub writes a time.
+	CreatedAt string
 }
 
 // kind is the REST segment the comment lives under: issues or pulls.
@@ -216,11 +218,12 @@ type sweptComment struct {
 	Author    string `json:"author"`
 	Parent    string `json:"parent"`
 	InReplyTo int64  `json:"in_reply_to_id"`
+	CreatedAt string `json:"created_at"`
 }
 
 // sweepJQ shapes each listed comment as a sweptComment.
 const sweepJQ = `.[] | {id, body: (.body // ""), url: .html_url, author: .user.login,
-	parent: (.issue_url // .pull_request_url), in_reply_to_id: (.in_reply_to_id // 0)}`
+	parent: (.issue_url // .pull_request_url), in_reply_to_id: (.in_reply_to_id // 0), created_at}`
 
 // RecentComments lists the issue and review comments created or edited in
 // the last days days, oldest first within each kind.
@@ -345,12 +348,28 @@ func (g Client) ReviewComments(n int, id int64) ([]Target, error) {
 	return sweptTargets(found, true), nil
 }
 
+// reviewsJQ shapes each review that says something as a sweptComment. A review
+// that only holds inline comments has no text of its own.
+const reviewsJQ = `.[] | select(.state != "PENDING" and ((.body // "") != "" or .state != "APPROVED")) | {id, body: (.body // ""), url: .html_url,
+	author: .user.login, parent: .pull_request_url, created_at: .submitted_at}`
+
+// Reviews lists the reviews of pull request n, without each approval that has
+// no words.
+func (g Client) Reviews(n int) ([]Target, error) {
+	out, err := g.api("--paginate", "--jq", reviewsJQ, "pulls/"+strconv.Itoa(n)+"/reviews?per_page=100")
+	if err != nil {
+		return nil, err
+	}
+	found, err := decodeLines[sweptComment](out)
+	return sweptTargets(found, true), err
+}
+
 // sweptTargets turns listed comments into targets.
 func sweptTargets(found []sweptComment, review bool) []Target {
 	targets := make([]Target, len(found))
 	for i, s := range found {
 		targets[i] = CommentTarget(parentNumber(s.Parent), s.Body, Comment{
-			ID: s.ID, Author: s.Author, URL: s.URL, Review: review, Root: s.InReplyTo,
+			ID: s.ID, Author: s.Author, URL: s.URL, Review: review, Root: s.InReplyTo, CreatedAt: s.CreatedAt,
 		})
 	}
 	return targets

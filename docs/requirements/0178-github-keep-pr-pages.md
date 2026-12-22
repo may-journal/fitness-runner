@@ -31,3 +31,10 @@ PRs with a status note
          1. THEN one status page holds the second text
          2. THEN it opens with a row stating how current it is
          3. THEN an unreadable command line publishes nothing
+4. Shows the status on a phone
+   1. GIVEN Developer has a PR
+      1. WHEN I run `fitness status publish`
+         1. THEN one marked comment holds the same text
+         2. THEN it links to the page on the Artifacts tab
+         3. THEN a text with a table publishes nothing
+         4. THEN a failed page or comment is named

@@ -19,14 +19,14 @@ const statusPage = "status"
 // prJudgments judges a PR on GitHub by its links and its status page, side by
 // side. A push judges the links alone, since no page can name its commit yet.
 func prJudgments(t target, gh aftereffect.Client, b blobChecker) []string {
-	page := beside(func() []string { return newPagesOnly(t.CreatedAt, pageErrors(t, gh, b)) })
+	page := beside(func() []string { return newPagesOnly(statusEntry, t.CreatedAt, pageErrors(t, gh, b)) })
 	return slices.Concat(prLinks(t, gh, b), page())
 }
 
 // pageErrors judges the status page of an agent's PR. A person or the org's
 // automation keeps no page, so their PRs pass.
 func pageErrors(t target, gh aftereffect.Client, b blobChecker) []string {
-	if !agentLogin(t.Author) {
+	if t.Author != agentAccount {
 		return nil
 	}
 	pr := prartifact.PR{Repo: gh.Repo(), Number: t.Number}
@@ -80,7 +80,7 @@ func readPage(ctx context.Context, pr prartifact.PR, author, head string) (prart
 // becomes a note that fails nothing.
 func readStandIn(ctx context.Context, pr prartifact.PR, author, head string, why error) (page prartifact.Artifact, found bool, err error) {
 	c, found, err := prartifact.ReadComment(ctx, pr, statusPage, author)
-	if err != nil || !found || strings.HasPrefix(c.Body, "This page is now at ") {
+	if err != nil || !found || strings.HasPrefix(c.Body, prartifact.Moved) {
 		return page, false, cmp.Or(err, checkkit.Internal(why))
 	}
 	page.Body = strings.TrimSuffix(strings.TrimSpace(c.Body), prartifact.Marker(statusPage))

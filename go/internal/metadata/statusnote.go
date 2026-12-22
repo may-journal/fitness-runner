@@ -32,7 +32,7 @@ var statusNotes = []statusNote{
 
 // findingWord matches a word that reports something broken. The author must
 // see that, so a claim or progress note with one is a finding.
-var findingWord = regexp.MustCompile(`\b(?:fail(?:s|ed|ing|ure)?|broken?|breaks|bugs?|crash(?:es|ed)?|wrong|red|blocked|error)\b`)
+var findingWord = regexp.MustCompile(`\b(?:fail(?:s|ed|ing|ure)?s?|broken?|breaks|breaking|bugs?|crash(?:es|ed|ing)?|wrong|red|blocked|errors?)\b`)
 
 // noteKind is the kind of status note body is, or "" for any other comment.
 func noteKind(body string) string {
@@ -45,11 +45,15 @@ func noteKind(body string) string {
 	return statusNotes[i].kind
 }
 
-// agentLogin reports whether login is an account an agent writes as, by the
-// "bot" that ends its name. The org's own automation is no agent.
-func agentLogin(login string) bool {
-	name := strings.TrimSuffix(strings.ToLower(login), "]")
-	return strings.HasSuffix(name, "bot") && !slices.Contains(KnownBots, login)
+// agentAccount is the one login the agents write as. Every other bot is an
+// app that keeps no status page.
+const agentAccount = "json-claude-bot"
+
+// statusComment reports whether t is the comment `fitness status publish`
+// keeps. Anyone can paste its marker, so it counts from the agents alone.
+func statusComment(t target) bool {
+	c := *t.Comment
+	return strings.Contains(c.URL, "/pull/") && c.Author == agentAccount && strings.HasSuffix(strings.TrimSpace(t.Body), prartifact.Marker(statusPage))
 }
 
 // commentLinks judges what the text checks cannot see. It fails a status note
@@ -67,7 +71,7 @@ func commentLinks(t target, gh aftereffect.Client, _ blobChecker) []string {
 		return nil
 	}
 	pr := prartifact.PR{Repo: gh.Repo(), Number: t.Number}
-	return []string{fmt.Sprintf("a %s note belongs on the PR's status page, not in a comment; %s, which updates %s, then delete this comment", kind, publishFix(pr), pr.TabURL())}
+	return []string{fmt.Sprintf("a %s note belongs in the PR's status, not in a comment of its own; %s, which updates %s and the one status comment, then delete this comment", kind, publishFix(pr), pr.TabURL())}
 }
 
 // publishFix tells an agent how to update pr's status page.
@@ -79,22 +83,36 @@ func publishFix(pr prartifact.PR) string {
 // conversation, else "". A review comment is never one.
 func strayNote(t target) string {
 	c := *t.Comment
-	if c.Review || !strings.Contains(c.URL, "/pull/") || !agentLogin(c.Author) {
+	if c.Review || !strings.Contains(c.URL, "/pull/") || c.Author != agentAccount {
 		return ""
 	}
 	return noteKind(t.Body)
 }
 
-// answersPerson reports whether the comment before t is a person's. It leaves
-// out the org's automation, which posts between a question and its answer.
+// answersPerson reports whether what came last before t is a person's, among
+// the PR's comments and reviews.
 func answersPerson(t target, gh aftereffect.Client) (bool, error) {
 	thread, err := gh.ThreadComments(t.Number, false, time.Unix(0, 0))
-	before := slices.DeleteFunc(thread, func(o target) bool {
-		return o.Comment.ID >= t.Comment.ID || o.Comment.Author == aftereffect.BotLogin() || slices.Contains(KnownBots, o.Comment.Author)
-	})
+	if err != nil {
+		return false, err
+	}
+	reviews, err := gh.Reviews(t.Number)
+	before := slices.DeleteFunc(append(thread, reviews...), func(o target) bool { return !precedes(o, t) })
 	if err != nil || len(before) == 0 {
 		return false, err
 	}
-	last := slices.MaxFunc(before, func(a, b target) int { return cmp.Compare(a.Comment.ID, b.Comment.ID) })
-	return !agentLogin(last.Comment.Author), nil
+	last := slices.MaxFunc(before, func(a, b target) int { return cmp.Compare(a.Comment.CreatedAt, b.Comment.CreatedAt) })
+	return last.Comment.Author != agentAccount, nil
+}
+
+// precedes reports whether o was said before t, leaving out what may stand
+// between a question and its answer.
+func precedes(o, t target) bool { return o.Comment.CreatedAt < t.Comment.CreatedAt && !aside(o) }
+
+// aside reports whether o is by an app, or is the agent's own review or status
+// comment.
+func aside(o target) bool {
+	c := *o.Comment
+	app := strings.HasSuffix(c.Author, "[bot]") || c.Author == aftereffect.BotLogin()
+	return app || c.Review && c.Author == agentAccount || statusComment(o)
 }

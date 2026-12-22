@@ -1,6 +1,7 @@
 package requirements
 
 import (
+	"encoding/json"
 	"errors"
 	"image"
 	"image/png"
@@ -201,6 +202,81 @@ func Test0178_3(t *testing.T) {
 	}.run(t)
 }
 
+func Test0178_4(t *testing.T) {
+	cases{
+		{"a PR with no comment yet, then one with the status comment and a stranger's copy", func(t *testing.T) {
+			t.Parallel()
+			rp := statusGitHub(t)
+			out, code := statusPublish(t, rp, "Claimed.\n", "--agent=Claude")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
+			want := []string{"-X POST", `{"body":"Status by Claude: building at commit [`, "/commit/" + pageHead, "The same text is on this PR's Artifacts tab, as its [status page](" + pagePR.URL() + `/artifacts/3).\n\n## Status\n\nClaimed.`, "fitness-artifact:status --"}
+			if !rp.called("gh", want...) || rp.called("gh", "/comments", "| --- |") {
+				t.Errorf("want one comment holding %q and no table, got %q", want, rp.calls("gh"))
+			}
+			mine := strings.Replace(strings.Replace(pageComment, "review", "status", 1), `"id":9`, `"id":8`, 1)
+			theirs := strings.Replace(strings.Replace(pageComment, "review", "status", 1), "app[bot]", "stranger", 1)
+			rp = statusHalf(t, response{Match: []string{"--paginate", "/issues/7/comments"}, Stdout: "[" + theirs + "," + mine + "]"},
+				response{Match: []string{"-X PATCH", "issues/comments/8"}, Stdout: `{"html_url":"link8"}`})
+			out, code = statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
+			if rp.count("gh", "-X PATCH", "Done.") != 1 || rp.called("gh", "-X POST") {
+				t.Errorf("want its own comment edited and none added, got %q", rp.calls("gh"))
+			}
+		}},
+		{"a page published whose comment GitHub refuses, then the reverse", func(t *testing.T) {
+			t.Parallel()
+			rp := statusHalf(t, response{Match: []string{"-X POST", "/comments"}, Stderr: "gh: Validation Failed (HTTP 422)", Exit: 1})
+			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 1, "the page is published at "+pagePR.URL()+"/artifacts/3, but its comment is not written")
+			rp = statusHalf(t, response{Match: []string{putStatus}, Stderr: "gh: Validation Failed (HTTP 422)", Exit: 1})
+			out, code = statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 1, "the comment is written at link1, but the page is not published")
+		}},
+		{"a repo that refuses artifacts", func(t *testing.T) {
+			t.Parallel()
+			rp := statusHalf(t, response{Match: []string{putStatus}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1})
+			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, "link1")
+			if rp.called("gh", "-X POST", "Artifacts tab") {
+				t.Errorf("want no word of a page that is not there, got %q", rp.calls("gh"))
+			}
+		}},
+		{"a text with a table, then one that shows a table as code", func(t *testing.T) {
+			t.Parallel()
+			table := "| Test | Result |\n| --- | --- |\n| Parser | passes |\n"
+			rp := statusGitHub(t)
+			for _, text := range []string{table, strings.ReplaceAll(table, "\n", "\r\n"), "> " + strings.ReplaceAll(table, "\n|", "\n> |")} {
+				out, code := statusPublish(t, rp, text, "--agent=Claude")
+				sees(t, out, code, 1, "note.md holds a table, which a phone cuts off; write a list")
+			}
+			if calls := rp.calls("gh"); len(calls) > 0 {
+				t.Errorf("want no GitHub call, got %q", calls)
+			}
+			out, code := statusPublish(t, rp, "```\n"+table+"```\n", "--agent=Claude")
+			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3")
+		}},
+		{"the comment that a publish writes, judged by the comment checks", func(t *testing.T) {
+			t.Parallel()
+			rp := statusGitHub(t)
+			_, _ = statusPublish(t, rp, "The parser reads tabs, and its test passes.\n\nWhat remains:\n\n- The docs come next.\n- CI runs on this commit.\n\nNothing blocks it.\n", "--agent=Claude")
+			body := regexp.MustCompile(`\{"body":("Status by .*?")\}`).FindStringSubmatch(strings.Join(rp.calls("gh"), "\n"))
+			if body == nil {
+				t.Fatalf("no comment written, got %q", rp.calls("gh"))
+			}
+			var text string
+			mustDo(t, json.Unmarshal([]byte(body[1]), &text))
+			out, code := fitness(t, example(t, "happyRepo", nil), rp.env, "comment-check", "--blob", text)
+			sees(t, out, code, 0, "checks passed")
+		}},
+	}.run(t)
+}
+
+// statusHalf is statusGitHub answering from first before all else.
+func statusHalf(t *testing.T, first ...response) replays {
+	t.Helper()
+	return standIn(t, map[string][]response{"gh": append(append(first, response{Match: []string{putStatus}, Stdout: `{"number":3}`}, takesComment, pageLook), pageNoComment...)})
+}
+
 // pageReads asserts author's review page holds want, or is missing for "".
 func pageReads(t *testing.T, author, want string) {
 	t.Helper()
@@ -230,8 +306,11 @@ const putStatus = "-X PUT repos/" + repoPR + "/pulls/7/artifacts/status"
 // statusGitHub is a stand-in GitHub that takes pagePR's status page.
 func statusGitHub(t *testing.T) replays {
 	t.Helper()
-	return standIn(t, map[string][]response{"gh": append([]response{{Match: []string{putStatus}, Stdout: `{"number":3}`}, pageLook}, pageNoComment...)})
+	return statusHalf(t)
 }
+
+// takesComment is GitHub taking a new comment on pagePR.
+var takesComment = response{Match: []string{"-X POST repos/" + repoPR + "/issues/7/comments"}, Stdout: `{"html_url":"link1"}`}
 
 // statusPublish publishes body as pagePR's status page with extra, each an
 // argument or a KEY=value for the environment.

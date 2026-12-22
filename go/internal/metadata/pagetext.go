@@ -32,14 +32,13 @@ func (b blobChecker) pageText(body string) []string {
 	return errs
 }
 
-// ownText is body without the table `fitness status publish` adds on top.
-// Findings then name the lines of the file the agent wrote.
-func ownText(body string) string {
-	if header, rest, ok := strings.Cut(body, "\n\n"); ok && strings.HasPrefix(header, "| Head commit | Agent |") {
-		return rest
-	}
-	return body
-}
+// published matches what `fitness status publish` opens a page with, then what
+// it opens the comment beside the page with.
+var published = regexp.MustCompile(`^(?:\| Head commit \| Agent \|.*(?:\n\|.*)*\n\n|Status by .*\n\n## Status\n\n)`)
+
+// ownText is body without the opening `fitness status publish` adds. Findings
+// then name the lines of the file the agent wrote.
+func ownText(body string) string { return published.ReplaceAllString(body, "") }
 
 // linkErrors refuses each short reference and each link target that is no full
 // URL.

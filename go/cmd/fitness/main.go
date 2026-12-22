@@ -10,9 +10,11 @@
 // With files staged, a run judges only those files. The pre-push hook passes a
 // feature push only when its PR closes an approved Plan or Bug.
 //
-// Put claim, progress and ready notes on the PR's one status page with
-// `fitness status publish <PR> --body-file <file>`, not in comments. Publishing
-// again replaces the page, and `fitness docs github` explains it.
+// Put claim, progress and ready notes in the PR's status with
+// `fitness status publish <PR> --body-file <file>`. It keeps them on one page
+// and in one comment, and publishing again replaces both.
+//
+// `fitness docs github` explains the status page.
 //
 // It exits 0 when every check passed or a command succeeded. It exits 1 when a
 // check found problems or the run could not start. It exits 2 when a command

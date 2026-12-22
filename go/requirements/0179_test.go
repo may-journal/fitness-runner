@@ -5,6 +5,7 @@ package requirements
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"strings"
@@ -26,7 +27,7 @@ func Test0179_1(t *testing.T) {
 				"Claude: installed 3850634 on the phone.":                                               "progress",
 			} {
 				out, code, rp := judgeNote(t, body, agentNote, "")
-				sees(t, out, code, 1, "a "+kind+" note belongs on the PR's status page")
+				sees(t, out, code, 1, "a "+kind+" note belongs in the PR's status, not in a comment of its own")
 				if !rp.called("gh", "-X POST", "run fitness status publish "+notePR+" --body-file status.md", notePR+"/artifacts", "issues/9/comments") {
 					t.Errorf("want a reply naming the command and the Artifacts tab after %q, got gh calls %q", body, rp.calls("gh"))
 				}
@@ -38,6 +39,7 @@ func Test0179_1(t *testing.T) {
 				"Self-review by Claude, medium effort. I read the diff and found nothing blocking.",
 				"Not needed: https://github.com/may-journal/fitness-checks/pull/375 stops the info note at its source.",
 				"Building this on Linux fails: the linker cannot find a library.",
+				"Pushed a fix, but 3 failures remain.",
 				"Pushed one fix. The suite still fails on prose-budget.",
 				"The fix is ready for a wider test on two repos.",
 			} {
@@ -52,6 +54,30 @@ func Test0179_1(t *testing.T) {
 			sees(t, out, code, 0, "Passed.")
 			out, code, _ = judgeNote(t, readyNote, agentNote, thread+noteBefore(22, agentNote))
 			sees(t, out, code, 1, "a ready note belongs")
+		}},
+		{"a progress note after a person's review and the agent's own, then after neither", func(t *testing.T) {
+			t.Parallel()
+			own := strings.Replace(noteReview(27, agentNote), "Please look again.", "Two notes.", 1)
+			out, code, _ := judgeNote(t, "Rebased onto main.", agentNote, noteBefore(20, agentNote), response{Match: []string{"pulls/9/reviews?"}, Stdout: noteReview(25, "dev") + own})
+			sees(t, out, code, 0, "Passed.")
+			out, code, rp := judgeNote(t, "Rebased onto main.", agentNote, noteBefore(20, agentNote))
+			sees(t, out, code, 1, "a progress note belongs")
+			if !rp.called("gh", `.state != "APPROVED"`, "pulls/9/reviews?") {
+				t.Errorf("want reviews without words left out, got gh calls %q", rp.calls("gh"))
+			}
+		}},
+		{"the agent's status comment, its marker pasted by a person, quoted by the agent, and one before an answer", func(t *testing.T) {
+			t.Parallel()
+			marked := readyNote + "\n\n" + prartifact.Marker("status")
+			out, code, _ := judgeNote(t, marked, agentNote, "")
+			sees(t, out, code, 0, "it is the PR's status comment")
+			out, _, _ = judgeNote(t, marked, "dev", "")
+			absentText(t, out, "it is the PR's status comment")
+			out, code, _ = judgeNote(t, readyNote+" "+prartifact.Marker("status")+" ends it.", agentNote, "")
+			sees(t, out, code, 1, "a ready note belongs")
+			status := strings.Replace(noteBefore(21, agentNote), "Please look again.", "Hi "+prartifact.Marker("status"), 1)
+			out, code, _ = judgeNote(t, readyNote, agentNote, noteBefore(20, "dev")+status)
+			sees(t, out, code, 0, "Passed.")
 		}},
 		{"a ready note by a person, one on an issue, and one in a review thread", func(t *testing.T) {
 			t.Parallel()
@@ -74,7 +100,7 @@ func Test0179_1(t *testing.T) {
 }
 
 // agentNote is the login of the agent that leaves notes on notePR.
-const agentNote = "helper-bot"
+const agentNote = "json-claude-bot"
 
 // notePR is the PR the notes are on, and noteThread the read of its comments.
 const (
@@ -88,22 +114,29 @@ const readyNote = "Ready for approval: branch fix/stalled-index, 1 commit, fitne
 // noteEvent is comment 31 on notePR with body, by login.
 func noteEvent(body, login string) map[string]any {
 	comment := eventComment(body, login, "User")
-	comment["html_url"] = notePR + "#issuecomment-31"
+	comment["html_url"], comment["created_at"] = notePR+"#issuecomment-31", "2026-01-01T00:00:31Z"
 	return comment
 }
 
-// noteBefore is comment id on notePR by login, as the thread read prints it.
+// noteBefore is comment id on notePR by login, posted at second id, as the
+// thread read prints it.
 func noteBefore(id int, login string) string {
-	line, _ := json.Marshal(map[string]any{"id": id, "body": "Please look again.", "author": login, "url": notePR,
+	line, _ := json.Marshal(map[string]any{"id": id, "body": "Please look again.", "author": login, "url": notePR, "created_at": "2026-01-01T00:00:" + fmt.Sprintf("%02d", id) + "Z",
 		"parent": strings.Replace(notePR, "pull", "issues", 1)})
 	return string(line) + "\n"
 }
 
+// noteReview is review id of notePR by login, as noteBefore is a comment.
+func noteReview(id int, login string) string {
+	return strings.Replace(noteBefore(id, login), "/issues/", "/pulls/", 1)
+}
+
 // judgeNote runs comment-check on comment 31 on notePR, whose thread GitHub
-// lists as thread.
-func judgeNote(t *testing.T, body, login, thread string) (string, int, replays) {
+// lists as thread. It answers from more first, and knows no review.
+func judgeNote(t *testing.T, body, login, thread string, more ...response) (string, int, replays) {
 	t.Helper()
-	saved := append([]response{{Match: []string{noteThread}, Stdout: thread}}, commentGitHub("")...)
+	saved := append(more, response{Match: []string{noteThread}, Stdout: thread}, response{Match: []string{"pulls/9/reviews?"}})
+	saved = append(saved, commentGitHub("")...)
 	return judgeComment(t, noteEvent(body, login), saved)
 }
 
@@ -164,11 +197,11 @@ func Test0179_2(t *testing.T) {
 		{"an agent's PR with no status page, when the releases cannot be listed", func(t *testing.T) {
 			t.Parallel()
 			out, code, _ := judgePage(t, agentNote, nil, response{Match: []string{"releases?"}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1})
-			sees(t, out, code, 1, "cannot tell when the status page check was released")
+			sees(t, out, code, 1, "cannot tell when the page check was released")
 		}},
-		{"PRs by a person, Dependabot and the release automation, with no status page", func(t *testing.T) {
+		{"PRs by a person, one whose name ends in bot, an app, Dependabot and the release automation, with no status page", func(t *testing.T) {
 			t.Parallel()
-			for _, author := range []string{"dev", "dependabot[bot]", "may-journal-automation[bot]"} {
+			for _, author := range []string{"dev", "abbot", "renovate[bot]", "dependabot[bot]", "may-journal-automation[bot]"} {
 				out, code, rp := judgePage(t, author, nil)
 				sees(t, out, code, 0, "Passed.")
 				if rp.called("gh", "/artifacts") {
@@ -185,8 +218,8 @@ func Test0179_2(t *testing.T) {
 			sees(t, out, code, 0, "Passed.")
 			out, code, _ = judgePage(t, agentNote, nil, refused, standInPage(agentNote, pageOld))
 			sees(t, out, code, 1, "it names no commit")
-			moved, _ := json.Marshal([]map[string]any{{"id": 9, "body": "This page is now at " + notePR + "/artifacts/3\n\n" + prartifact.Marker("status"), "user": map[string]any{"login": agentNote}}})
-			out, code, _ = judgePage(t, agentNote, nil, refused, response{Match: []string{"issues/1/comments"}, Stdout: string(moved)})
+			moved := printed(t, []map[string]any{{"id": 9, "body": prartifact.Moved + notePR + "/artifacts/3\n\n" + prartifact.Marker("status"), "user": map[string]any{"login": agentNote}}})
+			out, code, _ = judgePage(t, agentNote, nil, refused, response{Match: []string{"issues/1/comments"}, Stdout: moved})
 			sees(t, out, code, 0, "cannot read the PR's status page")
 		}},
 	}.run(t)
@@ -212,6 +245,10 @@ func Test0179_3(t *testing.T) {
 			out, code, _ := judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote, body: header + "| Test | Result |\n| --- | --- |\n| Parser | passes |"}})
 			sees(t, out, code, 0, "Passed.")
 			out, code, _ = judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote, body: header + "Should the parser read tabs?"}})
+			sees(t, out, code, 1, "status page: line 1 asks a question")
+			note := "Status by Claude: building at commit " + pageHead + ".\n\n## Status\n\nShould the parser read tabs?\n\n" + prartifact.Marker("status")
+			comment := printed(t, []map[string]any{{"id": 9, "body": note, "user": map[string]any{"login": agentNote}}})
+			out, code, _ = judgePage(t, agentNote, nil, response{Match: []string{pagePull + "/artifacts"}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1}, response{Match: []string{"issues/1/comments"}, Stdout: comment})
 			sees(t, out, code, 1, "status page: line 1 asks a question")
 		}},
 		{"an agent's PR whose status page shows a question mark and a reference as code", func(t *testing.T) {
@@ -363,7 +400,7 @@ func Test0179_4(t *testing.T) {
 // failedJobs is GitHub taking pagePR's status page, listing jobs at its head. Job 501 alone holds a pr-check finding on pagePR.
 func failedJobs(t *testing.T, jobs string, saved ...response) replays {
 	t.Helper()
-	saved = append(saved,
+	saved = append(saved, takesComment,
 		response{Match: []string{"commits/" + pageHead + "/check-runs", `.conclusion == "failure"`}, Stdout: jobs},
 		response{Match: []string{"check-runs/501/annotations", `startswith("pr-check: #7:")`}, Stdout: "found\n"},
 		response{Match: []string{"/annotations"}},
