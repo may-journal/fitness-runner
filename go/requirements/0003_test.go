@@ -745,7 +745,7 @@ func Test0003_7(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", nil)
 			out, code := fitness(t, repo, nil, "list")
-			sees(t, out, code, 0, "CHECK SCOPE STAGE ENABLED SUMMARY", "Lists Go files that gofmt would change.")
+			sees(t, out, code, 0, "CHECK SCOPE STAGE PROFILE ENABLED SUMMARY", "Lists Go files that gofmt would change.")
 			for _, check := range strings.Fields(catalogRows) {
 				if !described(listRow(out, check)) {
 					t.Errorf("fitness list shows %s without a scope, stage and summary: %q", check, listRow(out, check))
@@ -774,7 +774,7 @@ func Test0003_7(t *testing.T) {
 			files["checks/fitness-check-house-rule"] = "#!/bin/sh\nif [ \"$1\" = --describe ]; then\n  echo '{\"name\": \"house-rule\", \"summary\": \"Keeps the house rule.\", \"scope\": \"files\"}'\n  exit 0\nfi\necho '" + passing + "'\n"
 			out, code := fitness(t, example(t, "happyRepo", files), nil, "list")
 			sees(t, out, code, 0, "Keeps the house rule.")
-			if fields := strings.Fields(listRow(out, "house-rule")); len(fields) < 4 || fields[1] != "files" || fields[3] != "yes" {
+			if fields := strings.Fields(listRow(out, "house-rule")); len(fields) < 5 || fields[1] != "files" || fields[4] != "yes" {
 				t.Errorf("fitness list shows the local check as %q, want scope files and enabled", listRow(out, "house-rule"))
 			}
 		}},

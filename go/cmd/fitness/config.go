@@ -323,7 +323,8 @@ func suiteChecks(cfg *conf.Config, options selection.Options) ([]string, error) 
 	if names == nil {
 		names = checkCatalog()
 	}
-	return repoChecks(cfg, policy, names)
+	names, err = repoChecks(cfg, policy, names)
+	return slices.DeleteFunc(names, func(name string) bool { return profiledOut(name, profilesOf(cfg)) }), err
 }
 
 // checkStates lists every known check, the ignored ones last, with whether
@@ -373,13 +374,24 @@ func languages(root string) map[string]claim {
 
 // reason says why the suite runs a check or skips it.
 func reason(cfg *conf.Config, options selection.Options, name string, enabled bool) string {
-	if why := lang.IgnoredWhy(name); why != "" && !enabled {
-		return why
+	if !enabled {
+		if why := offWhy(cfg, name); why != "" {
+			return why
+		}
 	}
 	if policy, _ := policyOf(cfg, options); policy != selection.External {
 		return "org policy runs every check"
 	}
 	return externalReason(cfg, options, name, enabled)
+}
+
+// offWhy says why a check stays off whatever the policy: its language
+// module ignores it, or the profiles leave it out.
+func offWhy(cfg *conf.Config, name string) string {
+	if why := lang.IgnoredWhy(name); why != "" {
+		return why
+	}
+	return profileWhy(name, profilesOf(cfg))
 }
 
 // externalReason says why an external policy runs a check or skips it.

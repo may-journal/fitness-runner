@@ -320,11 +320,21 @@ func blobChecks(suite, selected []string, doc string) (run []resolved, skipped s
 	if err != nil {
 		return nil, nil, err
 	}
+	checks, outside := byProfile(checks, runProfiles("."))
 	run, skipped = splitBlob(checks, doc)
 	if len(run) == 0 {
-		return nil, nil, fmt.Errorf("--checks names no check that can judge a text at %s", doc)
+		return nil, nil, noBlobCheck(selected, outside, doc)
 	}
-	return run, skipped, nil
+	return run, append(outside, skipped...), nil
+}
+
+// noBlobCheck says why no check judges a text at doc: the selected checks
+// judge none, or the profiles left out the rest.
+func noBlobCheck(selected []string, outside skipGroups, doc string) error {
+	if selected == nil && len(outside) > 0 {
+		return fmt.Errorf("profiles leave out every check that can judge a text at %s", doc)
+	}
+	return fmt.Errorf("--checks names no check that can judge a text at %s", doc)
 }
 
 // splitBlob splits checks into those that judge a text at path doc and the

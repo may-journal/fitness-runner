@@ -117,7 +117,7 @@ func gateRef(gated bool, line string) int {
 // name, so a hook skips it.
 func disabledCheck(name string) bool {
 	cfg, err := loadConfig(".")
-	return err == nil && turnedOff(cfg, name)
+	return err == nil && runsOff(cfg, name)
 }
 
 // checkRefUpdate gates one "local_ref local_sha remote_ref remote_sha" line: a

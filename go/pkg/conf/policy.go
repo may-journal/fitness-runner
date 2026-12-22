@@ -26,6 +26,9 @@ type Policy struct {
 	// RequiredChecks joins the repo's own list. A repo may not turn off or
 	// leave out a check the org requires.
 	RequiredChecks []string `json:"requiredChecks"`
+	// Profiles lists the check profiles every repo runs. A repo may add
+	// profiles, and leaving one out fails.
+	Profiles []string `json:"profiles"`
 	// CheckVersions joins the repo's own pins. A repo may pin what the org
 	// leaves unpinned, and may not pin a key the org pins to another version.
 	CheckVersions map[string]string `json:"checkVersions"`
@@ -127,8 +130,8 @@ func (p *Policy) apply(repo *Config) (*Config, error) {
 		merged = *repo
 	}
 	errs := []error{
-		p.policy(&merged), p.required(&merged), p.versions(&merged),
-		p.bundles(&merged), p.approvers(&merged),
+		p.policy(&merged), p.required(&merged), p.profiles(&merged),
+		p.versions(&merged), p.bundles(&merged), p.approvers(&merged),
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
@@ -168,6 +171,22 @@ func (p *Policy) required(c *Config) error {
 		}
 	}
 	c.RequiredChecks = union(p.RequiredChecks, c.RequiredChecks)
+	return errors.Join(errs...)
+}
+
+// profiles takes the org's profiles unless the repo lists its own, which
+// must hold every profile the org runs.
+func (p *Policy) profiles(c *Config) error {
+	if len(c.Profiles) == 0 {
+		c.Profiles = slices.Clone(p.Profiles)
+		return nil
+	}
+	var errs []error
+	for _, name := range p.Profiles {
+		if !slices.Contains(c.Profiles, name) {
+			errs = append(errs, p.loosens("profiles", "it leaves out "+name+", which the org runs"))
+		}
+	}
 	return errors.Join(errs...)
 }
 

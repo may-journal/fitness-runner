@@ -96,14 +96,14 @@ const (
 )
 
 // applicable keeps the checks this run reaches and groups the rest by why
-// skipReason leaves them out. shared is the run's shared tracked list,
-// which needs patterns read before git is asked for one.
+// the profiles or skipReason leave them out. shared is the run's shared
+// tracked list, which needs patterns read before git is asked for one.
 func applicable(root string, checks []resolved, env, shared []string) ([]resolved, skipGroups) {
 	paths := documents(env)
 	tracked := trackedList{root: root, paths: shared, listed: shared != nil}
 	run := runOf(env)
+	checks, skipped := byProfile(checks, runProfiles(root))
 	var kept []resolved
-	var skipped skipGroups
 	for _, c := range checks {
 		why := run.lackReason(c)
 		if why == "" {

@@ -42,7 +42,7 @@ flowchart TB
     subgraph setup["Set up"]
         install(2 Install and update fitness<br/>Req 0001):::action
         checks[(3 Get the checks a run needs<br/>Req 0002)]:::system
-        configure(4 Choose and configure checks<br/>Req 0004):::action
+        configure(4 Choose and configure checks<br/>Req 0004, 1397):::action
         packages[(12 Judge each package<br/>Req 0010)]:::system
         bundles[(22 Run checks from a bundle<br/>Req 0020)]:::system
         single[(23 Download checks as one bundle<br/>Req 0021)]:::system

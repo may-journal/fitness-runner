@@ -354,7 +354,7 @@ func useRepoChecks() error {
 		return err
 	}
 	metadata.RepoChecks.Find = programOf
-	metadata.RepoChecks.Off = func(name string) bool { return turnedOff(cfg, name) }
+	metadata.RepoChecks.Off = func(name string) bool { return runsOff(cfg, name) }
 	metadata.RepoChecks.Targets = targetChecks
 	return nil
 }

@@ -21,6 +21,8 @@ type listed struct {
 	Scope   string `json:"scope"`
 	// Stage is the stage whose total times the check: fast or tests.
 	Stage string `json:"stage"`
+	// Profile is the profile the check declares: universal or house.
+	Profile string `json:"profile,omitempty"`
 	// Enabled says whether this repo's config runs the check.
 	Enabled bool `json:"enabled"`
 	// Blob says whether `fitness --blob` runs the check on a text.
@@ -80,7 +82,7 @@ func takeJSONFlag(args []string) (asJSON bool, rest []string) {
 // repo's config selects. A check with a missing program or failed handshake
 // still gets a row with a note.
 func listChecks() ([]listed, error) {
-	_, _, suite, err := blobConfig()
+	_, cfg, suite, err := blobConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +92,7 @@ func listChecks() ([]listed, error) {
 	if err != nil {
 		return nil, err
 	}
+	suite = profiledSuite(suite, checks, profilesOf(cfg))
 	byName := map[string]resolved{}
 	for _, c := range checks {
 		byName[c.name] = c
@@ -133,18 +136,19 @@ func listRowFor(name string, byName map[string]resolved, missing map[string]stri
 		return listed{Name: name, Enabled: enabled, Note: note}
 	}
 	c := byName[name]
-	return listed{Name: name, Summary: c.desc.Summary, Scope: c.desc.Scope, Stage: stageOf(c), docFields: effectiveFields(c.desc),
-		Enabled: enabled, Blob: checkkit.JudgesText(c.desc), Note: cmp.Or(c.needs, c.describeErr)}
+	return listed{Name: name, Summary: c.desc.Summary, Scope: c.desc.Scope, Stage: stageOf(c), Profile: listedProfile(c),
+		docFields: effectiveFields(c.desc), Enabled: enabled,
+		Blob: checkkit.JudgesText(c.desc), Note: cmp.Or(c.needs, c.describeErr)}
 }
 
-// printList writes one aligned row per check: name, scope, stage, enabled,
-// and its summary or the note saying why it has none.
+// printList writes one aligned row per check: name, scope, stage, profile,
+// enabled, and its summary or the note saying why it has none.
 func printList(w io.Writer, checks []listed) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "CHECK\tSCOPE\tSTAGE\tENABLED\tSUMMARY")
+	fmt.Fprintln(tw, "CHECK\tSCOPE\tSTAGE\tPROFILE\tENABLED\tSUMMARY")
 	for _, c := range checks {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", c.Name, orDash(c.Scope),
-			orDash(c.Stage), yesNo(c.Enabled), summaryOrNote(c))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Name, orDash(c.Scope),
+			orDash(c.Stage), orDash(c.Profile), yesNo(c.Enabled), summaryOrNote(c))
 	}
 	_ = tw.Flush()
 }
