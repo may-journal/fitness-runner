@@ -35,7 +35,8 @@ const statusDeadline = time.Minute
 
 // statusOptions are what `fitness status publish` was asked to publish.
 type statusOptions struct {
-	pr, bodyFile, state, agent string
+	pr                     prartifact.PR
+	bodyFile, state, agent string
 }
 
 // runStatus handles `fitness status publish <PR> --body-file <file>`. Put each
@@ -71,11 +72,19 @@ func parseStatus(args []string) (statusOptions, error) {
 	if err != nil {
 		return o, err
 	}
-	if len(words) != 1 {
-		return o, errors.New("name one PR, by number or link")
+	if o.pr, err = onePR(words); err != nil {
+		return o, err
 	}
-	o.pr = words[0]
 	return o, o.check()
+}
+
+// onePR reads words as the one PR a command takes, a number being one in the
+// folder's repo.
+func onePR(words []string) (prartifact.PR, error) {
+	if len(words) != 1 {
+		return prartifact.PR{}, errors.New("name one PR, by number or link")
+	}
+	return prartifact.ParsePR(words[0], gitx.OriginSlug("."))
 }
 
 // parseWords parses args, whose flags may stand before or after its plain
@@ -118,19 +127,15 @@ func publishStatus(o statusOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	pr, err := prartifact.ParsePR(o.pr, gitx.OriginSlug("."))
-	if err != nil {
-		return "", err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), statusDeadline)
 	defer cancel()
-	pull, err := prartifact.Look(ctx, pr)
+	pull, err := prartifact.Look(ctx, o.pr)
 	if err != nil {
 		return "", err
 	}
-	return prartifact.PublishOrComment(ctx, pr, prartifact.Document{
+	return prartifact.PublishOrComment(ctx, o.pr, prartifact.Document{
 		Name:   statusName,
-		Body:   statusHeader(pr, pull, o, time.Now()) + body,
+		Body:   statusHeader(pull, o, time.Now()) + body,
 		Commit: pull.Head,
 	})
 }
@@ -150,7 +155,7 @@ func readPageBody(file string) (string, error) {
 // statusHeader opens the page with the head commit, the agent, the state and
 // the time. A state nobody named is building for a draft, and ready for a PR
 // open for review.
-func statusHeader(pr prartifact.PR, pull prartifact.Pull, o statusOptions, now time.Time) string {
+func statusHeader(pull prartifact.Pull, o statusOptions, now time.Time) string {
 	state := o.state
 	if state == "" {
 		state = stateReady
@@ -159,5 +164,5 @@ func statusHeader(pr prartifact.PR, pull prartifact.Pull, o statusOptions, now t
 		}
 	}
 	return fmt.Sprintf("| Head commit | Agent | State | Updated |\n| --- | --- | --- | --- |\n| [`%.7s`](https://github.com/%s/commit/%s) | %s | %s | %s |\n\n",
-		pull.Head, pr.Repo, pull.Head, strings.ReplaceAll(o.agent, "|", `\|`), state, now.UTC().Format("2006-01-02 15:04 UTC"))
+		pull.Head, o.pr.Repo, pull.Head, strings.ReplaceAll(o.agent, "|", `\|`), state, now.UTC().Format("2006-01-02 15:04 UTC"))
 }

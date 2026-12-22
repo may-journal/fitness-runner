@@ -70,14 +70,31 @@ func Test0178_1(t *testing.T) {
 			}
 		}},
 		{"a repo without artifacts, with no comment, the tool's own, and a stranger's with the marker", func(t *testing.T) {
-			own := `{"id":9,"body":"Old\n\n<!-- fitness-artifact:review -->","html_url":"link9","user":{"login":"app[bot]"}}`
 			for comments, want := range map[string]string{
-				"[]": "link1", "[" + own + "]": "link9", "[" + strings.Replace(own, "app[bot]", "stranger", 1) + "]": "link1",
+				"[]": "link1", "[" + pageComment + "]": "link9", "[" + strings.Replace(pageComment, "app[bot]", "stranger", 1) + "]": "link1",
 			} {
 				link, err := pageWithout(t, "gh: Not Found (HTTP 404)", comments)
 				if err != nil || link != want {
 					t.Errorf("with comments %s: got %q, %v; want %q", comments, link, err, want)
 				}
+			}
+		}},
+		{"a repo that got artifacts after a comment stood in, and the publish after that", func(t *testing.T) {
+			moved := "This page is now at " + pagePR.URL() + "/artifacts/3"
+			for comment, edits := range map[string]int{pageComment: 1, strings.Replace(pageComment, "Old", moved, 1): 0} {
+				rp := pageGitHub(t, response{Match: []string{putPage}, Stdout: `{"number":3}`}, response{Match: []string{"--paginate"}, Stdout: "[" + comment + "]"},
+					response{Match: []string{"-X PATCH", "issues/comments/9"}, Stdout: `{}`})
+				link, err := prartifact.PublishOrComment(t.Context(), pagePR, prartifact.Document{Name: "review", Body: "Hi"})
+				if err != nil || link != pagePR.URL()+"/artifacts/3" || rp.count("gh", "-X PATCH", moved) != edits {
+					t.Errorf("got %q, %v, want %d edits pointing at the page, after %q", link, err, edits, rp.calls("gh"))
+				}
+			}
+		}},
+		{"a page too long for a comment", func(t *testing.T) {
+			rp := pageGitHub(t, response{Match: []string{putPage}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1}, response{Match: []string{"-X POST"}, Stdout: `{"html_url":"link1"}`})
+			_, err := prartifact.PublishOrComment(t.Context(), pagePR, prartifact.Document{Name: "review", Body: strings.Repeat("é", 70_000)})
+			if err != nil || !rp.called("gh", "-X POST", `The rest does not fit in a comment.\n\n`) || rp.called("gh", "-X POST", strings.Repeat("é", 65_500)) {
+				t.Errorf("want the comment cut and saying so, got %v", err)
 			}
 		}},
 		{"a page whose image the token may not upload", func(t *testing.T) {
@@ -108,7 +125,7 @@ func Test0178_2(t *testing.T) {
 					`[{"number":4,"name":"review","updated_at":"2026-01-01T00:00:00Z","creator":{"login":"dev"}}]`},
 				response{Match: []string{"artifacts/1?per_page=1 --jq .artifact"}, Stdout: `{"number":1,"body":"app's","commit_oid":"old"}`},
 				response{Match: []string{"artifacts/4?per_page=1 --jq .artifact"}, Stdout: `{"number":4,"body":"dev's","commit_oid":"old"}`})
-			for author, want := range map[string]string{"": "app's", "app": "app's", "dev": "dev's", "stranger": ""} {
+			for author, want := range map[string]string{"": "app's", "app": "app's", "app[bot]": "app's", "dev[bot]": "", "dev": "dev's", "stranger": ""} {
 				pageReads(t, author, want)
 			}
 			if rp.called("gh", "commit_oid=all --jq", "body") {
@@ -148,12 +165,13 @@ func Test0178_3(t *testing.T) {
 			t.Parallel()
 			rp, repo := statusGitHub(t), example(t, "happyRepo", map[string]string{"note.md": "Hi\n", "blank.md": "\n"})
 			for want, args := range map[string][]string{
-				"say what to do: publish": {},
-				"name one PR":             {"publish", "--body-file=note.md", "--agent=Codex"},
-				"--body-file":             {"publish", "7", "--agent=Codex"},
-				"--agent":                 {"publish", "7", "--body-file=note.md"},
-				"blank.md is empty":       {"publish", pagePR.URL(), "--body-file=blank.md", "--agent=Codex"},
-				`not "done"`:              {"publish", "7", "--body-file=note.md", "--agent=Codex", "--state=done"},
+				"say what to do: publish":  {},
+				"name one PR":              {"publish", "--body-file=note.md", "--agent=Codex"},
+				`"abc" is no pull request`: {"publish", "abc", "--body-file=note.md", "--agent=Codex"},
+				"--body-file":              {"publish", pagePR.URL(), "--agent=Codex"},
+				"--agent":                  {"publish", pagePR.URL(), "--body-file=note.md"},
+				"blank.md is empty":        {"publish", pagePR.URL(), "--body-file=blank.md", "--agent=Codex"},
+				`not "done"`:               {"publish", pagePR.URL(), "--body-file=note.md", "--agent=Codex", "--state=done"},
 			} {
 				out, code := fitness(t, repo, append(rp.env, "CLAUDECODE="), append([]string{"status"}, args...)...)
 				if code == 0 || !strings.Contains(out, want) {
@@ -212,7 +230,7 @@ const putStatus = "-X PUT repos/" + repoPR + "/pulls/7/artifacts/status"
 // statusGitHub is a stand-in GitHub that takes pagePR's status page.
 func statusGitHub(t *testing.T) replays {
 	t.Helper()
-	return standIn(t, map[string][]response{"gh": {{Match: []string{putStatus}, Stdout: `{"number":3}`}, pageLook}})
+	return standIn(t, map[string][]response{"gh": append([]response{{Match: []string{putStatus}, Stdout: `{"number":3}`}, pageLook}, pageNoComment...)})
 }
 
 // statusPublish publishes body as pagePR's status page with extra, each an
@@ -241,6 +259,9 @@ func pageRefused(t *testing.T, err error, wants ...string) {
 	}
 }
 
+// pageComment is the app's comment standing in for the review page.
+const pageComment = `{"id":9,"body":"Old\n\n<!-- fitness-artifact:review -->","html_url":"link9","user":{"login":"app[bot]"}}`
+
 // pagePR is the PR the pages are published on, and pageHead its head commit.
 var pagePR = prartifact.PR{Repo: repoPR, Number: 7}
 
@@ -255,11 +276,18 @@ var pageLook = response{
 	Stdout: `{"draft":true,"head":{"sha":"` + pageHead + `"},"base":{"repo":{"id":5}}}`,
 }
 
+// pageNoComment is GitHub naming the signed-in app and listing no comment on
+// pagePR.
+var pageNoComment = []response{
+	{Match: []string{"graphql"}, Stdout: `{"data":{"viewer":{"login":"app"}}}`},
+	{Match: []string{"--paginate repos/" + repoPR + "/issues/7/comments"}, Stdout: "[]"},
+}
+
 // pageGitHub puts a stand-in gh on this process's PATH that answers from
 // saved and with pagePR.
 func pageGitHub(t *testing.T, saved ...response) replays {
 	t.Helper()
-	rp := standIn(t, map[string][]response{"gh": append(saved, pageLook)})
+	rp := standIn(t, map[string][]response{"gh": append(append(saved, pageLook), pageNoComment...)})
 	t.Setenv("GITHUB_ACTIONS", "")
 	for _, kv := range rp.env {
 		name, value, _ := strings.Cut(kv, "=")
@@ -274,7 +302,6 @@ func pageWithout(t *testing.T, answer, comments string) (string, error) {
 	t.Helper()
 	pageGitHub(t,
 		response{Match: []string{putPage}, Stderr: answer, Exit: 1},
-		response{Match: []string{"graphql"}, Stdout: `{"data":{"viewer":{"login":"app"}}}`},
 		response{Match: []string{"--paginate repos/" + repoPR + "/issues/7/comments"}, Stdout: comments},
 		response{Match: []string{"-X POST repos/" + repoPR + "/issues/7/comments"}, Stdout: `{"html_url":"link1"}`},
 		response{Match: []string{"-X PATCH repos/" + repoPR + "/issues/comments/9"}, Stdout: `{"html_url":"link9"}`})

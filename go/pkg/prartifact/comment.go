@@ -23,7 +23,7 @@ type Comment struct {
 	} `json:"user"`
 }
 
-// PublishOrComment publishes d on pr and returns its link. Where artifacts are
+// PublishOrComment publishes d on pr and returns its link. While artifacts are
 // unavailable, one marked comment holds a Markdown page instead.
 func PublishOrComment(ctx context.Context, pr PR, d Document) (link string, err error) {
 	d, err = ready(ctx, pr, d)
@@ -31,14 +31,26 @@ func PublishOrComment(ctx context.Context, pr PR, d Document) (link string, err 
 		return "", err
 	}
 	a, err := put(ctx, pr, d)
-	if d.HTML || !errors.Is(err, ErrUnavailable) {
-		return a.URL, err
+	switch {
+	case err == nil:
+		return a.URL, retire(ctx, pr, d.Name, a.URL)
+	case d.HTML || !errors.Is(err, ErrUnavailable):
+		return "", err
 	}
 	c, commentErr := writeComment(ctx, pr, d)
-	if commentErr != nil {
-		return "", errors.Join(err, commentErr)
+	return c.URL, commentErr
+}
+
+// retire points the comment that stood in for the artifact named name at its
+// page, link, so it never shows an old state.
+func retire(ctx context.Context, pr PR, name, link string) error {
+	c, found, err := ownComment(ctx, pr, name)
+	moved := "This page is now at " + link
+	if err != nil || !found || strings.HasPrefix(c.Body, moved) {
+		return err
 	}
-	return c.URL, nil
+	_, err = saveComment(ctx, pr, c, Document{Name: name, Body: moved})
+	return err
 }
 
 // ReadComment returns the comment on pr that stands in for the artifact named
@@ -79,23 +91,44 @@ func viewer(ctx context.Context) (string, error) {
 	return v.Data.Viewer.Login, err
 }
 
+// ownComment is ReadComment for the signed-in account's comment.
+func ownComment(ctx context.Context, pr PR, name string) (Comment, bool, error) {
+	author, err := viewer(ctx)
+	if err != nil {
+		return Comment{}, false, fmt.Errorf("reading the signed-in account: %w", err)
+	}
+	return ReadComment(ctx, pr, name, author)
+}
+
 // writeComment posts or edits the comment that stands in for d.
 func writeComment(ctx context.Context, pr PR, d Document) (Comment, error) {
-	author, err := viewer(ctx)
+	c, _, err := ownComment(ctx, pr, d.Name)
 	if err != nil {
 		return Comment{}, err
 	}
-	c, found, err := ReadComment(ctx, pr, d.Name, author)
-	if err != nil {
-		return c, err
-	}
+	return saveComment(ctx, pr, c, d)
+}
+
+// saveComment writes d over c, or posts it when c has no ID yet.
+func saveComment(ctx context.Context, pr PR, c Comment, d Document) (Comment, error) {
 	method, path := "POST", fmt.Sprintf("repos/%s/issues/%d/comments", pr.Repo, pr.Number)
-	if found {
+	if c.ID != 0 {
 		method, path = "PATCH", fmt.Sprintf("repos/%s/issues/comments/%d", pr.Repo, c.ID)
 	}
-	body := strings.TrimRight(d.Body, "\n") + "\n\n" + Marker(d.Name)
-	if err := decoded(ctx, &c, map[string]any{"body": body}, "-X", method, path); err != nil {
-		return c, fmt.Errorf("writing the %s comment on %s: %w", d.Name, pr.URL(), err)
+	body := map[string]any{"body": fitted(d.Body) + "\n\n" + Marker(d.Name)}
+	if err := decoded(ctx, &c, body, "-X", method, path); err != nil {
+		return Comment{}, fmt.Errorf("writing the %s comment on %s: %w", d.Name, pr.URL(), err)
 	}
 	return c, nil
+}
+
+// maxComment keeps a body and its marker under GitHub's 65,536 characters.
+const maxComment = 65_000
+
+// fitted is body cut to a comment's length, saying so when it was cut.
+func fitted(body string) string {
+	if text := []rune(body); len(text) > maxComment {
+		body = string(text[:maxComment]) + "\n\nThe rest does not fit in a comment."
+	}
+	return strings.TrimRight(body, "\n")
 }
