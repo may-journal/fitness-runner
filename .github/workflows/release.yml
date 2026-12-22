@@ -118,14 +118,14 @@ jobs:
         with:
           app-id: ${{ secrets.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.AUTOMATION_APP_KEY }}
-          owner: may-journal
+          owner: ${{ github.repository_owner }}
           repositories: fitness-checks
           permission-contents: write
       - name: Tell fitness-checks the release is out
         env:
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
           VERSION: ${{ steps.verify.outputs.version }}
-        run: gh api -X POST repos/may-journal/fitness-checks/dispatches -f event_type=fitness-runner-released -f "client_payload[version]=$VERSION" --silent
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY_OWNER/fitness-checks/dispatches" -f event_type=fitness-runner-released -f "client_payload[version]=$VERSION" --silent
       - name: Record each step's time
         if: ${{ always() && steps.unpack.outcome == 'success' }}
         env:

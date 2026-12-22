@@ -152,3 +152,23 @@ func srcChecksHost(t *testing.T, host string) string {
 	pointed := strings.Replace(string(source), srcHostLine, `return "`+host+`/" + conf.ChecksRepo() + "/releases"`, 1)
 	return builtReplacing(t, "fitness", map[string][]byte{"checks.go": []byte(pointed)})
 }
+
+func Test1391_5(t *testing.T) {
+	cases{
+		{"my org's bot named in `FITNESS_AUTOMATION_BOT`", func(t *testing.T) {
+			t.Parallel()
+			for _, named := range []string{"acme-automation[bot]", "acme-automation"} {
+				out, code, rp := judgeComment(t, eventComment(sloppy, "acme-automation[bot]", "Bot"), commentGitHub(""), "FITNESS_AUTOMATION_BOT="+named, "FITNESS_COMMENT_IGNORE_AUTHORS=")
+				sees(t, out, code, 0, "Skipped "+commentURL, "0 targets checked")
+				if len(rp.calls("gh")) > 0 {
+					t.Errorf("want nothing read or written for the bot named %s, got gh calls %q", named, rp.calls("gh"))
+				}
+			}
+			out, code, rp := judgeComment(t, eventComment(sloppy, "may-journal-automation[bot]", "Bot"), commentGitHub(""), "FITNESS_AUTOMATION_BOT=acme-automation[bot]", "FITNESS_COMMENT_IGNORE_AUTHORS=")
+			sees(t, out, code, 1, sloppyError)
+			if !rp.called("gh", "-X POST", "issues/9/comments") {
+				t.Errorf("want today's bot judged and replied to once another bot is named, got gh calls %q", rp.calls("gh"))
+			}
+		}},
+	}.run(t)
+}

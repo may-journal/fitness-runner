@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/may-journal/fitness-runner/go/internal/metadata"
 	"github.com/may-journal/fitness-runner/go/pkg/actions"
 )
 
@@ -37,7 +38,7 @@ func checkEngineBump(step actions.Step, _ []string) error {
 		return err
 	}
 	b := &engineBump{pr: pr, view: v}
-	return passThen(step, v.Head)(pr.passes(byAuthor(v), onEngineBranch(v), openAndReady(v), b.onlyEngineFiles, pr.onlyWrittenBy(automationApp), b.movesOnlyEngine))
+	return passThen(step, v.Head)(pr.passes(byAuthor(v), onEngineBranch(v), openAndReady(v), b.onlyEngineFiles, pr.onlyWrittenBy(metadata.AutomationBot()), b.movesOnlyEngine))
 }
 
 // onEngineBranch refuses a PR whose branch is not an engine bump's.
