@@ -22,11 +22,12 @@ permissions:
   pull-requests: read
   issues: read
 
-# An org's own engine and checks releases, from its org variables; unset,
-# today's repos.
+# An org's own engine and checks releases and automation App, from its org
+# variables; unset, today's.
 env:
   FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
   FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+  FITNESS_AUTOMATION_BOT: ${{ vars.FITNESS_AUTOMATION_BOT }}
 
 jobs:
   pr-check:

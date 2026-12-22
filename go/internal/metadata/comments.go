@@ -141,9 +141,10 @@ func oneComment(ev ghEvent) ([]target, error) {
 	})}, nil
 }
 
-// KnownBots are the org's automation accounts, whose comments no one can fix;
-// the comment-check workflows repeat this list, so change both.
-var KnownBots = []string{"github-actions[bot]", "may-journal-automation[bot]", "release-please[bot]", "dependabot[bot]"}
+// KnownBots are the org's automation accounts, whose comments no one can fix.
+// The automation App among them is the one `FITNESS_AUTOMATION_BOT` names,
+// which the comment-check workflow reads from the org variable too.
+var KnownBots = []string{"github-actions[bot]", AutomationBot(), "release-please[bot]", "dependabot[bot]"}
 
 // skipReason says why comment-check leaves t alone, or "" to judge it. Fitness
 // posts as aftereffect.BotLogin, which is always ignored; a marker from anyone else is judged.

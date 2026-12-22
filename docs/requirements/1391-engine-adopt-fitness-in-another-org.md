@@ -31,3 +31,8 @@ installs in an org that names its own repos
    1. GIVEN Developer has a cache holding today's latest release
       1. WHEN fitness installs with my org's release repo set
          1. THEN it asks my org's repo for its latest release
+5. Knows my org's own automation bot
+   1. GIVEN Developer names my org's bot in `FITNESS_AUTOMATION_BOT` in any form gh writes
+      1. WHEN that bot comments on an issue
+         1. THEN comment-check skips its comment as it skips today's bot
+         2. THEN today's bot is judged as any other author

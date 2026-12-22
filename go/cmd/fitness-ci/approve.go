@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/may-journal/fitness-runner/go/internal/metadata"
 	"github.com/may-journal/fitness-runner/go/pkg/actions"
 )
 
@@ -67,22 +69,20 @@ func checkReleasePR(step actions.Step, _ []string) error {
 	return passThen(step, v.Head)(pr.passes(byAuthor(v), openAndReady(v), pr.onlyChanges("the release files", "CHANGELOG.md", "version.txt", ".release-please-manifest.json")))
 }
 
-// byAuthor refuses a PR whose author is not AUTHOR.
+// byAuthor refuses a PR whose author is not AUTHOR, else not the
+// automation App FITNESS_AUTOMATION_BOT names.
 func byAuthor(v prView) gate {
 	return func() (string, error) {
-		if author := env("AUTHOR"); v.Author.Login != author {
+		if author := cmp.Or(env("AUTHOR"), metadata.AutomationAuthor()); v.Author.Login != author {
 			return fmt.Sprintf("is by %s, not %s, so a person approves it.", v.Author.Login, author), nil
 		}
 		return "", nil
 	}
 }
 
-// automationApp is the automation App's login as a commit author.
-const automationApp = "may-journal-automation[bot]"
-
 // dependabotWriters are the only commit authors a Dependabot PR may hold:
 // Dependabot, and the automation App that adds its changelog entry.
-var dependabotWriters = []string{"dependabot[bot]", automationApp}
+var dependabotWriters = []string{"dependabot[bot]", metadata.AutomationBot()}
 
 func checkDependabotPR(step actions.Step, _ []string) error {
 	pr := stepPR()
