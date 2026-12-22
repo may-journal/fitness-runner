@@ -12,23 +12,37 @@ func RepoClient(ctx context.Context, repo string) Client {
 	return Client{repo: repo, ctx: ctx, retry: true}
 }
 
-// failedJobsJQ prints the id of each failed Actions job that left findings.
-const failedJobsJQ = `.check_runs[] | select(.conclusion == "failure" and .app.slug == "github-actions" and .output.annotations_count > 0) | .id`
+// Rerun is what became of the pr-check jobs at a commit. Count is how many
+// were rerun, and Running names the jobs that may still fail.
+type Rerun struct {
+	Count   int
+	Running []string
+}
+
+// headJobsJQ prints the id of each failed Actions job that left findings, and
+// the name of each running job that can hold pr-check.
+const headJobsJQ = `.check_runs[] | select(.app.slug == "github-actions") | if .conclusion == "failure" and .output.annotations_count > 0 then "failed\t\(.id)" elif .status != "completed" and (.name | test("(^|/ )(pr-check|fitness)$")) then "running\t\(.name)" else empty end`
 
 // RerunPRCheck reruns each failed job at commit head whose findings are
-// pr-check's on pull request n, and returns how many. Its error names the
-// command that reruns each job GitHub would not.
-func (g Client) RerunPRCheck(n int, head string) (int, error) {
-	out, err := g.api("--paginate", "--jq", failedJobsJQ, "commits/"+head+"/check-runs?per_page=100")
+// pr-check's on pull request n. Its error names the command that reruns each
+// job GitHub would not.
+func (g Client) RerunPRCheck(n int, head string) (Rerun, error) {
+	var done Rerun
+	out, err := g.api("--paginate", "--jq", headJobsJQ, "commits/"+head+"/check-runs?per_page=100")
 	if err != nil {
-		return 0, fmt.Errorf("cannot tell whether pr-check failed: %w", err)
+		return done, fmt.Errorf("cannot tell whether pr-check failed: %w", err)
 	}
-	count, refused := 0, error(nil)
-	for _, id := range strings.Fields(string(out)) {
-		reran, err := g.rerunJob(n, id)
-		count, refused = count+reran, errors.Join(refused, err)
+	var refused error
+	for line := range strings.Lines(string(out)) {
+		state, job, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		if state == "running" {
+			done.Running = append(done.Running, job)
+			continue
+		}
+		reran, err := g.rerunJob(n, job)
+		done.Count, refused = done.Count+reran, errors.Join(refused, err)
 	}
-	return count, refused
+	return done, refused
 }
 
 // rerunJob reruns job id when pr-check failed pull request n in it, and

@@ -31,6 +31,8 @@ type Target struct {
 	Body   string `json:"body"`
 	// Author is the login that opened a pull request, set by a live read.
 	Author string `json:"author"`
+	// CreatedAt is when the target was opened, as GitHub writes a time.
+	CreatedAt string `json:"created_at"`
 	// StateReason and ClosedAt are set on a closed issue's event payload.
 	StateReason string `json:"state_reason"`
 	ClosedAt    string `json:"closed_at"`
@@ -402,7 +404,7 @@ func (g Client) readIssue(n int) (string, []string, error) {
 
 // PR reads pull request n's number, title and body as GitHub holds them now.
 func (g Client) PR(n int) (Target, error) {
-	out, err := g.api("--jq", "{number, title, body: (.body // \"\"), author: .user.login}", "pulls/"+strconv.Itoa(n))
+	out, err := g.api("--jq", "{number, title, body: (.body // \"\"), author: .user.login, created_at}", "pulls/"+strconv.Itoa(n))
 	if err != nil {
 		return Target{}, err
 	}
@@ -412,7 +414,7 @@ func (g Client) PR(n int) (Target, error) {
 }
 
 func (g Client) OpenPRs() ([]Target, error) {
-	out, err := g.api("--paginate", "--jq", ".[] | {number, title, body: (.body // \"\"), author: .user.login}", "pulls?state=open&per_page=100")
+	out, err := g.api("--paginate", "--jq", ".[] | {number, title, body: (.body // \"\"), author: .user.login, created_at}", "pulls?state=open&per_page=100")
 	if err != nil {
 		return nil, err
 	}
@@ -771,4 +773,16 @@ func (g Client) AddLabels(n int, names []string) error {
 func (g Client) RemoveLabel(n int, name string) error {
 	_, err := g.api("-X", "DELETE", "--silent", "issues/"+strconv.Itoa(n)+"/labels/"+name)
 	return err
+}
+
+// FirstReleaseWith is when the repo first published a release whose notes hold
+// text, as GitHub writes a time. It is empty when none does.
+func (g Client) FirstReleaseWith(text string) (string, error) {
+	jq := fmt.Sprintf(`.[] | select(.draft | not) | select((.body // "") | contains(%q)) | .published_at`, text)
+	out, err := g.api("--paginate", "--jq", jq, "releases?per_page=100")
+	times := strings.Fields(string(out))
+	if err != nil || len(times) == 0 {
+		return "", err
+	}
+	return slices.Min(times), nil
 }

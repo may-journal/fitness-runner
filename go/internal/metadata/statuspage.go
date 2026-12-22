@@ -19,7 +19,7 @@ const statusPage = "status"
 // prJudgments judges a PR on GitHub by its links and its status page, side by
 // side. A push judges the links alone, since no page can name its commit yet.
 func prJudgments(t target, gh aftereffect.Client, b blobChecker) []string {
-	page := beside(func() []string { return pageErrors(t, gh, b) })
+	page := beside(func() []string { return newPagesOnly(t.CreatedAt, pageErrors(t, gh, b)) })
 	return slices.Concat(prLinks(t, gh, b), page())
 }
 
@@ -76,10 +76,11 @@ func readPage(ctx context.Context, pr prartifact.PR, author, head string) (prart
 }
 
 // readStandIn reads the comment that holds the page where artifacts are
-// unavailable. With no such comment, why becomes a note that fails nothing.
+// unavailable. With no such comment, or one that only links to the page, why
+// becomes a note that fails nothing.
 func readStandIn(ctx context.Context, pr prartifact.PR, author, head string, why error) (page prartifact.Artifact, found bool, err error) {
 	c, found, err := prartifact.ReadComment(ctx, pr, statusPage, author)
-	if err != nil || !found {
+	if err != nil || !found || strings.HasPrefix(c.Body, "This page is now at ") {
 		return page, false, cmp.Or(err, checkkit.Internal(why))
 	}
 	page.Body = strings.TrimSuffix(strings.TrimSpace(c.Body), prartifact.Marker(statusPage))

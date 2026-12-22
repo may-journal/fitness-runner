@@ -29,8 +29,9 @@
 //
 // An agent's PR also needs its status page, the one `fitness status publish`
 // keeps, to name the head commit. A push leaves that page out of date, so the
-// run fails until the agent publishes again, which reruns it. A PR by a person or
-// the org's automation needs no page.
+// run fails until the agent publishes again, which reruns it. A PR by a person,
+// by the org's automation, or opened before the release that carries this check
+// needs no page.
 //
 // Never close and reopen a PR to rerun one check, since that reruns every
 // workflow. In other repos pr-check runs from this repo's workflow, so
@@ -383,7 +384,7 @@ func livePR(t target, gh aftereffect.Client) (target, error) {
 	if err != nil {
 		return t, fmt.Errorf("read PR #%d: %w", t.Number, err)
 	}
-	t.Title, t.Body, t.Author = now.Title, now.Body, now.Author
+	t.Title, t.Body, t.Author, t.CreatedAt = now.Title, now.Body, now.Author, now.CreatedAt
 	return t, nil
 }
 

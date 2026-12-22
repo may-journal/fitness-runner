@@ -31,7 +31,7 @@ var statusNotes = []statusNote{
 }
 
 // findingWord matches a word that reports something broken. The author must
-// see that, so a progress note with one is a finding.
+// see that, so a claim or progress note with one is a finding.
 var findingWord = regexp.MustCompile(`\b(?:fail(?:s|ed|ing|ure)?|broken?|breaks|bugs?|crash(?:es|ed)?|wrong|red|blocked|error)\b`)
 
 // noteKind is the kind of status note body is, or "" for any other comment.
@@ -39,7 +39,7 @@ func noteKind(body string) string {
 	text := strings.ToLower(strings.Join(strings.Fields(body), " "))
 	text = strings.TrimPrefix(text, noteLead.FindString(text))
 	i := slices.IndexFunc(statusNotes, func(n statusNote) bool { return n.opens.MatchString(text) })
-	if i < 0 || statusNotes[i].kind == "progress" && findingWord.MatchString(text) {
+	if i < 0 || statusNotes[i].kind != "ready" && findingWord.MatchString(text) {
 		return ""
 	}
 	return statusNotes[i].kind

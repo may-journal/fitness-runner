@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 
@@ -17,12 +18,12 @@ func Test0179_1(t *testing.T) {
 		{"claim, progress and ready notes an agent left, most from past PRs", func(t *testing.T) {
 			t.Parallel()
 			for body, kind := range map[string]string{
-				"Claude is building this now, as the second PR of a native stack.":                        "claim",
-				"@jasonvanderslice ready for approval: branch fix/stalled-index, 1 commit, fitness green": "ready",
-				"Codex — ready for review at 9bd7ae3. The CommonJS release adapter was removed.":          "ready",
-				"Rebased onto main after #167 and #176. It extends main's Main with a stand-in option.":   "progress",
-				"Claude rebased this onto main after #165 and force-pushed with lease.":                   "progress",
-				"Claude: installed 3850634 on the phone.":                                                 "progress",
+				"Claude is building this now, as the second PR of a native stack.":                      "claim",
+				"@dev ready for approval: branch fix/stalled-index, 1 commit, fitness green":            "ready",
+				"Codex — ready for review at 9bd7ae3. The CommonJS release adapter was removed.":        "ready",
+				"Rebased onto main after #167 and #176. It extends main's Main with a stand-in option.": "progress",
+				"Claude rebased this onto main after #165 and force-pushed with lease.":                 "progress",
+				"Claude: installed 3850634 on the phone.":                                               "progress",
 			} {
 				out, code, rp := judgeNote(t, body, agentNote, "")
 				sees(t, out, code, 1, "a "+kind+" note belongs on the PR's status page")
@@ -36,6 +37,7 @@ func Test0179_1(t *testing.T) {
 			for _, body := range []string{
 				"Self-review by Claude, medium effort. I read the diff and found nothing blocking.",
 				"Not needed: https://github.com/may-journal/fitness-checks/pull/375 stops the info note at its source.",
+				"Building this on Linux fails: the linker cannot find a library.",
 				"Pushed one fix. The suite still fails on prose-budget.",
 				"The fix is ready for a wider test on two repos.",
 			} {
@@ -133,6 +135,37 @@ func Test0179_2(t *testing.T) {
 			out, code, _ = judgePage(t, agentNote, []page{{name: "status", commit: pageOld, by: agentNote}, {name: "status", commit: pageHead, by: "dev"}})
 			sees(t, out, code, 1, "the status page is out of date")
 		}},
+		{"an agent's PR with no status page, opened before the check's release, at it, after it and before any", func(t *testing.T) {
+			t.Parallel()
+			for _, c := range []struct {
+				times []string
+				code  int
+			}{{[]string{"2027-01-03T00:00:00Z"}, 0}, {[]string{pageOpened}, 0}, {[]string{"2027-01-03T00:00:00Z", pageReleased}, 1}, {nil, 0}} {
+				_, code, rp := judgePage(t, agentNote, nil, releasesOn(c.times...))
+				if code != c.code || !rp.called("gh", "releases?") {
+					t.Errorf("want exit %d for releases at %q, got %d", c.code, c.times, code)
+				}
+			}
+			entry, err := os.ReadFile("../../changelog/2026-12-21-1900-status-notes.md")
+			mustDo(t, err)
+			if !strings.HasPrefix(string(entry), "### 2026.12.21.1900\n") {
+				t.Errorf("want this check's changelog entry under the heading it looks for, got %.40q", entry)
+			}
+		}},
+		{"a sweep of open PRs, with an agent's new PR that has no status page", func(t *testing.T) {
+			t.Parallel()
+			open := printed(t, map[string]any{"number": 1, "title": "test(app): add one file", "body": prPR(11), "author": agentNote, "created_at": pageOpened})
+			saved := append([]response{{Match: []string{"created_at", "pulls?state=open"}, Stdout: open}}, pageAnswers(t, nil)...)
+			rp := standIn(t, map[string][]response{"gh": saved})
+			env := actionsEvent(t, "workflow_dispatch", map[string]any{})
+			out, code := fitness(t, example(t, "happyRepo", nil), append(rp.env, env...), "pr-check")
+			sees(t, out, code, 1, "the PR has no status page")
+		}},
+		{"an agent's PR with no status page, when the releases cannot be listed", func(t *testing.T) {
+			t.Parallel()
+			out, code, _ := judgePage(t, agentNote, nil, response{Match: []string{"releases?"}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1})
+			sees(t, out, code, 1, "cannot tell when the status page check was released")
+		}},
 		{"PRs by a person, Dependabot and the release automation, with no status page", func(t *testing.T) {
 			t.Parallel()
 			for _, author := range []string{"dev", "dependabot[bot]", "may-journal-automation[bot]"} {
@@ -152,6 +185,9 @@ func Test0179_2(t *testing.T) {
 			sees(t, out, code, 0, "Passed.")
 			out, code, _ = judgePage(t, agentNote, nil, refused, standInPage(agentNote, pageOld))
 			sees(t, out, code, 1, "it names no commit")
+			moved, _ := json.Marshal([]map[string]any{{"id": 9, "body": "This page is now at " + notePR + "/artifacts/3\n\n" + prartifact.Marker("status"), "user": map[string]any{"login": agentNote}}})
+			out, code, _ = judgePage(t, agentNote, nil, refused, response{Match: []string{"issues/1/comments"}, Stdout: string(moved)})
+			sees(t, out, code, 0, "cannot read the PR's status page")
 		}},
 	}.run(t)
 }
@@ -170,6 +206,14 @@ func Test0179_3(t *testing.T) {
 				sees(t, out, code, 1, want)
 			}
 		}},
+		{"an agent's PR whose published page adds a table, then asks on its first line", func(t *testing.T) {
+			t.Parallel()
+			header := "| Head commit | Agent | State | Updated |\n| --- | --- | --- | --- |\n| `0123456` | Claude | building | 2027-01-02 10:00 UTC |\n\n"
+			out, code, _ := judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote, body: header + "| Test | Result |\n| --- | --- |\n| Parser | passes |"}})
+			sees(t, out, code, 0, "Passed.")
+			out, code, _ = judgePage(t, agentNote, []page{{name: "status", commit: pageHead, by: agentNote, body: header + "Should the parser read tabs?"}})
+			sees(t, out, code, 1, "status page: line 1 asks a question")
+		}},
 		{"an agent's PR whose status page shows a question mark and a reference as code", func(t *testing.T) {
 			t.Parallel()
 			body := "The route `/list?page=2` works, and `#12` stays as text."
@@ -185,6 +229,19 @@ const (
 	pageOld  = "fedcba9876543210fedcba9876543210fedcba98"
 	pagePull = "repos/" + repoPR + "/pulls/1"
 )
+
+// pageOpened is when PR 1 was opened, a day after pageReleased, when the
+// release that carries the check came out.
+const (
+	pageOpened   = "2027-01-02T00:00:00Z"
+	pageReleased = "2027-01-01T00:00:00Z"
+)
+
+// releasesOn is GitHub listing the releases whose notes hold this check's
+// changelog heading, one published at each time.
+func releasesOn(times ...string) response {
+	return response{Match: []string{"repos/may-journal/fitness-runner/releases?", "### 2026.12.21.1900"}, Stdout: strings.Join(times, "\n") + "\n"}
+}
 
 // goodPage is the text of the first status page a PR held.
 const goodPage = "The command publishes this page. Its docs and its test come next."
@@ -234,21 +291,27 @@ func standInPage(login, commit string) response {
 func judgePage(t *testing.T, author string, pages []page, saved ...response) (string, int, replays) {
 	t.Helper()
 	title, body := "test(app): add one file", prPR(11)
-	live := printed(t, map[string]any{"number": 1, "title": title, "body": body, "author": author})
-	saved = append(saved, pagesOn(t, pages)...)
-	saved = append(saved,
-		response{Match: []string{"title, body", pagePull}, Stdout: live},
+	live := printed(t, map[string]any{"number": 1, "title": title, "body": body, "author": author, "created_at": pageOpened})
+	saved = append(saved, response{Match: []string{"title, body", pagePull}, Stdout: live})
+	return rerunPR(t, title, body, append(saved, pageAnswers(t, pages)...)...)
+}
+
+// pageAnswers is GitHub's answers for all that pr-check reads of PR 1 but its
+// own text. The PR holds pages.
+func pageAnswers(t *testing.T, pages []page) []response {
+	t.Helper()
+	saved := append(pagesOn(t, pages), releasesOn(pageReleased), response{Match: []string{"releases?"}})
+	return append(saved,
 		issuePR(t, 11, planPR("- [x] Write the tests."), "Plan"), noChangelogPR,
 		response{Match: []string{"base: .base.ref"}, Stdout: `{"base":"main","default":"main"}`},
 		response{Match: []string{"api " + pagePull}, Stdout: pageLook.Stdout})
-	return rerunPR(t, title, body, saved...)
 }
 
 func Test0179_4(t *testing.T) {
 	cases{
 		{"a PR whose head has a pr-check failed, another PR's findings and a failed test", func(t *testing.T) {
 			t.Parallel()
-			rp := failedJobs(t, "501\n502\n503\n", response{Match: []string{"-X POST", "/rerun"}})
+			rp := failedJobs(t, "failed\t501\nfailed\t502\nfailed\t503\n", response{Match: []string{"-X POST", "/rerun"}})
 			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
 			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3", "rerunning the failed pr-check (jobs: 1)")
 			if rp.count("gh", "-X POST", "/rerun") != 1 || !rp.called("gh", "-X POST", "actions/jobs/501/rerun") {
@@ -265,21 +328,29 @@ func Test0179_4(t *testing.T) {
 				t.Errorf("want nothing rerun, got gh calls %q", rp.calls("gh"))
 			}
 		}},
+		{"a PR whose pr-check still runs", func(t *testing.T) {
+			t.Parallel()
+			rp := failedJobs(t, "running\tpr-check\n")
+			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
+			sees(t, out, code, 0, "may have read the old page: pr-check; if pr-check fails there, publish again")
+			if rp.called("gh", "/rerun") {
+				t.Errorf("want nothing rerun, got gh calls %q", rp.calls("gh"))
+			}
+		}},
 		{"a token that may not rerun a job", func(t *testing.T) {
 			t.Parallel()
-			rp := failedJobs(t, "501\n", response{Match: []string{"-X POST", "/rerun"}, Stderr: "gh: Resource not accessible (HTTP 403)", Exit: 1})
+			rp := failedJobs(t, "failed\t501\n", response{Match: []string{"-X POST", "/rerun"}, Stderr: "gh: Resource not accessible (HTTP 403)", Exit: 1})
 			out, code := statusPublish(t, rp, "Done.\n", "--agent=Claude")
 			sees(t, out, code, 0, pagePR.URL()+"/artifacts/3", "the page is published", "run gh api -X POST repos/"+repoPR+"/actions/jobs/501/rerun")
 		}},
 	}.run(t)
 }
 
-// failedJobs is GitHub taking pagePR's status page, listing ids as the failed
-// jobs at its head. Job 501 alone holds a pr-check finding on pagePR.
-func failedJobs(t *testing.T, ids string, saved ...response) replays {
+// failedJobs is GitHub taking pagePR's status page, listing jobs at its head. Job 501 alone holds a pr-check finding on pagePR.
+func failedJobs(t *testing.T, jobs string, saved ...response) replays {
 	t.Helper()
 	saved = append(saved,
-		response{Match: []string{"commits/" + pageHead + "/check-runs", `.conclusion == "failure"`}, Stdout: ids},
+		response{Match: []string{"commits/" + pageHead + "/check-runs", `.conclusion == "failure"`}, Stdout: jobs},
 		response{Match: []string{"check-runs/501/annotations", `startswith("pr-check: #7:")`}, Stdout: "found\n"},
 		response{Match: []string{"/annotations"}},
 		response{Match: []string{putStatus}, Stdout: `{"number":3}`}, pageLook)

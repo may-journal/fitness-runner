@@ -27,7 +27,7 @@ agent comments on PRs
          1. THEN a missing status page fails it
          2. THEN a page naming an older commit fails it
          3. THEN only its author's page counts
-         4. THEN a person's or automation's PR needs no page
+         4. THEN a PR by a person or older than the check's release needs none
 3. Holds the status page to the comment rules
    1. GIVEN Developer has an agent's PR with a status page
       1. WHEN pr-check judges it

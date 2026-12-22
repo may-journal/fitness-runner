@@ -24,12 +24,21 @@ var (
 // pageText judges a status page's words by the comment rules, and by the
 // rules for links and questions that only a page has.
 func (b blobChecker) pageText(body string) []string {
-	b.extra = nil
+	b.extra, body = nil, ownText(body)
 	errs := slices.Concat(b.judge(checkkit.CommentBodyPath, pageChecks, body), linkErrors(body), questionErrors(body))
 	for i, e := range errs {
 		errs[i] = "status page: " + e
 	}
 	return errs
+}
+
+// ownText is body without the table `fitness status publish` adds on top.
+// Findings then name the lines of the file the agent wrote.
+func ownText(body string) string {
+	if header, rest, ok := strings.Cut(body, "\n\n"); ok && strings.HasPrefix(header, "| Head commit | Agent |") {
+		return rest
+	}
+	return body
 }
 
 // linkErrors refuses each short reference and each link target that is no full
