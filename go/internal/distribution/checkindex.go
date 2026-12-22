@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/may-journal/fitness-runner/go/pkg/conf"
 )
 
 // checkIndexURL is the release index the checks repo republishes with every
@@ -24,8 +26,11 @@ func CheckIndexURL() string {
 	return checkIndexURL()
 }
 
-// checkIndexName is the cache file recording the last index read.
-const checkIndexName = "check-index.json"
+// checkIndexName is the cache file recording the last index read from the
+// checks repo.
+func checkIndexName() string {
+	return conf.SourceFile("check-index.json", conf.ChecksRepo(), conf.DefaultChecksRepo)
+}
 
 // errNoIndex says fitness-checks publishes no release index, so no bundle
 // is listed and no check installs.
@@ -103,7 +108,7 @@ var indexMu sync.Mutex
 func (i *Installer) readIndex(ctx context.Context) (checkIndex, error) {
 	indexMu.Lock()
 	defer indexMu.Unlock()
-	if index, ok := readFresh[checkIndex](i.Cache, checkIndexName, indexFresh); ok {
+	if index, ok := readFresh[checkIndex](i.Cache, checkIndexName(), indexFresh); ok {
 		return index, publishedIndex(index)
 	}
 	if _, ok := readFresh[bool](i.Cache, unansweredName, unansweredFresh); ok {
@@ -122,7 +127,7 @@ func (i *Installer) readIndex(ctx context.Context) (checkIndex, error) {
 // more, and warn names the fallback.
 func (i *Installer) offlineIndex(err error, warn bool) (checkIndex, error) {
 	var record freshRecord[checkIndex]
-	data, readErr := readCacheFile(filepath.Join(i.Cache, checkIndexName), maxMetadataBytes)
+	data, readErr := readCacheFile(filepath.Join(i.Cache, checkIndexName()), maxMetadataBytes)
 	if readErr != nil || json.Unmarshal(data, &record) != nil || record.Value.Format != 1 {
 		return i.embeddedFallback(err, warn)
 	}
@@ -152,7 +157,7 @@ func (i *Installer) embeddedFallback(err error, warn bool) (checkIndex, error) {
 func (i *Installer) recordIndex(index checkIndex, err error) {
 	switch {
 	case err == nil || errors.Is(err, errNoIndex):
-		recordFresh(i.Cache, checkIndexName, index)
+		recordFresh(i.Cache, checkIndexName(), index)
 	case errors.Is(err, errUnanswered):
 		recordFresh(i.Cache, unansweredName, true)
 	}

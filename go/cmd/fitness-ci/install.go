@@ -40,7 +40,9 @@ func sourceModule() string {
 // goDirect has go fetch the modules of the release and checks repos' owners
 // straight from GitHub. Go's proxy caches a 404 for a commit pushed seconds
 // ago, so reruns would fail too.
-var goDirect = actions.Call{Env: []string{"GOPRIVATE=" + privateModules(env("GOPRIVATE"))}}
+func goDirect() actions.Call {
+	return actions.Call{Env: []string{"GOPRIVATE=" + privateModules(env("GOPRIVATE"))}}
+}
 
 // privateModules is the GOPRIVATE list set, plus the owner of the release
 // repo and of the checks repo, each once.
@@ -69,6 +71,9 @@ func readCheckIndex() ([]byte, error) {
 }
 
 func indexKey(step actions.Step, _ []string) error {
+	if err := conf.CheckSources(); err != nil {
+		return err
+	}
 	index, err := readCheckIndex()
 	if err != nil {
 		// The release embeds the index as GitHub served it, so its key names
@@ -166,6 +171,9 @@ func installSource(_ actions.Step, args []string) error {
 	if len(args) != 1 {
 		return fmt.Errorf("name the source ref to build")
 	}
+	if err := conf.CheckSources(); err != nil {
+		return err
+	}
 	if err := installRef(args[0]); err != nil {
 		return err
 	}
@@ -194,7 +202,7 @@ func installRef(ref string) error {
 // of reach or too busy to answer.
 func goInstall(ref string) error {
 	return checkkit.Retry(context.Background(), "go install of "+ref, func() (bool, error) {
-		out, err := goDirect.Combined("go", "install", sourceModule()+"@"+ref)
+		out, err := goDirect().Combined("go", "install", sourceModule()+"@"+ref)
 		if out != "" {
 			fmt.Fprintln(os.Stderr, out)
 		}
@@ -206,7 +214,7 @@ func goInstall(ref string) error {
 // returns its number and, when it merged with head ref, its merge commit.
 func mergeCommitFor(ref string) (merge, number string) {
 	number = eventNumber()
-	if number == "" || env("GITHUB_REPOSITORY") != conf.ReleaseRepo() {
+	if number == "" || !strings.EqualFold(env("GITHUB_REPOSITORY"), conf.ReleaseRepo()) {
 		return "", number
 	}
 	return mergedHead(number, ref), number

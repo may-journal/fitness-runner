@@ -27,3 +27,7 @@ installs in an org that names its own repos
       1. WHEN `fitness-install` runs
          1. THEN it stops before any download
          2. THEN it names the setting
+4. Asks my org's repo despite another org's answer
+   1. GIVEN Developer has a cache holding today's latest release
+      1. WHEN fitness installs with my org's release repo set
+         1. THEN it asks my org's repo for its latest release

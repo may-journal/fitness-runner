@@ -35,12 +35,33 @@ func Test1391_3(t *testing.T) {
 		{"a source set to a value that is not owner/name", func(t *testing.T) {
 			t.Parallel()
 			for _, name := range []string{"FITNESS_RELEASE_REPO", "FITNESS_CHECKS_REPO"} {
-				api := srcServer(t, http.NotFound)
-				out, code := fiRun(t, t.TempDir(), slices.Concat(api.env, []string{name + "=https://example.com/acme"}), "--version", "latest", "--install-only")
-				sees(t, out, code, 1, name+`="https://example.com/acme" is not a GitHub repo; set it as owner/name`)
-				if got := api.asked(); len(got) != 0 {
-					t.Errorf("an install with %s unreadable asked GitHub for %q, want nothing", name, got)
+				for _, value := range []string{"https://example.com/acme", "acme/.."} {
+					api := srcServer(t, http.NotFound)
+					out, code := fiRun(t, t.TempDir(), slices.Concat(api.env, []string{name + "=" + value}), "--version", "latest", "--install-only")
+					sees(t, out, code, 1, fmt.Sprintf("%s=%q is not a GitHub repo; set it as owner/name", name, value))
+					if got := api.asked(); len(got) != 0 {
+						t.Errorf("an install with %s=%s asked GitHub for %q, want nothing", name, value, got)
+					}
 				}
+			}
+		}},
+	}.run(t)
+}
+
+func Test1391_4(t *testing.T) {
+	cases{
+		{"a cache holding today's latest release", func(t *testing.T) {
+			t.Parallel()
+			version := rlCandidate(t)
+			cache := fiPrivateCache(t)
+			api := srcServer(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintf(w, `{"tag_name":"v%s"}`, version) })
+			for _, repo := range []string{"may-journal/fitness-runner", "acme/fitness-engine"} {
+				out, code := fiRun(t, t.TempDir(), slices.Concat(cache, api.env, []string{"FITNESS_RELEASE_REPO=" + repo}), "--version", "latest", "--install-only")
+				sees(t, out, code, 0, "fitness: version="+version+" ")
+			}
+			want := []string{"/repos/may-journal/fitness-runner/releases/latest", "/repos/acme/fitness-engine/releases/latest"}
+			if got := api.asked(); !slices.Equal(got, want) {
+				t.Errorf("two installs sharing a cache asked GitHub for %q, want %q", got, want)
 			}
 		}},
 	}.run(t)

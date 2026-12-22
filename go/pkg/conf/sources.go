@@ -8,11 +8,14 @@ import (
 )
 
 // ReleaseRepoEnv names the GitHub repo, as owner/name, whose releases hold
-// the engine an install downloads. Unset, it is DefaultReleaseRepo.
+// the engine an install downloads, else DefaultReleaseRepo. A source build
+// installs that repo's own module path, so its go.mod declares it.
 const ReleaseRepoEnv = "FITNESS_RELEASE_REPO"
 
 // ChecksRepoEnv names the GitHub repo, as owner/name, whose releases hold
-// the checks bundle and its release index. Unset, it is DefaultChecksRepo.
+// the checks bundle and its release index, else DefaultChecksRepo. The
+// actions read both settings from the job's env, which the reusable
+// workflows set from the org variables of the same names.
 const ChecksRepoEnv = "FITNESS_CHECKS_REPO"
 
 // DefaultReleaseRepo is where the engine's releases live when
@@ -38,20 +41,39 @@ func ChecksRepo() string {
 }
 
 // CustomChecksRepo reports whether FITNESS_CHECKS_REPO names a repo other
-// than DefaultChecksRepo, whose index no release embeds.
+// than DefaultChecksRepo, whose index no release embeds. GitHub names
+// ignore case.
 func CustomChecksRepo() bool {
-	return ChecksRepo() != DefaultChecksRepo
+	return !strings.EqualFold(ChecksRepo(), DefaultChecksRepo)
+}
+
+// SourceFile is name, a cache file of answers from repo, for today's repo,
+// fallback. Another repo's answers get their own file, so two orgs' answers
+// never mix in one cache.
+func SourceFile(name, repo, fallback string) string {
+	if strings.EqualFold(repo, fallback) {
+		return name
+	}
+	base, ext, _ := strings.Cut(name, ".")
+	return base + "-" + strings.ToLower(strings.ReplaceAll(repo, "/", "-")) + "." + ext
 }
 
 // CheckSources fails when FITNESS_RELEASE_REPO or FITNESS_CHECKS_REPO is
 // set but is not an owner/name, naming the setting.
 func CheckSources() error {
 	for _, name := range []string{ReleaseRepoEnv, ChecksRepoEnv} {
-		if value := strings.TrimSpace(os.Getenv(name)); value != "" && !repoPattern.MatchString(value) {
+		if value := strings.TrimSpace(os.Getenv(name)); value != "" && !validRepo(value) {
 			return fmt.Errorf("%s=%q is not a GitHub repo; set it as owner/name, or unset it for the default", name, value)
 		}
 	}
 	return nil
+}
+
+// validRepo reports whether value is an owner/name GitHub accepts. A name
+// of dots alone would leave the repo's path.
+func validRepo(value string) bool {
+	_, name, _ := strings.Cut(value, "/")
+	return repoPattern.MatchString(value) && strings.Trim(name, ".") != ""
 }
 
 // repoSetting is the trimmed value of the variable name, else fallback.
