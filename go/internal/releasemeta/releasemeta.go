@@ -16,7 +16,10 @@ import (
 )
 
 var versionHeading = regexp.MustCompile(`(?m)^#{2,} \[?\d+\.\d+\.\d+.*$`)
-var compareLink = regexp.MustCompile(`\]\((https://[^)\s]+/compare/[^)\s]+)\)`)
+
+// compareLink is the version heading's link: a compare view, or the commits a
+// first release links.
+var compareLink = regexp.MustCompile(`\]\((https://[^)\s]+/(?:compare|commits)/[^)\s]+)\)`)
 var issueMarker = regexp.MustCompile(`<!-- fitness-release-issue:(\d+) -->`)
 
 type Client struct{ Root, Repo string }
@@ -62,8 +65,9 @@ func releaseHeading(body string) (string, error) {
 }
 
 // FormatBody rewrites a release PR body to the PR template, keeping only the
-// version heading Release Please reads and linking at sha.
-func FormatBody(body string, issueNumber int, repo, sha string, added []string) (string, error) {
+// version heading Release Please reads. It links at sha, from tag since or,
+// when that is empty, from the first commit.
+func FormatBody(body string, issueNumber int, repo, sha, since string, added []string) (string, error) {
 	heading, err := releaseHeading(body)
 	if err != nil {
 		return "", err
@@ -71,10 +75,12 @@ func FormatBody(body string, issueNumber int, repo, sha string, added []string) 
 	base := "https://github.com/" + repo
 	ships := fmt.Sprintf("- What ships: the [entry files](%s/tree/%s/%s) at this commit.", base, sha, changelog.EntryDir)
 	if m := compareLink.FindStringSubmatch(heading); m != nil {
-		since := previousTag(m[1])
-		compare := fmt.Sprintf("%s/compare/%s...%s", base, since, sha)
-		heading = strings.Replace(heading, m[1], compare, 1)
-		ships = shipsSince(base, sha, since, compare, added)
+		commits := fmt.Sprintf("%s/commits/%s", base, sha)
+		if since != "" {
+			commits = fmt.Sprintf("%s/compare/%s...%s", base, since, sha)
+			ships = shipsSince(base, sha, since, commits, added)
+		}
+		heading = strings.Replace(heading, m[1], commits, 1)
 	}
 	heading = "### " + strings.TrimLeft(heading, "# ")
 	return fmt.Sprintf("> Prepare a reviewed Fitness release.\n\n## Background\n\nRelease Please groups merged changes for the next release. Binary builds and public checks run after this PR merges, and the tagged release lists the notes of its entry files.\n\nCloses #%d. Agent: Release Please.\n\n<!-- fitness-release-issue:%d -->\n\n## Changelog\n\n---\n\n%s\n\n%s\n\n---\nRelease Please manages this release PR.\n", issueNumber, issueNumber, heading, ships), nil
@@ -108,17 +114,18 @@ func shipsSince(base, sha, since, compare string, added []string) string {
 	return strings.Join(groups, "\n\n")
 }
 
-// sinceTag is the previous release tag a release PR body's compare view
-// starts from, or "" for a first release.
-func sinceTag(body string) string {
-	heading, err := releaseHeading(body)
+// publishedBefore is the newest published release tag reachable from commit
+// head, or "" when none is.
+func (c Client) publishedBefore(ctx context.Context, head string) (string, error) {
+	if err := changelog.FetchCommit(c.Root, head); err != nil {
+		return "", err
+	}
+	tags, err := changelog.ReleaseTags(c.Root, head)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	if m := compareLink.FindStringSubmatch(heading); m != nil {
-		return previousTag(m[1])
-	}
-	return ""
+	releases, err := c.releases(ctx)
+	return newestPublished(tags, releases), err
 }
 
 // addedEntries are the entry files head added since tag since, newest name
@@ -127,20 +134,9 @@ func (c Client) addedEntries(since, head string) ([]string, error) {
 	if since == "" {
 		return nil, nil
 	}
-	if err := changelog.FetchCommit(c.Root, head); err != nil {
-		return nil, err
-	}
 	paths, err := changelog.AddedPaths(c.Root, since, head)
 	slices.Reverse(paths)
 	return paths, err
-}
-
-// previousTag is the tag a compare view starts from, such as v1.0.0 in
-// .../compare/v1.0.0...v1.1.0.
-func previousTag(compare string) string {
-	_, span, _ := strings.Cut(compare, "/compare/")
-	from, _, _ := strings.Cut(span, "...")
-	return from
 }
 
 func (c Client) UpdateReleasePR(ctx context.Context, number int) error {
@@ -152,7 +148,7 @@ func (c Client) UpdateReleasePR(ctx context.Context, number int) error {
 	if err != nil {
 		return err
 	}
-	body, err := c.releaseBody(pr, tracking)
+	body, err := c.releaseBody(ctx, pr, tracking)
 	if err != nil {
 		return err
 	}
@@ -163,13 +159,17 @@ func (c Client) UpdateReleasePR(ctx context.Context, number int) error {
 }
 
 // releaseBody is pr's body in the PR template, closing issue tracking and
-// linking the entry files added since the previous tag.
-func (c Client) releaseBody(pr pullRequest, tracking int) (string, error) {
-	added, err := c.addedEntries(sinceTag(pr.Body), pr.Head.SHA)
+// linking the entry files added since the last published release.
+func (c Client) releaseBody(ctx context.Context, pr pullRequest, tracking int) (string, error) {
+	since, err := c.publishedBefore(ctx, pr.Head.SHA)
 	if err != nil {
 		return "", err
 	}
-	return FormatBody(pr.Body, tracking, c.Repo, pr.Head.SHA, added)
+	added, err := c.addedEntries(since, pr.Head.SHA)
+	if err != nil {
+		return "", err
+	}
+	return FormatBody(pr.Body, tracking, c.Repo, pr.Head.SHA, since, added)
 }
 
 func (c Client) loadValidPR(ctx context.Context, number int) (pullRequest, error) {

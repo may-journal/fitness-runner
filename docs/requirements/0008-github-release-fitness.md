@@ -33,7 +33,7 @@ releases
 4. Writes notes from entry files
    1. GIVEN Developer has changelog entry files
       1. WHEN a release writes its notes
-         1. THEN they list each new entry newest first
+         1. THEN they list each entry since the last published release newest first
          2. THEN they hold a working compare link
          3. THEN no list in the release PR holds more than eight items
 5. Links the tracking issue once

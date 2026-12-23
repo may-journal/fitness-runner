@@ -14,24 +14,39 @@ import (
 // moving major tag v1 or the Go module tag go/v1.14.0.
 const releaseTagGlob = "v[0-9]*.[0-9]*.[0-9]*"
 
-// PreviousTag is the newest release tag reachable from tag's parent, or "" for
-// a first release. A missing tag or a shallow clone is an error.
-func PreviousTag(root, tag string) (string, error) {
-	shallow, err := gitRun(root, "rev-parse", "--is-shallow-repository")
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(shallow) == "true" {
-		return "", fmt.Errorf("the clone is shallow, so the previous release tag is unknown; fetch the full history and tags, such as with fetch-depth: 0")
+// EarlierTags is every release tag reachable from tag's parent, newest first,
+// or none for a first release. A missing tag or a shallow clone is an error.
+func EarlierTags(root, tag string) ([]string, error) {
+	if err := fullHistory(root); err != nil {
+		return nil, err
 	}
 	commits, err := gitRun(root, "rev-list", "--parents", "-n", "1", tag+"^{commit}")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(strings.Fields(commits)) < 2 {
-		return "", nil
+		return nil, nil
 	}
-	return NewestTag(root, tag+"^")
+	return ReleaseTags(root, tag+"^")
+}
+
+// ReleaseTags is every release tag reachable from ref, newest version first. A
+// shallow clone is an error.
+func ReleaseTags(root, ref string) ([]string, error) {
+	if err := fullHistory(root); err != nil {
+		return nil, err
+	}
+	tags, err := gitRun(root, "tag", "--list", releaseTagGlob, "--sort=-version:refname", "--merged", ref)
+	return strings.Fields(tags), err
+}
+
+// fullHistory fails on a shallow clone, which can lack earlier release tags.
+func fullHistory(root string) error {
+	shallow, err := gitRun(root, "rev-parse", "--is-shallow-repository")
+	if err == nil && strings.TrimSpace(shallow) == "true" {
+		return fmt.Errorf("the clone is shallow, so the previous release tag is unknown; fetch the full history and tags, such as with fetch-depth: 0")
+	}
+	return err
 }
 
 // NewestTag is the newest release tag reachable from ref, or "" when none is.
