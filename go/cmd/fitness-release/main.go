@@ -58,9 +58,10 @@
 //
 // One release job does the rest, with no Go and no build. While the release is
 // a draft, release-notes writes its description from the entry files added
-// since the previous tag. GoReleaser publishes the files, and verify-published
-// downloads them back to match each hash. Only then is the prerelease promoted
-// to latest with its go/v module tag, and the newest moves its major tag.
+// since the last published release. GoReleaser publishes the files, and
+// verify-published downloads them back to match each hash. Only then is the
+// prerelease promoted to latest with its go/v module tag, and the newest moves
+// its major tag.
 //
 // The workflows use the AUTOMATION_APP_ID and AUTOMATION_APP_KEY secrets. The
 // App needs write access to Contents, Pull requests, Issues and Workflows.
@@ -303,7 +304,7 @@ func updateReleasePR(root string) error {
 }
 
 // publishNotes writes the description of the release GITHUB_REF_NAME tags
-// from the entry files added since the previous release tag.
+// from the entry files added since the last published release.
 func publishNotes(root string) error {
 	client := releasemeta.Client{Root: root, Repo: os.Getenv("GITHUB_REPOSITORY")}
 	return client.PublishNotes(context.Background(), os.Getenv("GITHUB_REF_NAME"))

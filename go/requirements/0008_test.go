@@ -146,7 +146,7 @@ func Test0008_4(t *testing.T) {
 			t.Parallel()
 			patch := response{Match: []string{"--method PATCH", "repos/" + repoPR + "/pulls/7"}, Stdout: "{}\n"}
 			repo, head := entryPending(t)
-			rp := standIn(t, map[string][]response{"gh": {patch, entryReleasePR(t, entryCopiedNotes, head)}})
+			rp := standIn(t, map[string][]response{"gh": {patch, entryReleasePR(t, entryCopiedNotes, head), entryReleases(t, entryPublished)}})
 			env := append(rp.env, "RELEASE_PR={\"number\":7}", "GITHUB_REPOSITORY="+repoPR)
 			out, code := releaseToolRun(t, repo, env, "release-pr")
 			sees(t, out, code, 0)
@@ -168,7 +168,7 @@ func Test0008_4(t *testing.T) {
 					t.Parallel()
 					patch := response{Match: []string{"--method PATCH", "repos/" + repoPR + "/pulls/7"}, Stdout: "{}\n"}
 					repo, head, added := entryMany(t, n)
-					rp := standIn(t, map[string][]response{"gh": {patch, entryReleasePR(t, entryCopiedNotes, head)}})
+					rp := standIn(t, map[string][]response{"gh": {patch, entryReleasePR(t, entryCopiedNotes, head), entryReleases(t, entryPublished)}})
 					env := append(rp.env, "RELEASE_PR={\"number\":7}", "GITHUB_REPOSITORY="+repoPR)
 					out, code := releaseToolRun(t, repo, env, "release-pr")
 					sees(t, out, code, 0)
@@ -186,7 +186,7 @@ func Test0008_4(t *testing.T) {
 		{"entry files, some without front matter, from before the previous tag and since, or no earlier tag", func(t *testing.T) {
 			t.Parallel()
 			newest := []string{"### " + entryLater, "Fix: tidy the file.", "### " + entryFirst, "Feat: add one file."}
-			notes := entryNotes(t, entryTagged(t, true), "v1.1.0")
+			notes := entryNotes(t, entryTagged(t, true), "v1.1.0", entryPublished)
 			if !entryOrdered(notes, append(newest, "[Compare view]("+entryCompare+")")...) {
 				t.Errorf("the notes do not list the new entries newest first, then the compare view:\n%s", notes)
 			}
@@ -196,6 +196,80 @@ func Test0008_4(t *testing.T) {
 			first := entryNotes(t, entryTagged(t, false), "v1.1.0")
 			if !entryOrdered(first, append(newest, "[Commits](https://github.com/"+repoPR+"/commits/v1.1.0)")...) {
 				t.Errorf("a first release does not list every entry, then its commits:\n%s", first)
+			}
+		}},
+		{"an empty draft release between two releases, whether or not GitHub lists it", func(t *testing.T) {
+			t.Parallel()
+			repo, _ := entrySkipped(t)
+			git(t, repo, "tag", "v1.2.0")
+			draft := entryRelease{ID: 41, Tag: "v1.1.0", Draft: true}
+			for _, earlier := range [][]entryRelease{{draft, entryPublished}, {entryPublished}} {
+				notes := entryNotes(t, repo, "v1.2.0", earlier...)
+				if !entryOrdered(notes, "Fix: ship after the draft.", "Fix: tidy the file.", "Feat: add one file.", "/compare/v1.0.0...v1.2.0)") {
+					t.Errorf("the notes do not hold the entries of both tags, then the compare view since the published release:\n%s", notes)
+				}
+				if strings.Contains(notes, "ship the old file") {
+					t.Errorf("the notes list an entry the published release shipped:\n%s", notes)
+				}
+			}
+		}},
+		{"a release PR after an empty draft release and a published one", func(t *testing.T) {
+			t.Parallel()
+			repo, head := entrySkipped(t)
+			body := entryReleasePRBody(t, repo, head, entrySkippedNotes, entryRelease{ID: 41, Tag: "v1.1.0", Draft: true}, entryPublished)
+			if !entryOrdered(body, "/compare/v1.0.0..."+head, "added since v1.0.0", entrySkippedFile, entryLaterFile, entryFirstFile) {
+				t.Errorf("the release PR does not link the entries of both tags since the published release:\n%s", body)
+			}
+			if strings.Contains(body, entryOldFile) || strings.Contains(body, "v1.1.0") {
+				t.Errorf("the release PR links a shipped entry or names the empty draft:\n%s", body)
+			}
+			entryAllResolve(t, repo, body)
+		}},
+		{"a release PR after an empty draft release alone, then after that release publishes", func(t *testing.T) {
+			t.Parallel()
+			repo, head := entrySkipped(t)
+			body := entryReleasePRBody(t, repo, head, entrySkippedNotes, entryRelease{ID: 41, Tag: "v1.1.0", Draft: true})
+			if !entryOrdered(body, "[1.2.0](https://github.com/"+repoPR+"/commits/"+head+")", "/tree/"+head+"/changelog") || strings.Contains(body, "/compare/") {
+				t.Errorf("the release PR does not link its commits and every entry:\n%s", body)
+			}
+			body = entryReleasePRBody(t, repo, head, body, entryRelease{ID: 41, Tag: "v1.1.0"})
+			if !entryOrdered(body, "/compare/v1.1.0..."+head, "added since v1.1.0", entrySkippedFile) || strings.Contains(body, entryLaterFile) {
+				t.Errorf("the release PR does not link the entries since the release that published:\n%s", body)
+			}
+		}},
+		{"a release PR read in a shallow clone", func(t *testing.T) {
+			t.Parallel()
+			repo, head := entrySkipped(t)
+			shallow := t.TempDir()
+			git(t, shallow, "clone", "-q", "--depth", "1", "file://"+repo, ".")
+			rp := standIn(t, map[string][]response{"gh": {
+				{Match: []string{"--method PATCH"}, Stdout: "{}\n"},
+				entryReleasePR(t, entrySkippedNotes, head), entryReleases(t, entryPublished),
+			}})
+			env := append(rp.env, "RELEASE_PR={\"number\":7}", "GITHUB_REPOSITORY="+repoPR)
+			out, code := releaseToolRun(t, shallow, env, "release-pr")
+			sees(t, out, code, 1, "the clone is shallow, so the previous release tag is unknown")
+			if rp.called("gh", "--method PATCH") {
+				t.Errorf("release-pr wrote a body without knowing the last published release:\n%s", strings.Join(rp.calls("gh"), "\n"))
+			}
+		}},
+		{"a release while GitHub cannot list the releases", func(t *testing.T) {
+			t.Parallel()
+			repo, head := entrySkipped(t)
+			git(t, repo, "tag", "v1.2.0")
+			refused := entryReleases(t)
+			refused.Stderr, refused.Exit = "gh: Bad Gateway (HTTP 502)\n", 1
+			for _, command := range []string{"release-notes", "release-pr"} {
+				rp := standIn(t, map[string][]response{"gh": {
+					{Match: []string{"--method PATCH"}, Stdout: "{}\n"},
+					entryReleasePR(t, entrySkippedNotes, head), refused,
+				}})
+				env := append(rp.env, "RELEASE_PR={\"number\":7}", "GITHUB_REF_NAME=v1.2.0", "GITHUB_REPOSITORY="+repoPR)
+				out, code := releaseToolRun(t, repo, env, command)
+				sees(t, out, code, 1, "gh: Bad Gateway (HTTP 502)", "GitHub could not list the releases of "+repoPR)
+				if rp.called("gh", "--method PATCH") {
+					t.Errorf("%s wrote notes without knowing the last published release:\n%s", command, strings.Join(rp.calls("gh"), "\n"))
+				}
 			}
 		}},
 		{"a release tag the release tool cannot place, from a shallow clone or a missing tag", func(t *testing.T) {

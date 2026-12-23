@@ -565,12 +565,62 @@ func entryFrontDropped(t *testing.T) {
 	}
 }
 
+// entryRelease is one GitHub release, as the release tool reads it.
+type entryRelease struct {
+	ID    int    `json:"id"`
+	Tag   string `json:"tag_name"`
+	Draft bool   `json:"draft"`
+}
+
+// entryPublished is the published release of tag v1.0.0.
+var entryPublished = entryRelease{ID: 40, Tag: "v1.0.0"}
+
+// entryReleases is GitHub's answer listing releases, one per line.
+func entryReleases(t *testing.T, releases ...entryRelease) response {
+	t.Helper()
+	var out strings.Builder
+	for _, r := range releases {
+		mustDo(t, json.NewEncoder(&out).Encode(r))
+	}
+	return response{Match: []string{"--paginate", "repos/" + repoPR + "/releases?per_page=100"}, Stdout: out.String()}
+}
+
+// entrySkippedFile is the entry file added after tag v1.1.0, which published
+// nothing.
+const entrySkippedFile = "changelog/2026-10-12-0900-after-draft.md"
+
+// entrySkippedNotes is entryCopiedNotes for release 1.2.0, whose compare view
+// starts at v1.1.0.
+var entrySkippedNotes = strings.NewReplacer("[1.1.0]", "[1.2.0]", "v1.0.0...v1.1.0", "v1.1.0...v1.2.0").Replace(entryCopiedNotes)
+
+// entrySkipped is entryTagged with an earlier release, plus a commit after
+// v1.1.0 that adds entrySkippedFile. It returns that commit too.
+func entrySkipped(t *testing.T) (repo, head string) {
+	t.Helper()
+	repo = entryTagged(t, true)
+	commit(t, repo, map[string]string{entrySkippedFile: bareEntryText("2026.10.12.0900", "Fix: ship after the draft.")}, "fix(app): ship after the draft")
+	return repo, iloHead(t, repo)
+}
+
+// entryReleasePRBody is the body release-pr writes over body for repo's
+// release PR at head, with GitHub listing releases.
+func entryReleasePRBody(t *testing.T, repo, head, body string, releases ...entryRelease) string {
+	t.Helper()
+	rp := standIn(t, map[string][]response{"gh": {
+		{Match: []string{"--method PATCH", "repos/" + repoPR + "/pulls/7"}, Stdout: "{}\n"},
+		entryReleasePR(t, body, head), entryReleases(t, releases...),
+	}})
+	out, code := releaseToolRun(t, repo, append(rp.env, "RELEASE_PR={\"number\":7}", "GITHUB_REPOSITORY="+repoPR), "release-pr")
+	sees(t, out, code, 0)
+	return entrySentBody(t, rp)
+}
+
 // entryNotes runs release-notes for tag in repo, with GitHub answering that
-// release 42 carries it. It returns the notes the tool sent.
-func entryNotes(t *testing.T, repo, tag string) string {
+// draft release 42 carries it after earlier. It returns the notes sent.
+func entryNotes(t *testing.T, repo, tag string, earlier ...entryRelease) string {
 	t.Helper()
 	gh := []response{
-		{Match: []string{"repos/" + repoPR + "/releases?per_page=100", `"` + tag + `"`}, Stdout: "42\n"},
+		entryReleases(t, append([]entryRelease{{ID: 42, Tag: tag, Draft: true}}, earlier...)...),
 		{Match: []string{"--method PATCH", "repos/" + repoPR + "/releases/42"}, Stdout: "{}\n"},
 	}
 	rp := standIn(t, map[string][]response{"gh": gh})
