@@ -177,7 +177,7 @@ func orgPolicyFrom(view configView) string {
 func readSettings() (root string, view configView, cfg *conf.Config, err error) {
 	root, err = os.Getwd()
 	if err == nil {
-		cfg, err = conf.Load(root)
+		cfg, err = loadConfig(root)
 	}
 	if err != nil {
 		return root, view, nil, err
