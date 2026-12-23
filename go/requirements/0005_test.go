@@ -238,10 +238,29 @@ func Test0005_3(t *testing.T) {
 			t.Parallel()
 			repo, env := linked(t)
 			recordedNow(t, env)
-			out, code := silentCommit(t, repo, env, "chore(app): again\n\nPlan #218")
-			sees(t, out, code, 1, `#218 is already linked by commit`, offlineNote, "so fitness skipped the open PR read without connecting")
-			out, code = silentCommit(t, repo, env, "chore(app): next\n\nPlan #219")
-			sees(t, out, code, 0, offlineNote, "chore(app): next")
+			silent := newSilentServer(t)
+			for _, c := range []struct {
+				msg    string
+				code   int
+				probes int
+				wants  []string
+			}{
+				{"chore(app): again\n\nPlan #218", 1, 1, []string{`#218 is already linked by commit`, offlineNote, "so fitness skipped the open PR read without connecting"}},
+				{"chore(app): next\n\nPlan #219", 0, 0, []string{offlineNote, "chore(app): next"}},
+			} {
+				before := silent.accepted()
+				out, code := silentCommit(t, repo, env, silent, c.msg)
+				sees(t, out, code, c.code, c.wants...)
+				if n := silent.accepted() - before; n != c.probes {
+					t.Errorf("commit %q sent %d probes to a silent proxy, want %d: %q", c.msg, n, c.probes, silent.requests())
+				}
+			}
+			// The proxy times the wait itself, so load on the runner adds no seconds.
+			held := silent.longestHold()
+			t.Logf("a probe held the silent proxy %s", held.Round(time.Millisecond))
+			if held >= probeHold {
+				t.Errorf("a probe held the silent proxy %s, want under %s", held.Round(time.Millisecond), probeHold)
+			}
 		}},
 	}.run(t)
 }

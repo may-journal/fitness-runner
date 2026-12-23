@@ -247,10 +247,16 @@ func planReadOnce(t *testing.T, rp replays, n string) {
 // silent proxy.
 func silentGitHub(t *testing.T) []string {
 	t.Helper()
+	return gitHubVia(t, silentListener(t))
+}
+
+// gitHubVia is the environment of the real gh, with a token, behind proxy.
+func gitHubVia(t *testing.T, proxy string) []string {
+	t.Helper()
 	if _, err := exec.LookPath("gh"); err != nil {
 		t.Fatalf("this test runs the real gh: %v", err)
 	}
-	return []string{"HTTPS_PROXY=" + silentListener(t), "NO_PROXY=", "no_proxy=", "GH_TOKEN=unused", "GH_HOST=github.com",
+	return []string{"HTTPS_PROXY=" + proxy, "NO_PROXY=", "no_proxy=", "GH_TOKEN=unused", "GH_HOST=github.com",
 		"GH_REPO=" + repoPR, "GH_CONFIG_DIR=" + t.TempDir(), "GH_NO_UPDATE_NOTIFIER=1"}
 }
 
@@ -314,15 +320,22 @@ func linked(t *testing.T) (string, []string) {
 // the note proves the probe path.
 const offlineNote = "api.github.com did not answer within 2s through proxy http://127.0.0.1:"
 
-// silentCommit commits msg in repo behind a silent proxy with the real gh, and
-// fails when the commit takes offlineWithin or more.
-func silentCommit(t *testing.T, repo string, env []string, msg string) (string, int) {
+// probeHold is the longest a commit's probe may hold a silent proxy's
+// connection: the two-second probe, plus a second.
+const probeHold = 3 * time.Second
+
+// hangWithin catches a run that hangs where no silent server times it. It is
+// three times offlineWithin, so runner load alone never reaches it.
+const hangWithin = 3 * offlineWithin
+
+// silentCommit commits msg in repo behind silent, with the real gh pointed at
+// github.com's API. It fails on a hang and returns the output and exit code.
+func silentCommit(t *testing.T, repo string, env []string, silent *silentServer, msg string) (string, int) {
 	t.Helper()
-	env = append(append(env, silentGitHub(t)...), "GITHUB_API_URL=https://api.github.com")
 	start := time.Now()
-	out, code := user(t, repo, env, "commit", "--allow-empty", "-m", msg)
-	if took := time.Since(start); took >= offlineWithin {
-		t.Errorf("commit took %s behind a silent proxy, want under %s:\n%s", took.Round(time.Second), offlineWithin, out)
+	out, code := user(t, repo, slices.Concat(env, gitHubVia(t, silent.url), []string{"GITHUB_API_URL=https://api.github.com"}), "commit", "--allow-empty", "-m", msg)
+	if took := time.Since(start); took >= hangWithin {
+		t.Errorf("commit took %s behind a silent proxy, want under %s:\n%s", took.Round(time.Second), hangWithin, out)
 	}
 	return out, code
 }

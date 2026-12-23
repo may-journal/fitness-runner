@@ -158,9 +158,9 @@ func rlInstalled(t *testing.T, cache []string, version string) {
 	}
 }
 
-// rlSilentBudget is how long a run may take when the releases API never
-// answers: the five-second lookup, then a private-cache install.
-const rlSilentBudget = 10 * time.Second
+// rlSilentHold is the longest the releases lookup may hold a silent API's
+// connection: the five-second lookup, plus a second.
+const rlSilentHold = 6 * time.Second
 
 // stripRun writes files over happyRepo, runs `fitness strip-front-matter`
 // there, and returns the repo, what it printed, and its exit code.

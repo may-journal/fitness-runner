@@ -29,6 +29,6 @@ shard pairs
 3. Writes the seconds back from CI
    1. GIVEN Developer has the logs of a run's shards
       1. WHEN Developer reads them back
-         1. THEN the times file keeps each test's slowest seconds
+         1. THEN the times file keeps each test's mean share of its shards' wall time
          2. THEN a test no log names keeps its row
          3. THEN a row that a failing test printed stays out

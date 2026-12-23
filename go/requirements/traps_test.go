@@ -1,8 +1,10 @@
 package requirements
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"os"
@@ -56,30 +58,101 @@ func promptingTools(t *testing.T, stalls ...string) (path, pidFile string) {
 // answers, as a proxy dropping traffic does, and returns its URL.
 func silentListener(t *testing.T) string {
 	t.Helper()
+	return newSilentServer(t).url
+}
+
+// silentServer is a listener that accepts connections and never answers,
+// counting each connection it accepts and keeping each one's first line.
+type silentServer struct {
+	url   string
+	mu    sync.Mutex
+	conns []*silentConn
+	lines []string
+}
+
+// silentConn is one connection a silentServer accepted. It keeps when, and
+// how long the client held it once closed.
+type silentConn struct {
+	conn     net.Conn
+	accepted time.Time
+	held     time.Duration
+	closed   bool
+}
+
+// newSilentServer starts a silentServer that closes with t.
+func newSilentServer(t *testing.T) *silentServer {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	mustDo(t, err)
-	var mu sync.Mutex
-	var held []net.Conn
+	s := &silentServer{url: "http://" + ln.Addr().String()}
 	go func() {
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			mu.Lock()
-			held = append(held, conn)
-			mu.Unlock()
+			c := &silentConn{conn: conn, accepted: time.Now()}
+			s.mu.Lock()
+			s.conns = append(s.conns, c)
+			s.mu.Unlock()
+			go s.hold(c)
 		}
 	}()
 	t.Cleanup(func() {
 		_ = ln.Close()
-		mu.Lock()
-		defer mu.Unlock()
-		for _, conn := range held {
-			_ = conn.Close()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, c := range s.conns {
+			_ = c.conn.Close()
 		}
 	})
-	return "http://" + ln.Addr().String()
+	return s
+}
+
+// hold keeps the first line c sends, such as a CONNECT or GET request line.
+// It then reads until the client closes c and records how long c was held.
+func (s *silentServer) hold(c *silentConn) {
+	r := bufio.NewReader(c.conn)
+	line, err := r.ReadString('\n')
+	s.mu.Lock()
+	s.lines = append(s.lines, strings.TrimSpace(line))
+	s.mu.Unlock()
+	if err == nil {
+		_, _ = io.Copy(io.Discard, r)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c.held, c.closed = time.Since(c.accepted), true
+}
+
+// accepted is how many connections s has accepted so far.
+func (s *silentServer) accepted() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns)
+}
+
+// longestHold is the longest time a client held a connection to s open. A
+// connection still open counts its time so far, so a hang cannot hide.
+func (s *silentServer) longestHold() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	longest := time.Duration(0)
+	for _, c := range s.conns {
+		held := c.held
+		if !c.closed {
+			held = time.Since(c.accepted)
+		}
+		longest = max(longest, held)
+	}
+	return longest
+}
+
+// requests is the first line of each connection s has read so far.
+func (s *silentServer) requests() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.lines)
 }
 
 // generatedTree copies happyRepo with files written over it, adds n tracked text
