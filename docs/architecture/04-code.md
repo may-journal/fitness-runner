@@ -35,7 +35,7 @@ classDiagram
         +Run
     }
     class resolveChecks["6 resolveChecks(spec string)"]
-    class describe["7 describe(checkkit.Program) (checkkit.Describe, string, bool)"]
+    class describe["7 describe(checkkit.Program) (checkkit.Describe, string)"]
     class runPool["8 runPool(string, []resolved, []string, []string, stageEnds)"]
     class runOne["9 runOne(string, resolved, stageEnds, []string, []string, watch)"]
     class checkkitMain["10 checkkit.Main(Check)"]
@@ -176,7 +176,7 @@ Numbers on classes and letters on relationships match the callout table.
 | 4   | `{Ok, Errors, FilesChecked, Info, Findings, Calls, UseCases, Tests}`, in [checkkit.go](../../go/pkg/checkkit/checkkit.go): emitted by the check, parsed by the runner. | Aggregated into the results table. |
 | 5   | One check in [checkkit.go](../../go/pkg/checkkit/checkkit.go): its metadata and its run function. | A check binary is one value handed to the scaffolding. |
 | 6   | Builds the ordered check list in [main.go](../../go/cmd/fitness/main.go): the CLI name, else every check in `allChecks`, read from the language module registry. | Single source for which checks run. |
-| 7   | Runs `binary --describe` with a two-second budget and group kill, in [main.go](../../go/cmd/fitness/main.go). A failure becomes an info note. | A check that ignores the flag cannot hang resolution. |
+| 7   | Runs `binary --describe` for up to two seconds, then once more for up to ten, and kills its group past that, in [main.go](../../go/cmd/fitness/main.go). A failure becomes an info note. | A check that ignores the flag cannot hang resolution. |
 | 8   | Bounded goroutine pool in [main.go](../../go/cmd/fitness/main.go), starting the test runners first, timing each stage's total, and collecting outcomes by catalog index. | Parallel execution with strictly ordered rendering afterwards. |
 | 9   | Execs one check with `exec.Command` + Setpgid, in [main.go](../../go/cmd/fitness/main.go); once its stage's total runs out, it sends TERM then KILL to the group. | A hung check's whole child tree dies within the 60s fast total. |
 | 10  | Main scaffolding in [checkkit.go](../../go/pkg/checkkit/checkkit.go): flag parsing, describe, result emission. | Checks implement one Run function; the protocol lives once. |

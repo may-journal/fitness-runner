@@ -19,7 +19,7 @@ runs
       1. WHEN fitness runs
          1. THEN each check ends green or red or info
          2. THEN the exit code says whether the bar holds
-         3. THEN a busy check still starts
+         3. THEN a busy check starts with its settings
 2. Names what to fix
    1. GIVEN Developer asks fitness for something it cannot do
       1. WHEN fitness runs

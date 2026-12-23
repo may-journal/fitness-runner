@@ -95,8 +95,8 @@
 //	printf '{"ok":true,"errors":[],"filesChecked":%s}\n' "$n"
 //
 // The --describe line is optional. A script that answers no handshake runs
-// once more for it, so answer it when the work is slow. Every run asks for it
-// again, as the protocol says.
+// once more for it, and again past two seconds. A slow script should
+// answer it. Every run asks for it again, as the protocol says.
 //
 // # ADR and requirement checks
 //

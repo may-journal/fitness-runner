@@ -84,6 +84,36 @@ func describeFails(t *testing.T, repo, check string) (string, int) {
 	})
 }
 
+// describedCheck is what `fitness list --json` shows of a check's own
+// metadata, and the note when it gave none.
+type describedCheck struct {
+	Name    string `json:"name"`
+	Scope   string `json:"scope"`
+	Profile string `json:"profile"`
+	Note    string `json:"note"`
+}
+
+// describingRepo is a repo, with more in its config, whose own check
+// house-rule runs answer to describe itself. Under env, asked counts the asks.
+func describingRepo(t *testing.T, more, answer string) (repo string, env []string, asked func() int) {
+	t.Helper()
+	asks := filepath.Join(t.TempDir(), "asks")
+	repo = example(t, "happyRepo", map[string]string{
+		".fitnessrc.json": `{"localChecks": "checks"` + more + "}\n",
+		"checks/fitness-check-house-rule": "#!/bin/sh\nif [ \"$1\" = --describe ]; then\n  echo asked >>\"$HOUSE_RULE_ASKS\"\n" + answer +
+			"\n  exit 0\nfi\necho '" + passing + "'\n",
+	})
+	return repo, []string{"HOUSE_RULE_ASKS=" + asks}, func() int {
+		t.Helper()
+		raw, err := os.ReadFile(asks)
+		if os.IsNotExist(err) {
+			return 0
+		}
+		mustDo(t, err)
+		return strings.Count(string(raw), "\n")
+	}
+}
+
 // promptsTimeOut asserts a check that turns git prompts back on stops red at
 // the fast total, and its waiting tool is stopped.
 func promptsTimeOut(t *testing.T) {
