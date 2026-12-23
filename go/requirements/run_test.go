@@ -972,7 +972,7 @@ func listRow(out, check string) string {
 // profile, and a summary.
 func described(row string) bool {
 	fields := append(strings.Fields(row), "-", "-", "-", "-", "-", "-")
-	kinds := map[string]bool{"fast universal": true, "fast house": true, "tests universal": true, "tests house": true}
+	kinds := map[string]bool{"fast universal": true, "fast local": true, "tests universal": true, "tests local": true}
 	return fields[1] != "-" && kinds[fields[2]+" "+fields[3]] && fields[5] != "-"
 }
 

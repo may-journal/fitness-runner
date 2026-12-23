@@ -9,6 +9,7 @@
 #                                    --out=<file> [--test=<command>] [--timeout=<duration>]
 #                                    [-- <fitness args>]
 #        sh scripts/bug-set.sh rollup <score file>...
+#        sh scripts/bug-set.sh publish --pr=<link> --commit=<full ID> <score file>...
 
 # qualify counts a repo's fix and revert PRs and fails below the 20 a bug set needs.
 #        --repo=<owner/name> counts in a clone with no file contents, --root=<clone> in a local one.
@@ -31,6 +32,9 @@
 
 # rollup prints the score files it names summed per check, naming no repo, PR or commit.
 #        It refuses files of another version or of more than one fitness build.
+
+# publish shows that rollup on the pull request --pr links, as its eval-scores artifact.
+#        --commit is the commit whose fitness build was scored; a repo without artifacts gets a comment.
 
 # Run it from a fitness-runner checkout with --root at the repo. It writes --set and --out
 # wherever they name, and no repo commits either file.

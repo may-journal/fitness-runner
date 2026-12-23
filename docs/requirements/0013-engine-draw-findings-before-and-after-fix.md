@@ -32,8 +32,8 @@ failed checks with findings
          1. THEN it draws the check's page into the reports
          2. THEN the job summary names the page beside the reports link
 4. Links each failed check's page from the pull request
-   1. GIVEN Developer has a pull request whose CI kept findings pages
+   1. GIVEN Developer has a pull request whose CI kept findings pages it could not publish
       1. WHEN the fitness-reports action runs
          1. THEN one comment links each failed check's page once
-         2. THEN a later run edits that comment in place
+         2. THEN a later run that finishes its checks edits that comment in place
          3. THEN a run with no page posts no comment

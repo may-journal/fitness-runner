@@ -1,7 +1,8 @@
 name: Retain Fitness reports
 description: >-
   Keep a job's complete Fitness reports and performance record as artifacts,
-  and link the reports from the job summary. Annotate a failure that Fitness
+  and link the reports from the job summary. Publish its findings on the pull
+  request. Annotate a failure that Fitness
   left without one. Run it with if always() after the job's Fitness steps.
 inputs:
   job-status:
@@ -16,7 +17,7 @@ inputs:
     required: false
     default: fitness
   github-token:
-    description: A token that may comment on the pull request, to link each failed check's findings page from one PR comment. Empty posts no comment.
+    description: A token with pull-requests write, to publish the findings page on the pull request. One with less leaves the page in the reports. Empty publishes nothing.
     required: false
     default: ''
 runs:
@@ -65,12 +66,25 @@ runs:
         path: ${{ runner.temp }}/fitness-reports/
         if-no-files-found: ignore
         retention-days: 7
-    # Each of the first five findings pages is also its own artifact, so the
-    # PR comment links it straight. A composite action cannot loop, so the
-    # steps are capped; later pages stay in the reports artifact.
+    # COMMIT is the head commit, since GITHUB_SHA names a merge commit. A
+    # refusal or a bundle without this command never fails the job.
+    - name: Publish the findings on the pull request
+      if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository && inputs.github-token != '' }}
+      continue-on-error: true
+      uses: $/.github/actions/fitness-ci
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        COMMIT: ${{ github.event.pull_request.head.sha }}
+        JOB_STATUS: ${{ inputs.job-status }}
+      with:
+        command: publish-findings
+    # With no published page, each of the first five findings pages is its own
+    # artifact, which the PR comment links. A composite action cannot loop, so
+    # the steps are capped and later pages stay in the reports artifact.
     - name: Keep findings page 1
       id: page-1
-      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_1 != '' }}
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_1 != '' && env.FITNESS_FINDINGS_URL == '' }}
       uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_1 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
@@ -78,7 +92,7 @@ runs:
         retention-days: 7
     - name: Keep findings page 2
       id: page-2
-      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_2 != '' }}
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_2 != '' && env.FITNESS_FINDINGS_URL == '' }}
       uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_2 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
@@ -86,7 +100,7 @@ runs:
         retention-days: 7
     - name: Keep findings page 3
       id: page-3
-      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_3 != '' }}
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_3 != '' && env.FITNESS_FINDINGS_URL == '' }}
       uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_3 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
@@ -94,7 +108,7 @@ runs:
         retention-days: 7
     - name: Keep findings page 4
       id: page-4
-      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_4 != '' }}
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_4 != '' && env.FITNESS_FINDINGS_URL == '' }}
       uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_4 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
@@ -102,13 +116,13 @@ runs:
         retention-days: 7
     - name: Keep findings page 5
       id: page-5
-      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_5 != '' }}
+      if: ${{ always() && env.FITNESS_FINDINGS_PAGE_5 != '' && env.FITNESS_FINDINGS_URL == '' }}
       uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
       with:
         name: fitness-findings-${{ env.FITNESS_FINDINGS_PAGE_5 }}-${{ github.job }}-${{ steps.name.outputs.suffix }}
         path: ${{ runner.temp }}/fitness-reports/findings/${{ env.FITNESS_FINDINGS_PAGE_5 }}.html
         retention-days: 7
-    # One PR comment links each page, edited in place on later runs.
+    # One PR comment links each unpublished page, edited in place on later runs.
     # A fork's PR gets a read-only token, so it gets no comment.
     - name: Link the findings pages from the pull request
       if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository && inputs.github-token != '' }}
@@ -117,6 +131,8 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         BOT: github-actions[bot]
         PR: ${{ github.event.pull_request.number }}
+        COMMIT: ${{ github.event.pull_request.head.sha }}
+        JOB_STATUS: ${{ inputs.job-status }}
         REPORTS_URL: ${{ steps.reports.outputs.artifact-url }}
         FINDINGS_PAGE_URL_1: ${{ steps.page-1.outputs.artifact-url }}
         FINDINGS_PAGE_URL_2: ${{ steps.page-2.outputs.artifact-url }}
