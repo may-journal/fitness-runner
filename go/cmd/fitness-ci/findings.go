@@ -1,24 +1,23 @@
 package main
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"strings"
 
 	"github.com/may-journal/fitness-runner/go/pkg/actions"
+	"github.com/may-journal/fitness-runner/go/pkg/prartifact"
 )
 
 func init() {
 	register("comment-findings-pages", "Post or edit the job's comment on pull request PR linking each findings page, from the artifact links in FINDINGS_PAGE_URL_1 on.", nil, commentFindingsPages)
 }
 
-// findingsMarker ends the job's findings pages comment on a PR. A later run
-// of the job edits it, and two jobs never overwrite each other's.
+// findingsMarker ends the job's findings pages comment on a PR, so a later run
+// of the job edits it. It leaves out FITNESS_REPORT_ID, which changes each run.
 func findingsMarker() string {
-	job := env("GITHUB_JOB")
-	if id := env("FITNESS_REPORT_ID"); id != "" {
-		job += "-" + id
-	}
-	return "<!-- fitness:findings-pages:" + job + " -->"
+	return "<!-- fitness:findings-pages:" + env("GITHUB_JOB") + " -->"
 }
 
 // findingsPage prefixes the env variables naming the pages kept as their own
@@ -41,30 +40,70 @@ func nameFindingsPages(drawn []string) error {
 }
 
 // commentFindingsPages links each failed check's page from one PR comment,
-// and only warns when GitHub refuses it.
+// and only warns when GitHub refuses it. A run with no page that did not
+// finish clean has nothing to say.
 func commentFindingsPages(actions.Step, []string) error {
-	if pr := env("PR"); pr != "" && linkFindingsPages(pr, strings.Fields(env(findingsPages))) != nil {
+	pr, pages := env("PR"), strings.Fields(env(findingsPages))
+	if pr == "" || len(pages) == 0 && !finishedClean() {
+		return nil
+	}
+	if linkFindingsPages(pr, pages) != nil {
 		actions.Warning("GitHub refused the findings pages comment; its answer is above.")
 	}
 	return nil
 }
 
-// linkFindingsPages writes PR pr's comment for pages. With no page it posts
-// none, but rewrites an earlier one so its links never outlive the findings.
+// linkFindingsPages writes PR pr's comment for pages. With no page, or a
+// published one, it only rewrites an earlier comment, so no link outlives them.
 func linkFindingsPages(pr string, pages []string) error {
-	marker := findingsMarker()
+	marker, text := findingsMarker(), publishedComment(env(findingsURL))
+	quiet := len(pages) == 0 || text != ""
 	id, err := noteID(pr, marker)
-	if err != nil || len(pages) == 0 && id == "" {
+	if err != nil || quiet && id == "" {
 		return err
 	}
-	return writeNote(pr, id, findingsComment(pages, env("REPORTS_URL")), marker)
+	return writeNewestNote(pr, id, cmp.Or(text, findingsComment(pages, env("REPORTS_URL"))), marker)
+}
+
+// writeNewestNote writes the note unless pr has moved past COMMIT, as
+// publishNewest does. An older action names no COMMIT, so its note is written.
+func writeNewestNote(pr, id, text, marker string) error {
+	if commit := env("COMMIT"); commit != "" {
+		newest, err := isNewest(pr, commit)
+		// A token that cannot read the PR still posts a first note, which
+		// hides no newer one.
+		if unread := err != nil && id == ""; !newest && !unread {
+			return err
+		}
+	}
+	return writeNote(pr, id, text, marker)
+}
+
+// isNewest is isHead for the pull request numbered pr in this repo.
+func isNewest(pr, commit string) (bool, error) {
+	ctx, stop := context.WithTimeout(context.Background(), publishLimit)
+	defer stop()
+	parsed, err := prartifact.ParsePR(pr, env("GITHUB_REPOSITORY"))
+	if err != nil {
+		return false, err
+	}
+	return isHead(ctx, parsed, commit)
+}
+
+// publishedComment points an earlier comment at the published page, or is ""
+// when no page is.
+func publishedComment(page string) string {
+	if page == "" {
+		return ""
+	}
+	return "**Fitness findings pages**\n\nThe latest run's findings are on [this pull request's findings page](" + page + ")."
 }
 
 // findingsComment lists each page with its link, collapsed like the speed
 // comment.
 func findingsComment(pages []string, reports string) string {
 	if len(pages) == 0 {
-		return "**Fitness findings pages**\n\nThe latest run drew no findings page."
+		return "**Fitness findings pages**\n\n" + noFindings(env("COMMIT"))
 	}
 	var rows strings.Builder
 	for i, name := range pages {

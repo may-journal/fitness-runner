@@ -13,7 +13,7 @@ jobs:
     # Observed max 56s on 2026-11-02. A pull request's two scans share the
     # run's 450s test total, so the suite and its setup fit.
     timeout-minutes: 10
-    # The reports step comments the findings pages on the pull request.
+    # The reports step publishes the findings on the pull request.
     permissions:
       actions: read
       checks: read

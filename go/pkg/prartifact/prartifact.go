@@ -216,6 +216,25 @@ func list(ctx context.Context, pr PR, commit string) ([]Artifact, error) {
 	return all, nil
 }
 
+// Own returns the signed-in account's artifact named name on pr at its newest
+// version, without its body. It returns false when there is none.
+func Own(ctx context.Context, pr PR, name string) (Artifact, bool, error) {
+	all, err := List(ctx, pr)
+	all = slices.DeleteFunc(all, func(a Artifact) bool { return a.Name != name })
+	if err != nil || len(all) == 0 {
+		return Artifact{}, false, err
+	}
+	author, err := viewer(ctx)
+	if err != nil {
+		return Artifact{}, false, fmt.Errorf("reading the signed-in account: %w", err)
+	}
+	i := slices.IndexFunc(all, func(a Artifact) bool { return wrote(author, a.Creator.Login) })
+	if i < 0 {
+		return Artifact{}, false, nil
+	}
+	return all[i], true, nil
+}
+
 // Read returns the newest version of author's artifact named name on pr, with
 // its body, and false when there is none. Each account has its own artifact of
 // a name, so an empty author takes the one any account updated last.

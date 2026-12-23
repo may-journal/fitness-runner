@@ -122,11 +122,11 @@ func Test0013_4(t *testing.T) {
 				t.Errorf("want comment 7 edited with the new link and nothing posted, got gh calls %q", run.rp.calls("gh"))
 			}
 		}},
-		{"0013.4.2 a later run that drew no page edits the comment to say so, dropping the old links", func(t *testing.T) {
+		{"0013.4.2 a later clean run edits the comment to say so, dropping the old links", func(t *testing.T) {
 			t.Parallel()
-			run := commentPages(t, "", nil, "**Fitness findings pages**\n\n[findings page](https://example.com/a/9)\n\n<!-- fitness:findings-pages:fitness -->")
+			run := commentPages(t, "", nil, "**Fitness findings pages**\n\n[findings page](https://example.com/a/9)\n\n<!-- fitness:findings-pages:fitness -->", "RUNNER_TEMP="+judgedJob(t, greenRecord))
 			sees(t, run.out, run.code, 0)
-			if !run.rp.called("gh", "-X PATCH "+issuesAutoMerge+"/comments/7 -f body=**Fitness findings pages**\\n\\nThe latest run drew no findings page.") ||
+			if !run.rp.called("gh", "-X PATCH "+issuesAutoMerge+"/comments/7 -f body=**Fitness findings pages**\\n\\nThis commit has no findings from the fitness job.") ||
 				run.rp.called("gh", "-f body=**Fitness findings pages**\\n\\n[findings page]") || postedOnAutoMerge(run.rp, 2) != "" {
 				t.Errorf("want comment 7 edited to drop its links and nothing posted, got gh calls %q", run.rp.calls("gh"))
 			}
@@ -152,9 +152,10 @@ func linkedOnce(t *testing.T, posted, check, link string) {
 }
 
 // commentPages runs comment-findings-pages in job fitness on PR 2 for the
-// named pages and each one's artifact link. GitHub lists note as the PR's
-// comment 7, or none when it is empty.
-func commentPages(t *testing.T, pages string, urls []string, note string) ciRun {
+// named pages, each one's artifact link and extra environment. GitHub lists
+// note as the PR's comment 7, or none when it is empty, and pageHead as its
+// head.
+func commentPages(t *testing.T, pages string, urls []string, note string, extra ...string) ciRun {
 	t.Helper()
 	listed := []response{{Match: []string{issuesAutoMerge + "/2/comments --paginate"}}}
 	if note != "" {
@@ -163,12 +164,13 @@ func commentPages(t *testing.T, pages string, urls []string, note string) ciRun 
 			{Match: []string{issuesAutoMerge + "/comments/7 --jq .body"}, Stdout: note + "\n"},
 		}
 	}
-	env := []string{"PR=2", "GITHUB_JOB=fitness", "BOT=github-actions[bot]", "GH_TOKEN=token", "REPORTS_URL=https://example.com/reports", "FITNESS_FINDINGS_PAGES=" + pages}
+	env := []string{"PR=2", "GITHUB_JOB=fitness", "FITNESS_REPORT_ID=random", "BOT=github-actions[bot]", "GH_TOKEN=token", "REPORTS_URL=https://example.com/reports", "FITNESS_FINDINGS_PAGES=" + pages}
+	env = append(env, extra...)
 	for i, url := range urls {
 		env = append(env, "FINDINGS_PAGE_URL_"+strconv.Itoa(i+1)+"="+url)
 	}
 	return runFitnessCI(t, ciStep{file: "fitness-reports", command: "comment-findings-pages", env: env,
-		saved: map[string][]response{"gh": append(listed, response{Match: []string{"api "}})}})
+		saved: map[string][]response{"gh": append(listed, response{Match: []string{"/pulls/2"}, Stdout: pageLook.Stdout}, response{Match: []string{"api "}})}})
 }
 
 // findingsCIRun runs draw-findings-pages over a record where readme-dedupe
