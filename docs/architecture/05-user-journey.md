@@ -73,7 +73,7 @@ flowchart TB
         router[(24 Route each event<br/>Req 0177)]:::system
         proven[(27 Prove who published a release<br/>Req 0023)]:::system
         pages[28 Keep PR pages<br/>Req 0178]:::screen
-        notes[(29 Point status notes to the page<br/>Req 0179)]:::system
+        notes[(29 Comment only to answer a person<br/>Req 0179)]:::system
         published[30 Publish findings per commit<br/>Req 0180]:::screen
     end
 
@@ -174,7 +174,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 26  | An org's own source settings, from its org variables.         | Action    | Another org runs its own builds with nothing of ours to patch.     |
 | 27  | An attest job that signs each published file before installs run it. | System | A swapped download never runs, since GitHub proves its publisher. |
 | 28  | A PR's own pages, its status from the router too.           | Screen    | A reviewer reads one current page, not a trail of comments.        |
-| 29  | `comment-check` on an agent's status note.                   | System    | Fitness writes the status, so comments hold what a person must read. |
+| 29  | The hook and `comment-check` on an agent's PR comment.       | System    | A PR's conversation holds what people say and the answers to them. |
 | 30  | A commit's findings and eval scores on its PR.                | Screen    | A reviewer opens them with no zip to download.                     |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
@@ -204,5 +204,5 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | Z   | A doc holds a section its template lacks.                     | Connector | The refusal names the line, so nobody adds freeform pages.         |
 | AA  | The developer works in another org.                           | Connector | Its settings point every install at its own repos.                 |
 | BB  | A PR's state changes on GitHub.                              | Connector | Its status replaces the last one, so nobody reads an old state.    |
-| CC  | An agent posts a status note as a comment.                  | Connector | The reply says fitness writes the status by itself.               |
+| CC  | An agent comments on a PR and no person spoke last.         | Connector | The refusal says to use the review thread or the PR body.         |
 | DD  | A fitness job on a PR sets findings.                         | Connector | The page is tied to the commit judged, so it never misleads.       |

@@ -577,10 +577,12 @@ func hookCopies(t *testing.T, repo string, event map[string]any) (outs [2]string
 	return outs, codes
 }
 
-// hookEnv is the user's environment with the fitness cache folder cache.
+// hookEnv is the user's environment with the fitness cache folder cache. Its
+// GitHub holds no config and no org policy.
 func hookEnv(t *testing.T, cache string) []string {
 	t.Helper()
-	return append(userEnv(), "FITNESS_CACHE_DIR="+cache)
+	none := standIn(t, map[string][]response{"gh": {{Match: []string{"/contents/"}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1}}})
+	return slices.Concat(userEnv(), none.env, []string{"FITNESS_CACHE_DIR=" + cache})
 }
 
 // onlyJSON asserts out is empty or one JSON object and nothing else.

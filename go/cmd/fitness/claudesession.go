@@ -292,6 +292,15 @@ func verdictFor(event, reason string) any {
 	return map[string]string{"decision": "block", "reason": reason}
 }
 
+// warningFor is the JSON that shows a warning to Claude and to the person,
+// and leaves the call to the usual permissions.
+func warningFor(event, warning string) any {
+	return map[string]any{
+		"systemMessage":      warning,
+		"hookSpecificOutput": map[string]string{"hookEventName": event, "additionalContext": warning},
+	}
+}
+
 // logHookEvent records a judged or failed event, or the session's total when
 // it ends. The log is best effort: a failure to write it never fails the hook.
 func logHookEvent(in claudeHookInput, result hookResult, judgeErr error, took time.Duration) {

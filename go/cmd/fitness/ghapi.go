@@ -56,7 +56,7 @@ func apiPost(args []shellWord, call ghCall) (ghPost, bool) {
 	}
 	parts, posts := api.parts()
 	parts = slices.DeleteFunc(parts, emptyPart)
-	return ghPost{checks: metadata.CommentChecks, repo: endpointRepo(api.endpoint), parts: parts}, posts && len(parts) > 0
+	return ghPost{checks: metadata.CommentChecks, repo: endpointRepo(api.endpoint), parts: parts, talk: api.talk()}, posts && len(parts) > 0
 }
 
 // endpointRepo is the owner/repo a REST endpoint names, or "" for the
