@@ -145,7 +145,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -254,9 +253,6 @@ type resolved struct {
 	// describeErr says why --describe gave no metadata; the check still
 	// runs with defaults and its row carries this as info.
 	describeErr string
-	// overran says the handshake ran past its budget, so a compiled check
-	// gets one more try once the crowd of handshakes is done.
-	overran bool
 	// needs says why this fitness is too old for the check's minFitness,
 	// which stops a run before any check starts.
 	needs string
@@ -988,7 +984,7 @@ func resolveSingle(spec string) ([]resolved, error) {
 var errNotInstalled = errors.New("Check binary not installed")
 
 // resolveList resolves each name in order through describeAll, finding every
-// binary first. A compiled check whose handshake overran gets a retry.
+// binary first.
 func resolveList(names []string) ([]resolved, error) {
 	prebuild(names)
 	progs := make([]checkkit.Program, len(names))
@@ -1002,47 +998,13 @@ func resolveList(names []string) ([]resolved, error) {
 		}
 		progs[i] = prog
 	}
-	checks := describeAll(names, progs)
-	if len(checks) > 1 {
-		retryOverran(checks)
-	}
-	return checks, nil
-}
-
-// retryOverran reruns side by side the handshake of each compiled check that overran.
-// A script never gets a retry, since an overrun means it ignores --describe.
-func retryOverran(checks []resolved) {
-	var again []int
-	for i, c := range checks {
-		if c.overran && !isScript(c.prog.Path) {
-			again = append(again, i)
-		}
-	}
-	retried := par.Map(len(again), len(again), func(k int) resolved {
-		return describeCheck(checks[again[k]].name, checks[again[k]].prog)
-	})
-	for k, i := range again {
-		checks[i] = retried[k]
-	}
-}
-
-// isScript reports whether bin starts with a #! line, as a local check
-// script does; an unreadable file counts as one, so it is never retried.
-func isScript(bin string) bool {
-	f, err := os.Open(bin)
-	if err != nil {
-		return true
-	}
-	defer f.Close()
-	head := make([]byte, 2)
-	n, _ := io.ReadFull(f, head)
-	return n < 2 || string(head) == "#!"
+	return describeAll(names, progs), nil
 }
 
 // describeCheck runs one check's --describe handshake.
 func describeCheck(name string, prog checkkit.Program) resolved {
-	desc, describeErr, overran := describe(prog)
-	r := asLocal(resolved{name: name, prog: prog, desc: desc, describeErr: describeErr, overran: overran})
+	desc, describeErr := describe(prog)
+	r := asLocal(resolved{name: name, prog: prog, desc: desc, describeErr: describeErr})
 	if describeErr == "" {
 		r.needs = cmp.Or(r.needs, protocolMismatch(name, desc), unhonored(name, desc))
 	}
@@ -1117,33 +1079,51 @@ func describeBuiltin(name string, prog checkkit.Program) (resolved, bool) {
 // describeFailed starts the info note of a check that gave no metadata.
 const describeFailed = "--describe gave no metadata, so the check ran with defaults: "
 
-// describe asks a program once per process for its metadata, or gives a note.
-// overran reports a handshake its short budget killed.
-func describe(prog checkkit.Program) (d checkkit.Describe, note string, overran bool) {
+// describeLimit is how long a check has to answer --describe. A busy machine
+// can hold a sound check past it, so one more try has describeAgainLimit.
+const (
+	describeLimit      = 2 * time.Second
+	describeAgainLimit = 10 * time.Second
+)
+
+// describe gives a program's metadata, or a note saying why it has none. It
+// asks the program once per process.
+func describe(prog checkkit.Program) (d checkkit.Describe, note string) {
 	if d, ok := bundledDescribe(prog); ok {
-		return d, "", false
+		return d, ""
 	}
-	key := prog.Path + "\x00" + prog.Name
-	if saved, ok := handshakes.Load(key); ok {
-		return saved.(checkkit.Describe), "", false
-	}
-	line, note, overran := describeLine(prog)
-	if note != "" {
-		return d, note, overran
-	}
-	if err := json.Unmarshal(line, &d); err != nil {
-		return checkkit.Describe{}, describeFailed + err.Error(), false
-	}
-	handshakes.Store(key, d)
-	return d, "", false
+	asked, _ := handshakes.LoadOrStore(prog.Path+"\x00"+prog.Name, sync.OnceValues(func() (checkkit.Describe, string) {
+		return askDescribe(prog)
+	}))
+	return asked.(func() (checkkit.Describe, string))()
 }
 
-// handshakes holds each answer this process read, by program path and name.
+// handshakes holds each program's one handshake, answered or not, by path
+// and name.
 var handshakes sync.Map
 
-// describeLine is the line prog prints for --describe. note says why it
-// gave none.
-func describeLine(prog checkkit.Program) (line []byte, note string, overran bool) {
+// askDescribe runs prog's handshake, once more when the first ran past its
+// limit. A program that fails is not asked again.
+func askDescribe(prog checkkit.Program) (d checkkit.Describe, note string) {
+	line, why, overran := describeLine(prog, describeLimit)
+	if overran {
+		line, why, overran = describeLine(prog, describeAgainLimit)
+	}
+	if overran {
+		why = fmt.Sprintf("it ran past %s, then past %s when asked again", describeLimit, describeAgainLimit)
+	}
+	if why != "" {
+		return d, describeFailed + why
+	}
+	if err := json.Unmarshal(line, &d); err != nil {
+		return checkkit.Describe{}, describeFailed + err.Error()
+	}
+	return d, ""
+}
+
+// describeLine is the line prog prints for --describe within limit. why says
+// how prog failed, and overran that limit stopped it.
+func describeLine(prog checkkit.Program, limit time.Duration) (line []byte, why string, overran bool) {
 	var stdout bytes.Buffer
 	cmd, err := checkkit.Start(func() *exec.Cmd {
 		cmd := prog.Command("--describe")
@@ -1153,27 +1133,39 @@ func describeLine(prog checkkit.Program) (line []byte, note string, overran bool
 		return cmd
 	})
 	if err != nil {
-		return nil, describeFailed + err.Error(), false
+		return nil, err.Error(), false
 	}
-	if ok, overran := waitDescribe(cmd); !ok {
-		return nil, describeFailed + "it failed or ran past 2s", overran
+	overran, err = waitWithin(cmd, limit)
+	if overran {
+		return nil, "", true
+	}
+	if err != nil {
+		return nil, failedWith(err), false
 	}
 	return checkkit.LastJSONLine(stdout.Bytes()), "", false
 }
 
-// waitDescribe waits for the handshake to exit cleanly within its short
-// budget, killing the process group on overrun. ok false means no usable
-// output, and overran says the budget ran out.
-func waitDescribe(cmd *exec.Cmd) (ok, overran bool) {
+// failedWith says how a program that ended with err failed: its exit code,
+// or the signal that ended it.
+func failedWith(err error) string {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.Exited() {
+		return fmt.Sprintf("it failed with exit code %d", exit.ExitCode())
+	}
+	return fmt.Sprintf("it failed: %v", err)
+}
+
+// waitWithin waits for cmd to end and returns its error. Past limit it kills
+// cmd's process group and reports the overrun.
+func waitWithin(cmd *exec.Cmd, limit time.Duration) (overran bool, err error) {
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {
 	case err := <-done:
-		return err == nil, false
-	case <-time.After(2 * time.Second):
+		return false, err
+	case <-time.After(limit):
 		killGroup(cmd.Process.Pid, syscall.SIGKILL)
-		<-done
-		return false, true
+		return true, <-done
 	}
 }
 

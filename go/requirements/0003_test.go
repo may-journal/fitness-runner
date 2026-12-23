@@ -117,6 +117,38 @@ func Test0003_1(t *testing.T) {
 				t.Errorf("a check whose file stays busy must not run:\n%s", out)
 			}
 		}},
+		{"a check that takes three seconds to describe itself", func(t *testing.T) {
+			t.Parallel()
+			repo, env, _ := describingRepo(t, "", "sleep 3\necho '{\"name\": \"house-rule\", \"scope\": \"files\", \"profile\": \"local\"}'")
+			var listed []describedCheck
+			stdoutWith(t, repo, env, &listed, "list", "--json")
+			seesEntry(t, listed, describedCheck{Name: "house-rule", Scope: "files", Profile: "local"})
+		}},
+		{"a check that never describes itself, in a repo that chooses its profiles", func(t *testing.T) {
+			t.Parallel()
+			repo, env, asked := describingRepo(t, `, "profiles": ["universal"]`, "exec /bin/sleep 60")
+			out, code := fitness(t, repo, env)
+			sees(t, out, code, 0, "--describe gave no metadata, so the check ran with defaults: it ran past 2s, then past 10s when asked again")
+			if !strings.Contains(row(out, "house-rule"), "info") {
+				t.Errorf("a check that never describes itself must still run and show info, got row %q", row(out, "house-rule"))
+			}
+			// A busy machine may stop the first try before it counts itself.
+			if n := asked(); n < 1 || n > 2 {
+				t.Errorf("the check must be asked twice and no more, was asked %d times:\n%s", n, out)
+			}
+		}},
+		{"a check whose describe handshake exits 3, in a repo that chooses its profiles", func(t *testing.T) {
+			t.Parallel()
+			repo, env, asked := describingRepo(t, `, "profiles": ["universal"]`, "exit 3")
+			out, code := fitness(t, repo, env)
+			sees(t, out, code, 0, "--describe gave no metadata, so the check ran with defaults: it failed with exit code 3")
+			if strings.Contains(out, "ran past") {
+				t.Errorf("the note of a check that failed must not say it ran past the limit:\n%s", out)
+			}
+			if n := asked(); n != 1 {
+				t.Errorf("a check that fails must be asked once, was asked %d times:\n%s", n, out)
+			}
+		}},
 	}.run(t)
 }
 

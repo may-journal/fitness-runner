@@ -7,6 +7,7 @@ import (
 
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/conf"
+	"github.com/may-journal/fitness-runner/go/pkg/par"
 )
 
 // knownProfiles are the profiles a config may pick.
@@ -65,6 +66,19 @@ func profiledSuite(suite []string, checks []resolved, profiles []string) []strin
 	return slices.DeleteFunc(slices.Clone(suite), func(name string) bool { return why[name] != "" })
 }
 
+// insideProfiles is names without the checks profiles leave out. It asks the
+// checks side by side, so several slow ones wait together.
+func insideProfiles(names, profiles []string) []string {
+	out := par.Map(len(names), len(names), func(i int) bool { return profiledOut(names[i], profiles) })
+	kept := make([]string, 0, len(names))
+	for i, name := range names {
+		if !out[i] {
+			kept = append(kept, name)
+		}
+	}
+	return kept
+}
+
 // profileWhy says why profiles leave out check name, or "" when they run
 // it. A check with no program, or a failed handshake, stays in, so its
 // lookup reports why it cannot run.
@@ -72,11 +86,11 @@ func profileWhy(name string, profiles []string) string {
 	if len(profiles) == 0 {
 		return ""
 	}
-	program, err := findCheckBinary(name)
+	program, err := programOf(name)
 	if err != nil {
 		return ""
 	}
-	desc, note, _ := describe(program)
+	desc, note := describe(program)
 	if note != "" {
 		return ""
 	}

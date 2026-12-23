@@ -324,7 +324,7 @@ func suiteChecks(cfg *conf.Config, options selection.Options) ([]string, error) 
 		names = checkCatalog()
 	}
 	names, err = repoChecks(cfg, policy, names)
-	return slices.DeleteFunc(names, func(name string) bool { return profiledOut(name, profilesOf(cfg)) }), err
+	return insideProfiles(names, profilesOf(cfg)), err
 }
 
 // checkStates lists every known check, the ignored ones last, with whether
