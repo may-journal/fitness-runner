@@ -26,6 +26,7 @@ type eventComment struct {
 	Body      string `json:"body"`
 	URL       string `json:"html_url"`
 	InReplyTo int64  `json:"in_reply_to_id"`
+	CreatedAt string `json:"created_at"`
 	User      struct {
 		Login string `json:"login"`
 	} `json:"user"`
@@ -137,7 +138,7 @@ func oneComment(ev ghEvent) ([]target, error) {
 	}
 	c := ev.Comment
 	return []target{aftereffect.CommentTarget(parent.Number, c.Body, aftereffect.Comment{
-		ID: c.ID, Author: c.User.Login, URL: c.URL, Review: parent == ev.PullRequest, Root: c.InReplyTo,
+		ID: c.ID, Author: c.User.Login, URL: c.URL, Review: parent == ev.PullRequest, Root: c.InReplyTo, CreatedAt: c.CreatedAt,
 	})}, nil
 }
 

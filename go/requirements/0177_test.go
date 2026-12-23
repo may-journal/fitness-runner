@@ -26,20 +26,31 @@ func Test0177_1(t *testing.T) {
 				{"a closed issue, which also rejudges its Epic", routerEvent("issues", "closed", nil), []string{"issue-check", "close-check"}},
 				{"a new comment", routerEvent("issue_comment", "created", nil), []string{"comment-check"}},
 				{"an edited comment", routerEvent("issue_comment", "edited", nil), []string{"comment-check"}},
-				{"an edited review comment", routerEvent("pull_request_review_comment", "edited", nil), []string{"comment-check"}},
-				{"a comment review", routerReview("commented", repoPR), []string{"comment-check"}},
-				{"an approval, which also merges a native stack", routerReview("approved", repoPR), []string{"comment-check", "auto-merge"}},
+				{"an edited review comment", routerReviewComment("edited", repoPR), []string{"comment-check", "pr-status"}},
+				{"a deleted review comment", routerReviewComment("deleted", repoPR), []string{"pr-status"}},
+				{"an edited review comment on a fork's PR", routerReviewComment("edited", "someone/example"), []string{"comment-check"}},
+				{"a comment review", routerReview("commented", repoPR), []string{"comment-check", "pr-status"}},
+				{"an approval, which also merges a native stack", routerReview("approved", repoPR), []string{"comment-check", "auto-merge", "pr-status"}},
 				{"an approval of a fork's PR", routerReview("approved", "someone/example"), []string{"comment-check"}},
-				{"a review requesting changes", routerReview("changes_requested", repoPR), []string{"comment-check"}},
-				{"a draft marked ready", routerPull("ready_for_review", "main", repoPR, nil), []string{"auto-merge"}},
+				{"a review requesting changes", routerReview("changes_requested", repoPR), []string{"comment-check", "pr-status"}},
+				{"a dismissed approval", routerDismissal(repoPR), []string{"pr-status"}},
+				{"a dismissed approval of a fork's PR", routerDismissal("someone/example"), nil},
+				{"a draft marked ready", routerPull("ready_for_review", "main", repoPR, nil), []string{"auto-merge", "pr-status"}},
+				{"a PR put back in draft", routerPull("converted_to_draft", "main", repoPR, nil), []string{"pr-status"}},
+				{"a stacked PR put back in draft", routerPull("converted_to_draft", "photos-grid", repoPR, nil), []string{"pr-status"}},
+				{"a closed stacked PR", routerPull("closed", "photos-grid", repoPR, nil), []string{"pr-status"}},
 				{"a fork's draft marked ready", routerPull("ready_for_review", "main", "someone/example", nil), nil},
-				{"a PR GitHub moved onto main", routerPull("edited", "main", repoPR, map[string]string{"changes.base": "photos-grid"}), []string{"auto-merge"}},
-				{"a stacked PR moved onto another branch", routerPull("edited", "photos-list", repoPR, map[string]string{"changes.base": "photos-grid"}), []string{"org-fitness"}},
-				{"a PR whose body changed", routerPull("edited", "main", repoPR, nil), nil},
-				{"a push to a PR into main", routerPull("synchronize", "main", repoPR, nil), nil},
-				{"a push to a stacked PR", routerPull("synchronize", "photos-grid", repoPR, nil), []string{"org-fitness"}},
-				{"an edit to a stacked PR", routerPull("edited", "photos-grid", repoPR, nil), []string{"org-fitness"}},
+				{"a PR GitHub moved onto main", routerPull("edited", "main", repoPR, map[string]string{"changes.base": "photos-grid"}), []string{"auto-merge", "pr-status"}},
+				{"a stacked PR moved onto another branch", routerPull("edited", "photos-list", repoPR, map[string]string{"changes.base": "photos-grid"}), []string{"org-fitness", "pr-status", "pr-status-suite"}},
+				{"a PR whose body changed", routerPull("edited", "main", repoPR, nil), []string{"pr-status"}},
+				{"a push to a PR into main", routerPull("synchronize", "main", repoPR, nil), []string{"pr-status"}},
+				{"a push to a fork's PR", routerPull("synchronize", "main", "someone/example", nil), nil},
+				{"a push to a stacked PR", routerPull("synchronize", "photos-grid", repoPR, nil), []string{"org-fitness", "pr-status", "pr-status-suite"}},
+				{"an edit to a stacked PR", routerPull("edited", "photos-grid", repoPR, nil), []string{"org-fitness", "pr-status", "pr-status-suite"}},
 				{"a new Dependabot PR", routerPull("opened", "main", repoPR, map[string]string{"pull_request.user.login": "dependabot[bot]"}), []string{"dependabot-pr", "dependabot-approve"}},
+				{"a closed Dependabot PR", routerPull("closed", "main", repoPR, map[string]string{"pull_request.user.login": "dependabot[bot]"}), nil},
+				{"the end of a run on a PR, a fork's too", routerEvent("workflow_run", "completed", map[string]string{"workflow_run.event": "pull_request"}), []string{"pr-status"}},
+				{"the end of a run on a push", routerEvent("workflow_run", "completed", map[string]string{"workflow_run.event": "push"}), nil},
 				{"an issue sweep", routerEvent("workflow_dispatch", "", map[string]string{"inputs.check": "issue-check"}), []string{"issue-check"}},
 				{"a comment sweep", routerEvent("workflow_dispatch", "", map[string]string{"inputs.check": "comment-check"}), []string{"comment-check"}},
 			} {
@@ -66,12 +77,35 @@ func Test0177_1(t *testing.T) {
 				}
 			}
 		}},
-		{"a router run on an issue event that passed", func(t *testing.T) {
+		{"the jobs that write a PR's status", func(t *testing.T) {
 			t.Parallel()
-			run := map[string]string{"event_name": "workflow_run", "workflow_run.event": "issues", "workflow_run.conclusion": "success", "action": "completed",
-				"pull_request.state": "", "pull_request.draft": "", "pull_request.auto_merge": ""}
-			if runsAutoMerge(t, run) {
-				t.Error("a passed router run on an issue event runs the Auto-merge job, want it skipped")
+			raw, err := os.ReadFile(routerCaller)
+			mustDo(t, err)
+			_, heard, _ := strings.Cut(string(raw), "\n  workflow_run:\n    workflows: [")
+			heard, _, _ = strings.Cut(heard, "]")
+			// The reusable PR check always skips in this repo.
+			judges := slices.DeleteFunc(prWorkflowsAutoMerge(t), func(name string) bool { return name == "Fitness router" || name == "PR check (reusable)" })
+			if got := strings.Split(heard, ", "); !slices.Equal(got, judges) {
+				t.Errorf("the caller hears the end of %q, want each PR workflow but itself %q", got, judges)
+			}
+			router, err := os.ReadFile(routerWorkflow)
+			mustDo(t, err)
+			hasAll(t, "the router, which installs fitness itself", string(router), "\n  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}\n", "\n  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}\n")
+			for _, job := range routerJobs(t) {
+				if strings.HasPrefix(job.name, "pr-status") {
+					hasAll(t, job.name, job.text, "queue: max", "continue-on-error: true", "uses: $/.github/actions/pr-status")
+					absentText(t, job.text, "actions/checkout")
+				}
+			}
+		}},
+		{"a router run on an issue event, then one on another run's end, that passed", func(t *testing.T) {
+			t.Parallel()
+			for _, event := range []string{"issues", "workflow_run"} {
+				run := map[string]string{"event_name": "workflow_run", "workflow_run.event": event, "workflow_run.conclusion": "success", "action": "completed",
+					"pull_request.state": "", "pull_request.draft": "", "pull_request.auto_merge": ""}
+				if runsAutoMerge(t, run) {
+					t.Errorf("a passed router run on an event %s runs the Auto-merge job, want it skipped", event)
+				}
 			}
 		}},
 	}.run(t)
@@ -134,6 +168,19 @@ func routerReview(state, repo string) map[string]string {
 	})
 }
 
+// routerDismissal is a dismissed approval of a PR from a branch of repo.
+func routerDismissal(repo string) map[string]string {
+	event := routerReview("dismissed", repo)
+	event["action"] = "dismissed"
+	return event
+}
+
+// routerReviewComment is action on a review comment, on a PR from a branch of
+// repo.
+func routerReviewComment(action, repo string) map[string]string {
+	return routerEvent("pull_request_review_comment", action, map[string]string{"pull_request.head.repo.full_name": repo})
+}
+
 // routerPull is a pull_request event for action on a PR into base from a
 // branch of repo. A person opened it unless fields say otherwise.
 func routerPull(action, base, repo string, fields map[string]string) map[string]string {
@@ -167,7 +214,7 @@ func routerSubscribes(caller, name, action string) bool {
 	if name == "workflow_dispatch" {
 		return strings.Contains(caller, "\n  workflow_dispatch:\n")
 	}
-	m := regexp.MustCompile(`(?m)^  ` + name + `:\n    types: \[([^\]]*)\]`).FindStringSubmatch(caller)
+	m := regexp.MustCompile(`(?m)^  ` + name + `:\n(?:    workflows: .*\n)?    types: \[([^\]]*)\]`).FindStringSubmatch(caller)
 	return m != nil && slices.Contains(strings.Split(m[1], ", "), action)
 }
 

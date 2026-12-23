@@ -1,7 +1,7 @@
 name: Fitness router
 # One-run-per-thread finds a comment's earlier runs by this name.
 run-name: >-
-  ${{ (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment')
+  ${{ (github.event_name == 'issue_comment' || (github.event_name == 'pull_request_review' && github.event.action == 'submitted') || (github.event_name == 'pull_request_review_comment' && github.event.action == 'edited'))
   && format('Comment check #{0}', github.event.issue.number || github.event.pull_request.number)
   || format('Fitness router: {0}', github.event_name) }}
 
@@ -12,17 +12,22 @@ on:
     types: [opened, edited, reopened, closed, labeled]
   issue_comment:
     types: [created, edited]
-  # ready_for_review and a moved base start Auto-merge, and the others start
-  # the suite on a stacked pull request and Dependabot's jobs. It is not
-  # pull_request_target, which no longer starts in this public repo.
+  # Each writes the PR status, and some start Auto-merge, a stacked pull
+  # request's suite or Dependabot's jobs. It is not pull_request_target,
+  # which no longer starts in this public repo.
   pull_request:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+    types: [opened, edited, reopened, synchronize, ready_for_review, converted_to_draft, closed]
   # A submitted review judges its comments in one job, and an approval starts
   # Auto-merge too.
   pull_request_review:
-    types: [submitted]
+    types: [submitted, dismissed]
   pull_request_review_comment:
-    types: [edited]
+    types: [edited, deleted]
+  # The end of each workflow that judges a pull request writes its status. This
+  # workflow must never name itself, which would start it without end.
+  workflow_run:
+    workflows: [Binary distribution, CI, Fitness suite, PR check]
+    types: [completed]
   workflow_dispatch:
     inputs:
       check:

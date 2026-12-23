@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -101,11 +102,16 @@ func archiveBundles(t *testing.T, dir, platform string) map[string][]byte {
 }
 
 // programBundles writes this platform's bundle program into a fresh folder
-// and returns its path.
+// and returns its path. It lets no test fork meanwhile, since a fork that holds
+// the open file keeps the program from starting.
 func programBundles(t *testing.T, dir string) string {
 	t.Helper()
 	program := filepath.Join(t.TempDir(), "fitness-bundle")
-	mustDo(t, os.WriteFile(program, archiveBundles(t, dir, platformBundles)["fitness-bundle"], 0o755))
+	body := archiveBundles(t, dir, platformBundles)["fitness-bundle"]
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(program, body, 0o755)
+	syscall.ForkLock.RUnlock()
+	mustDo(t, err)
 	return program
 }
 

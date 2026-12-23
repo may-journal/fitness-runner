@@ -21,6 +21,12 @@ on:
       APPROVER_TOKEN:
         required: false
 
+# An org's own engine and checks releases, from its org variables; unset,
+# today's repos.
+env:
+  FITNESS_RELEASE_REPO: ${{ vars.FITNESS_RELEASE_REPO }}
+  FITNESS_CHECKS_REPO: ${{ vars.FITNESS_CHECKS_REPO }}
+
 jobs:
   # A new, edited, labeled, reopened or closed issue, or a dispatch that asks
   # for it, which sweeps every open issue.
@@ -47,7 +53,7 @@ jobs:
   # A comment, a submitted review or an edited review comment, or a dispatch
   # that asks for it.
   comment-check:
-    if: github.event_name == 'issue_comment' || github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment' || (github.event_name == 'workflow_dispatch' && github.event.inputs.check == 'comment-check')
+    if: github.event_name == 'issue_comment' || (github.event_name == 'pull_request_review' && github.event.action == 'submitted') || (github.event_name == 'pull_request_review_comment' && github.event.action == 'edited') || (github.event_name == 'workflow_dispatch' && github.event.inputs.check == 'comment-check')
     permissions:
       contents: read
       issues: write
@@ -64,7 +70,7 @@ jobs:
   # It skips its own run's checks, so an approval waits here for its comment check.
   auto-merge:
     needs: comment-check
-    if: github.event.pull_request.head.repo.full_name == github.repository && ((github.event_name == 'pull_request' && (github.event.action == 'ready_for_review' || (github.event.action == 'edited' && github.event.changes.base && github.event.pull_request.base.ref == github.event.repository.default_branch))) || (github.event_name == 'pull_request_review' && github.event.review.state == 'approved')) && !cancelled() && needs.comment-check.result != 'failure'
+    if: github.event.pull_request.head.repo.full_name == github.repository && ((github.event_name == 'pull_request' && (github.event.action == 'ready_for_review' || (github.event.action == 'edited' && github.event.changes.base && github.event.pull_request.base.ref == github.event.repository.default_branch))) || (github.event_name == 'pull_request_review' && github.event.action == 'submitted' && github.event.review.state == 'approved')) && !cancelled() && needs.comment-check.result != 'failure'
     permissions:
       contents: read
     uses: may-journal/fitness-runner/.github/workflows/auto-merge.yml@v1
@@ -76,7 +82,7 @@ jobs:
   # skips. It builds the pull request's code, so it gets no secret, and
   # comments each failed check's findings page as the ruleset suite does.
   org-fitness:
-    if: github.event_name == 'pull_request' && github.event.action != 'ready_for_review' && github.event.pull_request.base.ref != github.event.repository.default_branch
+    if: github.event_name == 'pull_request' && github.event.action != 'ready_for_review' && github.event.action != 'converted_to_draft' && github.event.action != 'closed' && github.event.pull_request.base.ref != github.event.repository.default_branch
     permissions:
       contents: read
       pull-requests: write
@@ -98,7 +104,7 @@ jobs:
   # pull requests. It runs the pinned release, never a ref, since Dependabot's
   # runs read the App secrets.
   dependabot-pr:
-    if: github.event_name == 'pull_request' && github.event.action != 'edited' && github.event.action != 'ready_for_review' && github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event_name == 'pull_request' && github.event.action != 'edited' && github.event.action != 'ready_for_review' && github.event.action != 'converted_to_draft' && github.event.action != 'closed' && github.event.pull_request.user.login == 'dependabot[bot]'
     permissions:
       contents: read
     uses: may-journal/fitness-runner/.github/workflows/dependabot-pr-reusable.yml@v1
@@ -110,7 +116,7 @@ jobs:
   # auto-merge. Only runs that read APPROVER_TOKEN approve, such as the one the
   # App's changelog push starts.
   dependabot-approve:
-    if: github.event_name == 'pull_request' && github.event.action != 'edited' && github.event.action != 'ready_for_review' && github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.event_name == 'pull_request' && github.event.action != 'edited' && github.event.action != 'ready_for_review' && github.event.action != 'converted_to_draft' && github.event.action != 'closed' && github.event.pull_request.user.login == 'dependabot[bot]'
     permissions:
       contents: read
       pull-requests: read
@@ -121,3 +127,58 @@ jobs:
       APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
       AUTOMATION_APP_ID: ${{ secrets.AUTOMATION_APP_ID }}
       AUTOMATION_APP_KEY: ${{ secrets.AUTOMATION_APP_KEY }}
+
+  # The PR status, written from GitHub's answers on each push, draft, review
+  # or close, and when a workflow the caller names ends. A fork's or
+  # Dependabot's own run may only read, so their status waits for that end.
+  pr-status:
+    if: (github.event_name == 'workflow_run' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target')) || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment'))
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+      checks: read
+      statuses: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    # One job per PR writes at a time and the others wait their turn, since a
+    # cancelled job would count against the PR.
+    concurrency:
+      group: pr-status-${{ github.repository }}-${{ github.event.pull_request.head.repo.full_name || github.event.workflow_run.head_repository.full_name }}-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
+      queue: max
+    steps:
+      # A workflow_run event builds the default branch, never the PR's code.
+      - name: Write the PR status
+        continue-on-error: true
+        uses: $/.github/actions/pr-status
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Report job outcome
+        if: ${{ always() }}
+        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
+  # The status again once the stacked PR's suite ends, since this run's end
+  # would start the router on itself.
+  pr-status-suite:
+    needs: org-fitness
+    if: github.event_name == 'pull_request' && github.event.action != 'ready_for_review' && github.event.action != 'converted_to_draft' && github.event.action != 'closed' && github.event.pull_request.base.ref != github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && !cancelled()
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+      checks: read
+      statuses: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    concurrency:
+      group: pr-status-${{ github.repository }}-${{ github.event.pull_request.head.repo.full_name || github.event.workflow_run.head_repository.full_name }}-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
+      queue: max
+    steps:
+      - name: Write the PR status
+        continue-on-error: true
+        uses: $/.github/actions/pr-status
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Report job outcome
+        if: ${{ always() }}
+        run: printf '### Job %s (%s)\n\n[View steps and logs](%s/%s/actions/runs/%s)\n' "$GITHUB_JOB" "${{ job.status }}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
