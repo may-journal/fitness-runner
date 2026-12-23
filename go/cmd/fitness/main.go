@@ -130,12 +130,13 @@
 //   - the time totals of the stages
 //   - every package under go/pkg but checkkit, which fitness-checks moves with
 //
-// A deprecated command, flag or config key keeps working, with a warning,
-// until the next major version. Only a major version removes it.
+// A deprecated command, flag, config key or value keeps working, with a warning,
+// until the next major version. Only a major version removes it. Today that is
+// the profile name house, which now reads local.
 //
 // A deprecated name in checkkit carries a Deprecated comment and keeps working
-// as long. Today those are the Scope constants and the Scope and Blob fields
-// of Describe. The changelog names each deprecation and each removal.
+// as long. Today those are the Scope constants, ProfileHouse, and the Scope and
+// Blob fields of Describe. The changelog names each deprecation and each removal.
 package main
 
 import (
@@ -743,9 +744,22 @@ func withPerfReport(path string, perf perfReport, code int) int {
 	return code
 }
 
-// loadConfig loads the repo config.
+// warnConfig prints the config's warnings on the first load that has any,
+// since one run loads its config several times.
+var warnConfig sync.Once
+
+// loadConfig loads the repo config and warns of each deprecated name in it.
 func loadConfig(root string) (*conf.Config, error) {
-	return conf.Load(root)
+	cfg, err := conf.Load(root)
+	if len(cfg.Warnings()) == 0 {
+		return cfg, err
+	}
+	warnConfig.Do(func() {
+		for _, warning := range cfg.Warnings() {
+			fmt.Fprintln(os.Stderr, "fitness: warning: "+warning)
+		}
+	})
+	return cfg, err
 }
 
 // prepareChecks resolves the check list, turning an empty resolution into

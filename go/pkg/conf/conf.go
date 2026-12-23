@@ -38,9 +38,9 @@ type Config struct {
 	// RequiredChecks names checks whose internal error fails the run instead
 	// of showing info, under either policy; `--require` adds to them.
 	RequiredChecks []string `json:"requiredChecks"`
-	// Profiles lists the check profiles a run runs, universal or house, under
-	// either policy, and a check outside them shows as skipped. Unset, every
-	// profile runs.
+	// Profiles lists the profiles a run runs under either policy, universal or
+	// local (once named house). A check outside them shows as skipped, and
+	// unset, every profile runs.
 	Profiles []string `json:"profiles"`
 	// CheckVersions pins the bundle of every check under "*", to a release
 	// such as v1.2.3 or a major such as v1. Once the release index lists a
@@ -85,6 +85,17 @@ type Config struct {
 	// BugSet holds the keys of scripts/bug-set.sh, which scores fitness
 	// against the repo's past bugs.
 	BugSet BugSet `json:"bugSet"`
+	// warnings is what Warnings returns, which Load fills.
+	warnings []string
+}
+
+// Warnings says what to rename for each deprecated name the config or its
+// org policy uses, or none for a nil config. The engine prints them.
+func (c *Config) Warnings() []string {
+	if c == nil {
+		return nil
+	}
+	return c.warnings
 }
 
 // HookLog holds the hookLog keys of a repo's config, which place the Claude
@@ -199,6 +210,7 @@ func Load(root string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg.renameProfiles()
 	policy, err := OrgPolicy(root)
 	if err != nil || policy == nil {
 		return cfg, err

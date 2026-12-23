@@ -40,6 +40,8 @@ type Policy struct {
 	PlanApprovers []string `json:"planApprovers"`
 	// set names each key the policy file sets.
 	set []string
+	// warnings says what to rename for each deprecated name the file uses.
+	warnings []string
 }
 
 // Where names the policy's file as owner/repo/path.
@@ -74,6 +76,7 @@ func ParsePolicy(org string, raw []byte) (*Policy, error) {
 	if err := p.validate(); err != nil {
 		return nil, err
 	}
+	p.Profiles, p.warnings = currentProfiles(p.Where(), p.Profiles)
 	return p, nil
 }
 
@@ -129,6 +132,7 @@ func (p *Policy) apply(repo *Config) (*Config, error) {
 	if repo != nil {
 		merged = *repo
 	}
+	merged.warnings = slices.Concat(merged.warnings, p.warnings)
 	errs := []error{
 		p.policy(&merged), p.required(&merged), p.profiles(&merged),
 		p.versions(&merged), p.bundles(&merged), p.approvers(&merged),
@@ -181,11 +185,24 @@ func (p *Policy) profiles(c *Config) error {
 		c.Profiles = slices.Clone(p.Profiles)
 		return nil
 	}
+	return p.leftOut(c.Profiles)
+}
+
+// leftOut is the error for each org profile that repo, the repo's own list,
+// lacks. It uses today's names, so it also gives the policy's warnings, which
+// a failed load would lose.
+func (p *Policy) leftOut(repo []string) error {
 	var errs []error
 	for _, name := range p.Profiles {
-		if !slices.Contains(c.Profiles, name) {
+		if !slices.Contains(repo, name) {
 			errs = append(errs, p.loosens("profiles", "it leaves out "+name+", which the org runs"))
 		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	for _, warning := range p.warnings {
+		errs = append(errs, errors.New(warning))
 	}
 	return errors.Join(errs...)
 }

@@ -179,7 +179,7 @@ type Describe struct {
 	// Config lists the top-level .fitnessrc.json keys the check reads, which
 	// the engine's schema, `fitness config` and `fitness explain` show.
 	Config []ConfigKey `json:"config,omitempty"`
-	// Profile is ProfileUniversal or ProfileHouse, and empty is universal. An
+	// Profile is ProfileUniversal or ProfileLocal, and empty is universal. An
 	// engine that predates the field ignores it, as it ignores any key it
 	// does not know, and runs the check.
 	Profile string `json:"profile,omitempty"`
@@ -189,14 +189,24 @@ type Describe struct {
 const (
 	// ProfileUniversal holds the checks any repo can adopt as they are.
 	ProfileUniversal = "universal"
-	// ProfileHouse holds the checks that judge one org's own conventions.
+	// ProfileLocal holds the checks that judge one org's own conventions. Set
+	// MinFitness too, since an engine without this name skips such a check
+	// wherever profiles is set.
+	ProfileLocal = "local"
+	// ProfileHouse is the old name of ProfileLocal, and means the same.
+	//
+	// Deprecated: use ProfileLocal.
 	ProfileHouse = "house"
 )
 
-// ProfileOf is the profile d declares, universal when it names none.
+// ProfileOf is the profile d declares, universal when it names none and
+// local for its old name, house.
 func ProfileOf(d Describe) string {
-	if d.Profile == "" {
+	switch d.Profile {
+	case "":
 		return ProfileUniversal
+	case ProfileHouse:
+		return ProfileLocal
 	}
 	return d.Profile
 }

@@ -21,7 +21,7 @@ type listed struct {
 	Scope   string `json:"scope"`
 	// Stage is the stage whose total times the check: fast or tests.
 	Stage string `json:"stage"`
-	// Profile is the profile the check declares: universal or house.
+	// Profile is the profile the check declares: universal or local.
 	Profile string `json:"profile,omitempty"`
 	// Enabled says whether this repo's config runs the check.
 	Enabled bool `json:"enabled"`

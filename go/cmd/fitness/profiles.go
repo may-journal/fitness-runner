@@ -10,7 +10,7 @@ import (
 )
 
 // knownProfiles are the profiles a config may pick.
-var knownProfiles = []string{checkkit.ProfileUniversal, checkkit.ProfileHouse}
+var knownProfiles = []string{checkkit.ProfileUniversal, checkkit.ProfileLocal}
 
 // runProfiles is the profiles key of root's config, nil to run every
 // profile. A config that fails to load runs every profile, since setup
@@ -109,7 +109,7 @@ func unknownProfiles(profiles []string) error {
 	var errs []error
 	for _, name := range profiles {
 		if !slices.Contains(knownProfiles, name) {
-			errs = append(errs, fmt.Errorf("profiles names %s, which is no profile; use %s or %s", name, checkkit.ProfileUniversal, checkkit.ProfileHouse))
+			errs = append(errs, fmt.Errorf("profiles names %s, which is no profile; use %s or %s", name, checkkit.ProfileUniversal, checkkit.ProfileLocal))
 		}
 	}
 	return errors.Join(errs...)
