@@ -1,0 +1,16 @@
+name: Install the pinned fitness first
+description: >-
+  Install the pinned release ahead of anything else on PATH, for a job that
+  reads a secret. A self-hosted runner outlives its jobs, so this one keeps
+  its programs in the job's own temporary folder, which GitHub empties.
+runs:
+  using: composite
+  steps:
+    - name: Keep fitness in this job's own folder
+      if: ${{ runner.environment == 'self-hosted' }}
+      shell: bash
+      run: echo "FITNESS_CACHE_DIR=$RUNNER_TEMP/fitness" >> "$GITHUB_ENV"
+    - name: Install the pinned fitness bundle
+      uses: may-journal/fitness-runner@v1
+      with:
+        install-only: 'true'

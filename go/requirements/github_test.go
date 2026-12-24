@@ -922,30 +922,110 @@ const (
 	githubRunner = `'ubuntu-24.04-arm'`
 )
 
-// runnerOf is the runner job name of a workflow file picks for event, in a
-// repo with no FITNESS_HOSTED_RUNNER. A job with no choice names its label.
-func runnerOf(t *testing.T, file, name string, event map[string]string) string {
+// ownWorkflows run in this public repo alone. Any other workflow is called by
+// a repo or injected by an org's ruleset, so a private repo can start it.
+var ownWorkflows = []string{"ci.yml", "distribution.yml", "fitness-router.yml", "pr-check.yml", "release.yml"}
+
+// callableJob is a job a private repo can start: its file and name, and text.
+type callableJob struct{ name, text string }
+
+// callableJobs reads each job a private repo can start. It leaves out the
+// jobs that call another workflow, which names its own runner.
+func callableJobs(t *testing.T) []callableJob {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", file))
+	paths, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
 	mustDo(t, err)
-	job, ok := jobsCheckout(string(raw))[name]
-	if !ok {
-		t.Fatalf("%s has no job %s", file, name)
+	var jobs []callableJob
+	for _, path := range paths {
+		if file := filepath.Base(path); !slices.Contains(ownWorkflows, file) {
+			jobs = append(jobs, runningJobs(file, workflowRelease(t, file))...)
+		}
 	}
-	_, line, _ := strings.Cut(job, "runs-on: ")
+	if len(jobs) < 12 {
+		t.Fatalf("read %d jobs a private repo can start, want every one", len(jobs))
+	}
+	return jobs
+}
+
+// runningJobs is each job of a workflow file's text that names a runner.
+func runningJobs(file, text string) []callableJob {
+	var jobs []callableJob
+	for name, job := range jobsCheckout(text) {
+		if strings.Contains(job, "\n    runs-on: ") {
+			jobs = append(jobs, callableJob{file + " job " + name, job})
+		}
+	}
+	return jobs
+}
+
+// guardsSecret fails unless job installs the pinned release first and builds
+// no ref. Its checkout may hold only the base commit, and no token.
+func guardsSecret(t *testing.T, job callableJob) {
+	t.Helper()
+	_, steps, _ := strings.Cut(job.text, "\n    steps:\n")
+	_, first, _ := strings.Cut(steps, "uses: ")
+	if !strings.HasPrefix(first, "$/.github/actions/pinned-fitness\n") {
+		t.Errorf("%s runs a step before it installs the pinned release, so a program left on the runner could read its secret", job.name)
+	}
+	if strings.Contains(job.text, "inputs.ref") {
+		t.Errorf("%s builds a ref with a secret", job.name)
+	}
+	if _, checkout, found := strings.Cut(steps, "actions/checkout@"); found {
+		checkout, _, _ = strings.Cut(checkout, "      - ")
+		hasAll(t, job.name+"'s checkout", checkout, "ref: ${{ github.event.pull_request.base.sha }}\n", "persist-credentials: false\n")
+	}
+}
+
+// runnerOf is the runner job picks for event. The event's asked field is the
+// label the repo names itself, and its owner field is the repo's owner.
+func runnerOf(t *testing.T, job callableJob, event map[string]string) string {
+	t.Helper()
+	_, line, _ := strings.Cut(job.text, "\n    runs-on: ")
 	line, _, _ = strings.Cut(line, "\n")
-	expr, choice := strings.CutPrefix(line, "${{ vars.FITNESS_HOSTED_RUNNER || ")
+	expr, choice := strings.CutPrefix(line, "${{ ")
 	if !choice {
 		return "'" + line + "'"
 	}
-	cond, ok := strings.CutSuffix(expr, " && "+ownRunner+" || "+githubRunner+" }}")
+	gate, usual := askedOf(t, job, expr)
+	cond, ok := strings.CutSuffix(usual, " && "+ownRunner+" || "+githubRunner+" }}")
 	if !ok {
-		t.Fatalf("%s job %s picks its runner some other way: %s", file, name, line)
+		t.Errorf("%s picks its runner some other way: %s", job.name, line)
+		return line
 	}
-	if routerHolds(t, cond, event) {
+	if event["asked"] != "" && runnerHolds(t, gate, event) {
+		return event["asked"]
+	}
+	return usualRunner(t, cond, event)
+}
+
+// usualRunner is the runner a job picks for event when no label counts, given
+// the condition on which that is the repo's own.
+func usualRunner(t *testing.T, cond string, event map[string]string) string {
+	t.Helper()
+	if runnerHolds(t, cond, event) {
 		return ownRunner
 	}
 	return githubRunner
+}
+
+// askedOf splits a job's runner choice into the condition on which a label the
+// repo names counts, and its usual choice.
+func askedOf(t *testing.T, job callableJob, expr string) (gate, usual string) {
+	t.Helper()
+	for _, asked := range []string{" && inputs.runs-on || ", " && vars.FITNESS_HOSTED_RUNNER || "} {
+		if gate, usual, ok := strings.Cut(expr, asked); ok {
+			return gate, usual
+		}
+	}
+	t.Errorf("%s takes any repo's label, or none: %s", job.name, expr)
+	return "", expr
+}
+
+// runnerHolds evaluates one condition of a runner choice for event.
+func runnerHolds(t *testing.T, cond string, event map[string]string) bool {
+	t.Helper()
+	cond = strings.ReplaceAll(cond, "github.repository_owner", "github.event.owner")
+	return routerHolds(t, strings.ReplaceAll(cond, "!github", "! github"), event)
 }
 
 // slowInstaller is the installer a slowRelease serves.
@@ -1010,10 +1090,10 @@ func (s *slowRelease) download(t *testing.T) (string, int, string) {
 	return out, code, string(got)
 }
 
-// labelSuite is the runner label the suite passes to ci-reusable when the
-// repo's FITNESS_RUNS_ON holds value. Bash evaluates the condition as
+// labelSuite is the runner label the suite passes to ci-reusable when a
+// repo's FITNESS_RUNS_ON holds value, private as said. Bash evaluates it as
 // Actions does, ignoring case; an empty label keeps ci-reusable's choice.
-func labelSuite(t *testing.T, value string) string {
+func labelSuite(t *testing.T, private, value string) string {
 	t.Helper()
 	expr := runsOnSuite(t, suiteSuite)
 	cond, ok := strings.CutSuffix(expr, pickSuite)
@@ -1027,11 +1107,12 @@ func labelSuite(t *testing.T, value string) string {
 		}
 		return ` "$V" == *'` + m[2] + `'`
 	})
+	cond = strings.ReplaceAll(cond, "!github.event.repository.private", ` "$P" != 'true'`)
 	if strings.Contains(cond, "vars.") {
 		t.Fatalf("the suite's runs-on condition %q reads the variable some other way", cond)
 	}
 	cmd := exec.Command("bash", "-c", "shopt -s nocasematch; [[ "+cond+" ]]")
-	cmd.Env = append(os.Environ(), "V="+value)
+	cmd.Env = append(os.Environ(), "V="+value, "P="+private)
 	if cmd.Run() == nil {
 		return value
 	}

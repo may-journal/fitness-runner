@@ -41,9 +41,9 @@ jobs:
       ((github.event.comment.user.login || github.event.review.user.login) != 'github-actions[bot]' &&
       (inputs.ignore-authors != '' || !contains(fromJSON(format('["{0}", "release-please[bot]", "dependabot[bot]"]', vars.FITNESS_AUTOMATION_BOT || 'may-journal-automation[bot]')), (github.event.comment.user.login || github.event.review.user.login))) &&
       !contains(format(',{0},', inputs.ignore-authors), format(',{0},', (github.event.comment.user.login || github.event.review.user.login))))
-    # A private repo uses its self-hosted fitness group, where checks can queue behind builds, unless FITNESS_HOSTED_RUNNER names a hosted label.
+    # A private repo uses its self-hosted fitness group, where checks can queue behind builds, unless FITNESS_HOSTED_RUNNER names a label outside may-journal.
     # A public repo and a review on a fork's PR stay hosted, since they may hold outside code.
-    runs-on: ${{ vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && (github.event_name == 'issue_comment' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository_owner != 'may-journal' && vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && (!github.event.pull_request && !github.event.workflow_run || github.event.pull_request.head.repo.full_name == github.repository || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 5
     # With one-run-per-thread, one run per issue or PR also judges the comments
     # of the runs it cancels. A bot's or ignored author's run keeps its own group.

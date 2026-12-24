@@ -27,8 +27,8 @@ events
          2. THEN they show a readable bill
          3. THEN pr-check installs a just-pushed head from GitHub
          4. THEN installs survive outages or slow downloads without false warnings
-      2. WHEN private status or comment jobs run
-         1. THEN they use their own runner
+      2. WHEN the org's private repo starts a job
+         1. THEN it uses the org's runner
 3. Keeps unfinished issues open
    1. GIVEN Developer has an unfinished issue
       1. WHEN it or a child closes

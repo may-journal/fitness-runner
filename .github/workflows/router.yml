@@ -97,8 +97,8 @@ jobs:
       pr-check: true
       ref: ${{ inputs.ref }}
       # The ruleset suite's runner rule: only a standard macos-* or xcode-*
-      # label from FITNESS_RUNS_ON counts.
-      runs-on: ${{ (startsWith(vars.FITNESS_RUNS_ON, 'macos-') || startsWith(vars.FITNESS_RUNS_ON, 'xcode-')) && !endsWith(vars.FITNESS_RUNS_ON, 'large') && vars.FITNESS_RUNS_ON || '' }}
+      # label from a public repo's FITNESS_RUNS_ON counts.
+      runs-on: ${{ !github.event.repository.private && (startsWith(vars.FITNESS_RUNS_ON, 'macos-') || startsWith(vars.FITNESS_RUNS_ON, 'xcode-')) && !endsWith(vars.FITNESS_RUNS_ON, 'large') && vars.FITNESS_RUNS_ON || '' }}
 
   # Dependabot writes none of what PR check asks for, so this completes its
   # pull requests. It runs the pinned release, never a ref, since Dependabot's
@@ -139,9 +139,9 @@ jobs:
       actions: read
       checks: read
       statuses: read
-    # A private repo's own PRs use the self-hosted fitness group, which bills no minutes, unless FITNESS_HOSTED_RUNNER names a hosted label.
+    # A private repo's own PRs use the self-hosted fitness group, which bills no minutes, unless FITNESS_HOSTED_RUNNER names a label outside may-journal.
     # A run's end names no PR, so its head repo tells a fork, which stays hosted as public repos do.
-    runs-on: ${{ vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && (github.event.pull_request.head.repo.full_name == github.repository || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository_owner != 'may-journal' && vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && (!github.event.pull_request && !github.event.workflow_run || github.event.pull_request.head.repo.full_name == github.repository || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 5
     # One job per PR writes at a time and the others wait their turn, since a
     # cancelled job would count against the PR.
@@ -170,7 +170,7 @@ jobs:
       actions: read
       checks: read
       statuses: read
-    runs-on: ${{ vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository_owner != 'may-journal' && vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && (!github.event.pull_request && !github.event.workflow_run || github.event.pull_request.head.repo.full_name == github.repository || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 5
     concurrency:
       group: pr-status-${{ github.repository }}-${{ github.event.pull_request.head.repo.full_name || github.event.workflow_run.head_repository.full_name }}-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
