@@ -13,7 +13,7 @@
 // A PR's status comes from GitHub alone, which the router writes on one page
 // and in one comment.
 //
-// Where a repo names agentAccount, an agent comments on a PR only to answer a
+// Where a repo lists agentAccounts, an agent comments on a PR only to answer a
 // person. Lasting facts go in the PR body, and answers to a review on its thread.
 //
 // It exits 0 when every check passed or a command succeeded. It exits 1 when a

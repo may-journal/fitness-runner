@@ -34,6 +34,9 @@ type prTalk struct {
 	// pull says the call takes only a PR, and node that ref is a GraphQL ID.
 	pull, node bool
 	account    ghAccount
+	// policyErr is why the org policy could not be read, so an account only the
+	// policy lists is unknown.
+	policyErr error
 	// repeat says an earlier call of the command joins the same conversation.
 	repeat bool
 }
@@ -196,7 +199,7 @@ func (api apiCall) talk() *prTalk {
 	return &prTalk{ref: ref, node: true}
 }
 
-// judge blocks the comment when its repo names an agent account and the
+// judge blocks the comment when its repo lists agent accounts and the
 // comment answers no person or gh posts as someone else. A read that fails
 // lets it through with a warning.
 func (t prTalk) judge() hookResult {
@@ -217,11 +220,17 @@ func (t prTalk) judgeWithin(ctx context.Context) (hookResult, error) {
 		return hookResult{}, err
 	}
 	gh := aftereffect.ReadOnlyClient(ctx, t.repo)
-	account, err := t.agentAccount(ctx, gh)
-	if err != nil || account == "" {
+	own, err := t.ownAccounts(gh)
+	if err != nil {
 		return hookResult{}, err
 	}
-	return t.judgeAs(ctx, gh, account)
+	policy, err := t.orgPolicy(ctx)
+	agents := policy.JoinAgents(own)
+	if len(agents) == 0 {
+		return hookResult{}, err
+	}
+	t.policyErr = err
+	return t.judgeFor(ctx, gh, agents)
 }
 
 // located is t with the repo it posts to, and for a GraphQL subject the PR's
@@ -251,57 +260,44 @@ func originOf(dir string) string {
 	return gitx.OriginSlug(root)
 }
 
-// agentAccount is the account agents write as in t's repo, or "" with the
-// rule off. A repo with no checkout here has its config read from GitHub.
-func (t prTalk) agentAccount(ctx context.Context, gh aftereffect.Client) (string, error) {
+// ownAccounts lists the accounts the repo's config names. A repo with no
+// checkout here has that config read from GitHub.
+func (t prTalk) ownAccounts(gh aftereffect.Client) (conf.Logins, error) {
 	if root, ok := fitnessRoot(t.dir); ok && gitx.OriginSlug(root) == t.repo {
 		cfg, err := conf.Load(root)
-		if account := cfg.AgentAccountOf(); err != nil || account != "" {
-			return account, err
-		}
-		return policyAccount(ctx, t.repo)
+		return cfg.AgentAccountsOf(), err
 	}
-	return remoteAccount(ctx, gh)
-}
-
-// remoteAccount is the agent account the config on GitHub names, else the
-// one its org's policy does.
-func remoteAccount(ctx context.Context, gh aftereffect.Client) (string, error) {
 	text, err := gh.FileText(conf.FileName)
-	if err != nil {
-		return "", err
+	if err != nil || text == "" {
+		return nil, err
 	}
 	var cfg conf.Config
-	if err := json.Unmarshal([]byte(cmp.Or(text, "{}")), &cfg); err != nil || cfg.AgentAccount != "" {
-		return cfg.AgentAccount, err
-	}
-	return policyAccount(ctx, gh.Repo())
+	err = json.Unmarshal([]byte(text), &cfg)
+	return cfg.AgentAccounts, err
 }
 
-// policyAccount is the agent account the policy of repo's org names, or "". It
-// reads as the account gh is logged in to, which may see a private .github repo.
-func policyAccount(ctx context.Context, repo string) (string, error) {
-	org, _, _ := strings.Cut(repo, "/")
+// orgPolicy is the policy of the repo's org, nil or empty without one. It reads
+// as the account gh is logged in to, and leaves time to read the PR.
+func (t prTalk) orgPolicy(ctx context.Context) (*conf.Policy, error) {
+	ctx, cancel := context.WithTimeout(ctx, talkLimit/2)
+	defer cancel()
+	org, _, _ := strings.Cut(t.repo, "/")
 	text, err := aftereffect.ReadOnlyClient(ctx, org+"/.github").FileText(conf.PolicyFile)
-	if err != nil || text == "" {
-		return "", err
-	}
-	policy, err := conf.ParsePolicy(org, []byte(text))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return policy.AgentAccount, nil
+	return conf.ParsePolicy(org, []byte(cmp.Or(text, "{}")))
 }
 
-// judgeAs judges the comment as one from account. It reads the login
+// judgeFor judges the comment as one from agents. It reads the login
 // beside the conversation, so the call waits only for the slower one.
-func (t prTalk) judgeAs(ctx context.Context, gh aftereffect.Client, account string) (hookResult, error) {
+func (t prTalk) judgeFor(ctx context.Context, gh aftereffect.Client, agents conf.Logins) (hookResult, error) {
 	if t.pull && !t.ref.known {
 		return blocked("can't tell which PR this comment goes to, since the shell builds its name; write its number in the command"), nil
 	}
 	reads := []func() (string, error){
-		func() (string, error) { return t.noAnswer(ctx, gh, account) },
-		func() (string, error) { return t.wrongLogin(ctx, account) },
+		func() (string, error) { return t.noAnswer(ctx, gh, agents) },
+		func() (string, error) { return t.wrongLogin(ctx, agents) },
 	}
 	errs := make([]error, len(reads))
 	reasons := par.Map(len(reads), len(reads), func(i int) (reason string) {
@@ -328,7 +324,7 @@ const notPull = "issue"
 
 // noAnswer says why the comment answers no person. It is "" when it answers
 // one, and notPull on an issue.
-func (t prTalk) noAnswer(ctx context.Context, gh aftereffect.Client, account string) (string, error) {
+func (t prTalk) noAnswer(ctx context.Context, gh aftereffect.Client, agents conf.Logins) (string, error) {
 	n, err := t.number(ctx, gh)
 	if err != nil {
 		return "", err
@@ -336,15 +332,15 @@ func (t prTalk) noAnswer(ctx context.Context, gh aftereffect.Client, account str
 	if n == 0 {
 		return notPull, nil
 	}
-	return t.unasked(gh, n, account)
+	return t.unasked(gh, n, agents)
 }
 
 // unasked says why a comment on PR n answers no person, or "".
-func (t prTalk) unasked(gh aftereffect.Client, n int, account string) (string, error) {
+func (t prTalk) unasked(gh aftereffect.Client, n int, agents conf.Logins) (string, error) {
 	if t.repeat {
 		return "this command comments on the PR more than once, and an agent gives a person one answer; send one comment", nil
 	}
-	answers, err := metadata.AnswersPerson(gh, n, "", account)
+	answers, err := metadata.AnswersPerson(gh, n, "", agents)
 	if err != nil || answers {
 		return "", err
 	}
@@ -352,16 +348,19 @@ func (t prTalk) unasked(gh aftereffect.Client, n int, account string) (string, e
 		"After one answer, wait for a person to write again", t.repo, n, metadata.AnswerElsewhere), nil
 }
 
-// wrongLogin says that gh posts as another account than the agents', or "".
-func (t prTalk) wrongLogin(ctx context.Context, account string) (string, error) {
+// wrongLogin says that gh posts as an account agents does not list, or "".
+func (t prTalk) wrongLogin(ctx context.Context, agents conf.Logins) (string, error) {
+	if t.policyErr != nil {
+		return "", t.policyErr
+	}
 	if t.account.hidden {
 		return "", errors.New("the command picks its own gh account")
 	}
 	login, err := aftereffect.Login(ctx, t.account.env)
-	if err != nil || strings.EqualFold(login, account) {
+	if err != nil || agents.Has(login) {
 		return "", err
 	}
-	return fmt.Sprintf("gh posts as %s, not as %s, the agentAccount this repo's agents write as; post as %s", login, account, account), nil
+	return fmt.Sprintf("gh posts as %s, which agentAccounts does not list (%s); post as an account on that list", login, strings.Join(agents, ", ")), nil
 }
 
 // refURL matches the URL of a PR or an issue, capturing its repo, its kind

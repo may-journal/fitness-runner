@@ -69,7 +69,7 @@
 // but the known bots. A submitted review is judged in one run, replying in
 // each failing thread. A comment that always passed gets no reply.
 //
-// Where .fitnessrc.json names agentAccount, that account's comment on a PR
+// Where .fitnessrc.json lists agentAccounts, a listed account's comment on a PR
 // fails unless a person commented or reviewed last. Review comments and
 // comments on issues never fail for this.
 //

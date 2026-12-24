@@ -38,9 +38,9 @@ type Policy struct {
 	// PlanApprovers lists who may approve a Plan in every repo. A repo may
 	// list fewer of them, and naming anyone else fails.
 	PlanApprovers []string `json:"planApprovers"`
-	// AgentAccount names the account agents write as in every repo. A repo may
-	// not name another.
-	AgentAccount string `json:"agentAccount"`
+	// AgentAccounts joins the repo's own list, so a repo may add an account
+	// and may not drop one.
+	AgentAccounts Logins `json:"agentAccounts"`
 	// set names each key the policy file sets.
 	set []string
 	// warnings says what to rename for each deprecated name the file uses.
@@ -136,9 +136,10 @@ func (p *Policy) apply(repo *Config) (*Config, error) {
 		merged = *repo
 	}
 	merged.warnings = slices.Concat(merged.warnings, p.warnings)
+	merged.AgentAccounts = p.JoinAgents(merged.AgentAccounts)
 	errs := []error{
 		p.policy(&merged), p.required(&merged), p.profiles(&merged),
-		p.versions(&merged), p.bundles(&merged), p.approvers(&merged), p.agent(&merged),
+		p.versions(&merged), p.bundles(&merged), p.approvers(&merged),
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
@@ -273,16 +274,13 @@ func (p *Policy) approvers(c *Config) error {
 	return errors.Join(errs...)
 }
 
-// agent takes the org's agent account, refusing a repo that names another.
-func (p *Policy) agent(c *Config) error {
-	if p.AgentAccount == "" {
-		return nil
+// JoinAgents is the org's agent accounts, then the repo's own. A nil policy
+// adds none.
+func (p *Policy) JoinAgents(repo Logins) Logins {
+	if p == nil {
+		return repo
 	}
-	if c.AgentAccount != "" && !strings.EqualFold(c.AgentAccount, p.AgentAccount) {
-		return p.loosens("agentAccount", "the org's agents write as "+p.AgentAccount)
-	}
-	c.AgentAccount = p.AgentAccount
-	return nil
+	return p.AgentAccounts.with(repo)
 }
 
 // union is a, then each name of b that a lacks, or nil when both are empty.
