@@ -38,8 +38,13 @@ func Transient(output string) bool {
 // Retry runs try until it succeeds, fails for good, ctx ends or the waits
 // run out. try reports whether its failure may pass on its own.
 func Retry(ctx context.Context, what string, try func() (transient bool, err error)) error {
+	return RetryAfter(ctx, what, retryWaits, try)
+}
+
+// RetryAfter is Retry with the caller's own waits between tries.
+func RetryAfter(ctx context.Context, what string, waits []time.Duration, try func() (transient bool, err error)) error {
 	transient, err := try()
-	for _, wait := range retryWaits {
+	for _, wait := range waits {
 		if err == nil || !transient || !pause(ctx, what, wait) {
 			return err
 		}

@@ -21,7 +21,7 @@ commits and pushes
 2. Refuses a commit that breaks a check
    1. GIVEN Developer has the hooks
       1. WHEN I commit
-         1. THEN a commit breaking a check is refused with errors
+         1. THEN commits breaking a check are refused with bad lines
 3. Refuses a second issue link
    1. GIVEN Developer has a branch commit linking an issue
       1. WHEN I commit another link to it

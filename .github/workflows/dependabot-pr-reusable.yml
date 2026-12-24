@@ -30,6 +30,8 @@ env:
 jobs:
   dependabot-pr:
     if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
+    # Every repo uses a GitHub-hosted runner, private ones too. The job reads
+    # the App key, which must not sit where Dependabot's code runs.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     # Only the newest state of a PR needs completing.

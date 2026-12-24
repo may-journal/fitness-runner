@@ -41,31 +41,39 @@ func (i *Installer) fetch(ctx context.Context, what, url string, limit int64) ([
 	}
 	i.announce(i.Lookup, what, request)
 	var data []byte
-	err = retried(ctx, "the read of "+what, func() (err error) {
+	err = retried(ctx, i.Lookup, "the read of "+what, func() (err error) {
 		data, err = read(i.Lookup, request, limit)
 		return err
 	})
 	return data, err
 }
 
-// retried runs try through checkkit.Retry, trying again after what mayPass
-// allows.
-func retried(ctx context.Context, what string, try func() error) error {
-	return checkkit.Retry(ctx, what, func() (bool, error) {
+// retried runs try, a request through client, trying again after what mayPass
+// allows. A client that drops crawling downloads gets the tries of crawlWaits.
+func retried(ctx context.Context, client *http.Client, what string, try func() error) error {
+	judged := func() (bool, error) {
 		err := try()
 		return err != nil && mayPass(err), err
-	})
+	}
+	if client.Transport != http.RoundTripper(dropCrawls{}) {
+		return checkkit.Retry(ctx, what, judged)
+	}
+	err := checkkit.RetryAfter(ctx, what, crawlWaits, judged)
+	if errors.Is(err, errCrawled) {
+		return fmt.Errorf("%s gave up after %d tries: %w", what, len(crawlWaits)+1, err)
+	}
+	return err
 }
 
-// mayPass reports whether err is a 5xx, a 429 or a dropped connection that
-// checkkit.Transient names. A silent server or index is not asked twice, so a
-// hook stays quick.
+// mayPass reports whether err is a crawl, or a 5xx, a 429 or a dropped
+// connection that checkkit.Transient names. A silent server or index is not
+// asked twice, so a hook stays quick.
 func mayPass(err error) bool {
 	var timeout interface{ Timeout() bool }
 	if errors.Is(err, errUnanswered) || errors.As(err, &timeout) && timeout.Timeout() {
 		return false
 	}
-	return checkkit.Transient(err.Error())
+	return errors.Is(err, errCrawled) || checkkit.Transient(err.Error())
 }
 
 // read sends request through client and reads at most limit bytes of an
@@ -92,7 +100,7 @@ func (i *Installer) download(ctx context.Context, url, asset string) ([]byte, er
 	}
 	i.announce(i.Client, asset, request)
 	var data []byte
-	err = retried(ctx, "the download of "+asset, func() (err error) {
+	err = retried(ctx, i.Client, "the download of "+asset, func() (err error) {
 		data, err = i.downloadOnce(request, asset)
 		return err
 	})
@@ -233,8 +241,10 @@ func contentHash(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(da
 func (i *Installer) assetURL(version, name string) string {
 	return i.ReleaseURL + "/download/" + ReleaseTag(version) + "/" + name
 }
-func defaultClient() *http.Client { return &http.Client{Timeout: 2 * time.Minute} }
-func lookupClient() *http.Client  { return &http.Client{Timeout: lookupTimeout} }
+func defaultClient() *http.Client {
+	return &http.Client{Timeout: 2 * time.Minute, Transport: dropCrawls{}}
+}
+func lookupClient() *http.Client { return &http.Client{Timeout: lookupTimeout} }
 
 var legacyReleaseVersion = regexp.MustCompile(`^0\.[0-9]{8}\.[0-9]+$`)
 

@@ -324,6 +324,29 @@ func Test0016_8(t *testing.T) {
 		sees(t, out, code, 1, "HTTP 404")
 		absentText(t, out, "installed")
 	})
+	t.Run("0016.8.1 a repo pinning the bundle, whose download crawls once, then one that always crawls", func(t *testing.T) {
+		t.Parallel()
+		dir, _ := buildBundles(t)
+		repo := repoBundlePinned(t, pinnedBundle)
+		prefetch := func(crawls int) (string, int, []string) {
+			b := serveIndexedBundle(t, dir)
+			b.crawls = crawls
+			cache := t.TempDir()
+			b.record(t, cache)
+			out, code := runPinnedBundle(t, repo, cache, filepath.Join(t.TempDir(), "pids"), "prefetch")
+			return out, code, b.from
+		}
+		out, code, from := prefetch(1)
+		sees(t, out, code, 0, "tries again", "installed")
+		if len(from) != 2 || from[0] == from[1] {
+			t.Errorf("a crawling download must be dropped once and read over a new connection, got requests from %q", from)
+		}
+		out, code, from = prefetch(99)
+		sees(t, out, code, 1, "gave up after 4 tries", "under 100 KB/s for 5 seconds")
+		if len(from) != 4 {
+			t.Errorf("a download must stop after 4 tries, got %d", len(from))
+		}
+	})
 	t.Run("0016.8.2 a requirement shard filling its cache", func(t *testing.T) {
 		t.Parallel()
 		jobs := jobsCheckout(workflowRelease(t, "distribution.yml"))

@@ -136,7 +136,7 @@ func Test0005_2(t *testing.T) {
 			write(t, repo, map[string]string{"README.md": readme + "\nSome **bold** text.\n"})
 			user(t, repo, env, "add", "-A")
 			out, code := user(t, repo, env, "commit", "-m", "docs(readme): add bold text")
-			sees(t, out, code, 1, "README.md: disallowed **bold**")
+			sees(t, out, code, 1, "README.md:9: disallowed **bold**")
 		}},
 		{"the hooks and a message that is not a semantic commit", func(t *testing.T) {
 			t.Parallel()
@@ -171,7 +171,7 @@ func Test0005_2(t *testing.T) {
 			write(t, repo, map[string]string{"README.md": readme + "\nSome **bold** text.\n"})
 			user(t, repo, rp.env, "add", "-A")
 			out, code := user(t, repo, rp.env, "commit", "-m", "docs(readme): add bold text")
-			sees(t, out, code, 1, "README.md: disallowed **bold**")
+			sees(t, out, code, 1, "README.md:9: disallowed **bold**")
 			if len(rp.calls("gh")) != 0 {
 				t.Fatalf("commit hook queried PR metadata: %q", rp.calls("gh"))
 			}
@@ -454,7 +454,7 @@ func Test0005_5(t *testing.T) {
 			pr := branchAnswer(t, repo, "added one file", prPR(11))
 			rp := standIn(t, map[string][]response{"gh": branchGitHub(pr, issuePR(t, 11, planBody("- [x] Write the tests."), "Plan"))})
 			out, code := fitness(t, repo, rp.env)
-			sees(t, out, code, 1, "README.md: disallowed **bold**", `"added one file"`, "pr-check #1")
+			sees(t, out, code, 1, "README.md:9: disallowed **bold**", `"added one file"`, "pr-check #1")
 			if !strings.Contains(row(out, "local-branch"), "failed") {
 				t.Fatalf("full suite omitted the metadata result: %s", out)
 			}

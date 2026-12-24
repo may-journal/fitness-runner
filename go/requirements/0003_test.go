@@ -32,7 +32,7 @@ func Test0003_1(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", map[string]string{"README.md": boldReadme})
 			out, code := fitness(t, repo, nil)
-			sees(t, out, code, 1, "README.md: disallowed **bold**", passedOf(1)+", 1 failed")
+			sees(t, out, code, 1, "README.md:7: disallowed **bold**", passedOf(1)+", 1 failed")
 		}},
 		{"a new check binary", func(t *testing.T) {
 			t.Parallel()
@@ -64,7 +64,7 @@ func Test0003_1(t *testing.T) {
 				cmd.Dir, cmd.Env = repo, userEnv()
 				return cmd
 			})
-			sees(t, out, code, 1, "new.md: disallowed **bold**", "other.md: disallowed **bold**")
+			sees(t, out, code, 1, "new.md:3: disallowed **bold**", "other.md:3: disallowed **bold**")
 		}},
 		{"a check that panics, crashes, is killed, exits oddly, cannot start or describe itself, or meets prompts or silent proxies", func(t *testing.T) {
 			t.Parallel()
@@ -102,7 +102,7 @@ func Test0003_1(t *testing.T) {
 			sees(t, out, code, 0, allPassed())
 			bold := example(t, "happyRepo", map[string]string{"README.md": readme + "\nSome **strong** words.\n"})
 			out, code = runAlone(t, alone, bold, "check", "markdown-no-bold-italic")
-			sees(t, out, code, 1, `README.md: disallowed **bold**`+noBoldItalicRule, "0 of 1 checks passed")
+			sees(t, out, code, 1, `README.md:9: disallowed **bold**`+noBoldItalicRule, "0 of 1 checks passed")
 		}},
 		{"a check whose file another program holds open for writing, then frees", func(t *testing.T) {
 			t.Parallel()

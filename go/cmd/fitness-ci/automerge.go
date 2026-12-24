@@ -476,12 +476,12 @@ func labels(checks []check) string {
 	return strings.Join(names, ", ")
 }
 
-// newest keeps each check's newest run but Auto-merge's, so a run a burst of
-// events superseded and GitHub cancelled does not count. The checks of the
-// runs done names drop out by run ID, whatever a caller named the workflow.
+// newest keeps each check's newest run, so a run a burst of events superseded
+// and GitHub cancelled does not count. Auto-merge's own runs, status jobs and
+// the runs done names by ID drop out, whatever a caller named the workflow.
 func newest(checks []check, done []string) []check {
 	checks = slices.DeleteFunc(slices.Clone(checks), func(c check) bool {
-		return strings.HasPrefix(c.WorkflowName, "Auto-merge") || slices.Contains(done, c.run())
+		return strings.HasPrefix(c.WorkflowName, "Auto-merge") || writesStatus(c) || slices.Contains(done, c.run())
 	})
 	slices.SortStableFunc(checks, func(a, b check) int { return strings.Compare(started(a), started(b)) })
 	latest := map[[3]string]check{}
@@ -489,6 +489,14 @@ func newest(checks []check, done []string) []check {
 		latest[[3]string{c.WorkflowName, c.Name, c.Context}] = c
 	}
 	return slices.Collect(maps.Values(latest))
+}
+
+// writesStatus reports whether c is a router job that only writes the PR's
+// status, named "router / pr-status" after the caller's job. It judges
+// nothing, so no merge waits for it.
+func writesStatus(c check) bool {
+	job := c.Name[strings.LastIndex(c.Name, "/")+1:]
+	return slices.Contains([]string{"pr-status", "pr-status-suite"}, strings.TrimSpace(job))
 }
 
 // started is when a check started, or "~" for one still running, which
