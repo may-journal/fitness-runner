@@ -21,9 +21,8 @@ func Test0177_1(t *testing.T) {
 			}{
 				{"an opened issue", routerEvent("issues", "opened", nil), []string{"issue-check"}},
 				{"an edited issue", routerEvent("issues", "edited", nil), []string{"issue-check"}},
-				{"a labeled issue", routerEvent("issues", "labeled", nil), []string{"issue-check"}},
+				{"a label added after the issue opened", routerEvent("issues", "labeled", map[string]string{"issue.created_at": "2026-01-02T03:04:05Z", "issue.updated_at": "2026-01-02T03:05:06Z"}), []string{"issue-check"}},
 				{"a reopened issue", routerEvent("issues", "reopened", nil), []string{"issue-check"}},
-				{"a closed issue, which also rejudges its Epic", routerEvent("issues", "closed", nil), []string{"issue-check", "close-check"}},
 				{"a new comment", routerEvent("issue_comment", "created", nil), []string{"comment-check"}},
 				{"an edited comment", routerEvent("issue_comment", "edited", nil), []string{"comment-check"}},
 				{"an edited review comment", routerReviewComment("edited", repoPR), []string{"comment-check", "pr-status"}},
@@ -117,6 +116,58 @@ func Test0177_1(t *testing.T) {
 				if runsAutoMerge(t, run) {
 					t.Errorf("a passed router run on an event %s runs the Auto-merge job, want it skipped", event)
 				}
+			}
+		}},
+	}.run(t)
+}
+
+func Test0177_2(t *testing.T) {
+	cases{
+		{"a closed issue", func(t *testing.T) {
+			t.Parallel()
+			closed := routerEvent("issues", "closed", nil)
+			routerHears(t, closed)
+			var ran []string
+			for _, job := range routerJobs(t) {
+				if routerHolds(t, job.cond, closed) {
+					ran = append(ran, job.name)
+				}
+			}
+			if !slices.Equal(ran, []string{"close-check"}) {
+				t.Errorf("a closed issue ran %q, want the close-check job alone", ran)
+			}
+		}},
+		{"a sub-issue closed for any reason, whose one job also rejudges its parent", func(t *testing.T) {
+			t.Parallel()
+			raw, err := os.ReadFile("../../.github/workflows/close-check-reusable.yml")
+			mustDo(t, err)
+			if !strings.Contains(string(raw), "\n          command: close-check issue-check\n") {
+				t.Error("the close-check job runs no issue-check, so a closed sub-issue leaves its parent's verdict stale")
+			}
+			if strings.Contains(string(raw), "\n    if: ") {
+				t.Error("the close-check job skips some closes, want a close as not planned to rejudge the parent too")
+			}
+		}},
+	}.run(t)
+}
+
+func Test0177_3(t *testing.T) {
+	cases{
+		{"an issue opened with a label, which GitHub sends as two events", func(t *testing.T) {
+			t.Parallel()
+			const opened = "2026-01-02T03:04:05Z"
+			var ran []string
+			for _, action := range []string{"opened", "labeled"} {
+				event := routerEvent("issues", action, map[string]string{"issue.created_at": opened, "issue.updated_at": opened})
+				routerHears(t, event)
+				for _, job := range routerJobs(t) {
+					if routerHolds(t, job.cond, event) {
+						ran = append(ran, job.name)
+					}
+				}
+			}
+			if !slices.Equal(ran, []string{"issue-check"}) {
+				t.Errorf("an issue opened with a label ran %q, want one issue-check", ran)
 			}
 		}},
 	}.run(t)
