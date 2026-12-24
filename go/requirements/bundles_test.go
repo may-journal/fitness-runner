@@ -266,6 +266,10 @@ type indexedBundle struct {
 	downloads int
 	// refused is the status the first request gets, or 0 for none.
 	refused int
+	// crawls is how many requests get the bundle at 10 KB/s.
+	crawls int
+	// from holds the address each request came from.
+	from []string
 	// tampered serves bytes the index's SHA-256 does not match.
 	tampered bool
 }
@@ -282,6 +286,10 @@ func serveIndexedBundle(t *testing.T, dir string) *indexedBundle {
 			http.NotFound(w, req)
 			return
 		}
+		if b.crawling(req.RemoteAddr) {
+			crawl(w, req, string(archive))
+			return
+		}
 		if status := b.answer(); status != http.StatusOK {
 			w.WriteHeader(status)
 			return
@@ -295,6 +303,15 @@ func serveIndexedBundle(t *testing.T, dir string) *indexedBundle {
 	t.Cleanup(srv.Close)
 	b.url = srv.URL
 	return b
+}
+
+// crawling records a request from the address from, and reports whether its
+// answer crawls.
+func (b *indexedBundle) crawling(from string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.from = append(b.from, from)
+	return len(b.from) <= b.crawls
 }
 
 // answer counts a request. The first gets the refused status, if any; any

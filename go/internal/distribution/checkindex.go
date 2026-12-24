@@ -189,7 +189,7 @@ func (i *Installer) fetchIndex(ctx context.Context) (checkIndex, error) {
 	}
 	client := i.checkLookup()
 	i.announce(client, "the check release index", request)
-	err = retried(ctx, "the check release index read", func() (err error) {
+	err = retried(ctx, client, "the check release index read", func() (err error) {
 		index, err = indexAnswer(client, request)
 		return err
 	})

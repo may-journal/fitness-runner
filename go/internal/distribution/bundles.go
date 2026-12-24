@@ -227,7 +227,7 @@ func (i *Installer) authorized(ctx context.Context, client *http.Client, url, ac
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	var data []byte
-	err = retried(ctx, "the read of "+url, func() (err error) {
+	err = retried(ctx, client, "the read of "+url, func() (err error) {
 		data, err = read(client, request, limit)
 		return err
 	})

@@ -978,16 +978,16 @@ func (s *slowRelease) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case s.broken || asked != "application/octet-stream Bearer test-token":
 		w.WriteHeader(http.StatusServiceUnavailable)
 	case try <= s.crawls:
-		crawl(w, r)
+		crawl(w, r, slowInstaller)
 	default:
 		_, _ = io.WriteString(w, slowInstaller)
 	}
 }
 
-// crawl sends the installer 1 KB at a time until the caller hangs up.
-func crawl(w http.ResponseWriter, r *http.Request) {
-	for sent := 0; sent < len(slowInstaller) && r.Context().Err() == nil; sent += 1 << 10 {
-		_, _ = io.WriteString(w, slowInstaller[sent:sent+1<<10])
+// crawl sends content at 10 KB/s until the caller hangs up.
+func crawl(w http.ResponseWriter, r *http.Request, content string) {
+	for sent := 0; sent < len(content) && r.Context().Err() == nil; sent += 1 << 10 {
+		_, _ = io.WriteString(w, content[sent:min(sent+1<<10, len(content))])
 		_ = http.NewResponseController(w).Flush()
 		time.Sleep(100 * time.Millisecond)
 	}
