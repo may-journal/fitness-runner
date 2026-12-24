@@ -20,10 +20,10 @@ events
          1. THEN its changes are judged first
          2. THEN a full scan judges the rest
          3. THEN SwiftLint is chosen without hashing the checkout
-2. Installs checks on the right runner
+2. Runs jobs on the right runner
    1. GIVEN Developer has the shared workflows
       1. WHEN a repo's Actions run fitness
-         1. THEN they install pinned checks per runner from cache
+         1. THEN they cache pinned checks on each job's runner
          2. THEN they show a bill I can read
          3. THEN pr-check installs a just-pushed head from GitHub
          4. THEN SHA-pinned installs survive outages without false warnings

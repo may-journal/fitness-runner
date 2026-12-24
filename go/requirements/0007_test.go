@@ -105,6 +105,22 @@ func Test0007_2(t *testing.T) {
 				t.Errorf("ci-reusable does not fall back to its usual choice for an empty label: %q", expr)
 			}
 		}},
+		{"a private repo's own branch, a fork and a public repo", func(t *testing.T) {
+			t.Parallel()
+			const pull, ended = "pull_request.head.repo.full_name", "workflow_run.head_repository.full_name"
+			for _, job := range []struct{ file, name, head string }{
+				{"router.yml", "pr-status", pull}, {"router.yml", "pr-status", ended},
+				{"router.yml", "pr-status-suite", pull}, {"dependabot-pr-reusable.yml", "dependabot-pr", pull},
+			} {
+				for _, c := range []struct{ repo, private, want string }{
+					{repoPR, "true", ownRunner}, {"someone/example", "true", githubRunner}, {repoPR, "", githubRunner},
+				} {
+					if got := runnerOf(t, job.file, job.name, map[string]string{job.head: c.repo, "repository.private": c.private}); got != c.want {
+						t.Errorf("%s with %s=%s and private=%q runs on %s, want %s", job.name, job.head, c.repo, c.private, got, c.want)
+					}
+				}
+			}
+		}},
 		{"the reusable workflows", func(t *testing.T) {
 			t.Parallel()
 			paths, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*-reusable.yml"))

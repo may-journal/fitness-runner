@@ -913,6 +913,38 @@ func runsOnSuite(t *testing.T, file string) string {
 	return expr
 }
 
+// The runner a private repo has of its own, and the one GitHub bills it for.
+const (
+	ownRunner    = `fromJSON('{"group":"fitness","labels":"fitness"}')`
+	githubRunner = `'ubuntu-24.04-arm'`
+)
+
+// runnerOf is the runner job name of a workflow file picks for event, in a
+// repo with no FITNESS_HOSTED_RUNNER. A job with no choice names its label.
+func runnerOf(t *testing.T, file, name string, event map[string]string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", file))
+	mustDo(t, err)
+	job, ok := jobsCheckout(string(raw))[name]
+	if !ok {
+		t.Fatalf("%s has no job %s", file, name)
+	}
+	_, line, _ := strings.Cut(job, "runs-on: ")
+	line, _, _ = strings.Cut(line, "\n")
+	expr, choice := strings.CutPrefix(line, "${{ vars.FITNESS_HOSTED_RUNNER || ")
+	if !choice {
+		return "'" + line + "'"
+	}
+	cond, ok := strings.CutSuffix(expr, " && "+ownRunner+" || "+githubRunner+" }}")
+	if !ok {
+		t.Fatalf("%s job %s picks its runner some other way: %s", file, name, line)
+	}
+	if routerHolds(t, cond, event) {
+		return ownRunner
+	}
+	return githubRunner
+}
+
 // labelSuite is the runner label the suite passes to ci-reusable when the
 // repo's FITNESS_RUNS_ON holds value. Bash evaluates the condition as
 // Actions does, ignoring case; an empty label keeps ci-reusable's choice.
