@@ -139,19 +139,120 @@ func Test0007_2(t *testing.T) {
 	})
 	t.Run("0007.2.1 a release server whose first connection crawls, and one that never answers well", func(t *testing.T) {
 		t.Parallel()
-		slow := newSlowRelease(t, 1)
-		out, code, got := slow.download(t)
-		sees(t, out, code, 0)
-		if got != slowInstaller || slow.connections() != 2 {
-			t.Errorf("a crawling download must be dropped once and read whole over a new connection, got %d bytes over %d connections:\n%s", len(got), slow.connections(), out)
-		}
+		crawled(t, "self-hosted", 1, 2, 2)
+		crawled(t, "github-hosted", 1, 2, 1)
 		down := newSlowRelease(t, 0)
 		down.broken = true
-		out, code, _ = down.download(t)
+		out, code, _ := down.download(t, "self-hosted")
 		sees(t, out, code, 22, "::error::The Fitness installer did not download in 4 tries")
-		if down.connections() != 4 {
-			t.Errorf("a download must stop after 4 tries, got %d", down.connections())
+		if down.tries() != 4 {
+			t.Errorf("a download must stop after 4 tries, got %d", down.tries())
 		}
+	})
+	t.Run("0007.2.1 a private runner whose line is slow on every try, for the installer and then the checks bundle", func(t *testing.T) {
+		t.Parallel()
+		crawled(t, "self-hosted", 99, 4, 4)
+		dir, _ := buildBundles(t)
+		b, cache := serveIndexedBundle(t, dir), t.TempDir()
+		b.crawls = 99
+		b.record(t, cache)
+		out, code := runDiscovery(t, bundleDiscovery(t), repoBundlePinned(t, pinnedBundle), []string{"FITNESS_CACHE_DIR=" + cache, "FITNESS_DOWNLOADS_DIR=" + t.TempDir()}, "prefetch")
+		sees(t, out, code, 0, "tries again", "installed 3 checks in ")
+		if len(b.from) != 4 {
+			t.Errorf("the bundle must come whole on the 4th try, got %d", len(b.from))
+		}
+	})
+	t.Run("0007.2.2 the installer a private runner kept, whole, altered by another job, or gone", func(t *testing.T) {
+		t.Parallel()
+		sum := fmt.Sprintf("%x", sha256.Sum256([]byte(slowInstaller)))
+		for _, c := range []struct {
+			what, sum, kept string
+			hit             bool
+		}{
+			{"a whole copy", sum, slowInstaller, true},
+			{"a copy another job altered", sum, slowInstaller + "rm -rf /\n", false},
+			{"no copy", sum, "", false},
+			{"a release that lists no hash", "", slowInstaller, false},
+		} {
+			hit, got := takeKept(t, c.sum, c.kept)
+			if hit != c.hit || hit && got != slowInstaller {
+				t.Errorf("with %s the step says hit=%v and leaves %d bytes, want hit=%v", c.what, hit, len(got), c.hit)
+			}
+		}
+	})
+	t.Run("0007.2.2 the action on a private runner and on GitHub's", func(t *testing.T) {
+		t.Setenv("PLATFORM", "linux-arm64") // The release step's filter reads it.
+		action := actionSteps(t)
+		own := "      if: ${{ runner.environment == 'self-hosted' }}\n"
+		hasAll(t, "the folders step", stepCIFetch(t, action, "Keep downloads between jobs, and programs in this one"), own)
+		hasAll(t, "the kept step", stepCIFetch(t, action, "Take the installer this runner kept"), own, "SHA: ${{ steps.release.outputs.sha }}\n")
+		hasAll(t, "the download step", stepCIFetch(t, action, "Download the installer on a self-hosted runner"), "if: ${{ runner.environment == 'self-hosted' && steps.kept.outputs.hit != 'true' }}\n")
+		hasAll(t, "the slow step", stepCIFetch(t, action, "Wait for the installer on a slow line"), "if: ${{ steps.fast.outputs.whole == 'false' }}\n")
+		hasAll(t, "GitHub's download step", stepCIFetch(t, action, "Download the compiled Go installer"), "if: ${{ runner.environment != 'self-hosted' }}\n")
+		if verify := stepCIFetch(t, action, "Verify the installer's attestation"); strings.Contains(verify, "steps.kept") {
+			t.Errorf("a kept installer must be attested like a downloaded one:\n%s", verify)
+		}
+		assets := `{"tagName":"v1.2.0","assets":[{"name":"fitness-install-1.2.0-linux-arm64","apiUrl":"https://api/1"%s}]}`
+		for digest, want := range map[string]string{`,"digest":"sha256:abc"`: "abc", `,"digest":null`: "", "": ""} {
+			got := jqRelease(t, stepCIFetch(t, action, "Name the installer's release"), fmt.Sprintf(assets, digest))
+			if got != "tag=v1.2.0\nasset=https://api/1\nsha="+want+"\n" {
+				t.Errorf("the release step outputs %q for digest %q", got, digest)
+			}
+		}
+	})
+	t.Run("0007.2.2 a private runner's next job, with GitHub unreachable and the kept bundle whole, then altered", func(t *testing.T) {
+		t.Parallel()
+		kept := t.TempDir()
+		sum := keepEngine(t, kept)
+		stale := filepath.Join(kept, strings.Repeat("a", 64))
+		mustDo(t, os.WriteFile(stale, []byte("old"), 0o600))
+		old := time.Now().Add(-8 * 24 * time.Hour)
+		mustDo(t, os.Chtimes(stale, old, old))
+		mustDo(t, os.Chtimes(filepath.Join(kept, sum), old.Add(48*time.Hour), old.Add(48*time.Hour)))
+		out, code := keptJob(t, kept)
+		sees(t, out, code, 0, "fitness: version=")
+		usedNow(t, filepath.Join(kept, sum))
+		if _, err := os.Stat(stale); !os.IsNotExist(err) {
+			t.Errorf("a version no job used for a week must go, got %v", err)
+		}
+		mustDo(t, os.RemoveAll(kept))
+		mustDo(t, os.MkdirAll(kept, 0o700))
+		mustDo(t, os.WriteFile(filepath.Join(kept, sum), []byte("altered"), 0o600))
+		out, code = keptJob(t, kept)
+		sees(t, out, code, 1, "does not match its SHA-256, so it downloads again")
+		self := fiFile(t, installer(t))
+		if fiFile(t, filepath.Join(kept, fmt.Sprintf("%x", sha256.Sum256([]byte(self))))) != self {
+			t.Error("a job must keep its installer for the next one, though its own downloads fail")
+		}
+	})
+	t.Run("0007.2.2 four private runners filling the checks bundle at once, then a job after one altered it", func(t *testing.T) {
+		t.Parallel()
+		dir, _ := buildBundles(t)
+		b, repo, kept := serveIndexedBundle(t, dir), repoBundlePinned(t, pinnedBundle), t.TempDir()
+		job := func() (string, int) {
+			cache := t.TempDir()
+			b.record(t, cache)
+			return runDiscovery(t, bundleDiscovery(t), repo, []string{"FITNESS_CACHE_DIR=" + cache, "FITNESS_DOWNLOADS_DIR=" + kept}, "prefetch")
+		}
+		fillAtOnce(t, job)
+		files, err := os.ReadDir(kept)
+		mustDo(t, err)
+		if len(files) != 1 || files[0].Name() != b.sum {
+			t.Fatalf("four jobs must leave one whole copy and no partial file, got %v", files)
+		}
+		filled := b.downloaded()
+		out, code := job()
+		sees(t, out, code, 0, "installed 3 checks in ")
+		if got := b.downloaded() - filled; got != 0 {
+			t.Errorf("a kept bundle must download nothing, got %d downloads:\n%s", got, out)
+		}
+		mustDo(t, os.WriteFile(filepath.Join(kept, b.sum), []byte("altered"), 0o600))
+		out, code = job()
+		sees(t, out, code, 0, "does not match its SHA-256", "installed 3 checks in ")
+		if got := b.downloaded() - filled; got != 1 {
+			t.Errorf("an altered bundle must download once more, got %d downloads:\n%s", got, out)
+		}
+		sameSum(t, filepath.Join(kept, b.sum), b.sum)
 	})
 	cases{
 		{"sets a public repo's `FITNESS_RUNS_ON` variable to a standard hosted macOS label such as `xcode-27` or `macos-26`", func(t *testing.T) {

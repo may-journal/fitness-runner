@@ -309,6 +309,10 @@ func newInstaller() (*distribution.Installer, error) {
 }
 
 func execute(installer *distribution.Installer, options distribution.Options) int {
+	if options.GitHubAction {
+		// Kept first, so a job whose own downloads fail still saves the next one this.
+		installer.KeepSelf()
+	}
 	bin, err := installer.Install(context.Background(), options.Version)
 	if err != nil {
 		return failure(err)

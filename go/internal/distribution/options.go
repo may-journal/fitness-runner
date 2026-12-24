@@ -26,6 +26,12 @@
 // superseded. It never deletes the running engine, its checks or an exact
 // pin.
 //
+// On a self-hosted runner the action gives each job its own cache and names a
+// folder in FITNESS_DOWNLOADS_DIR that outlives it. That folder holds each
+// download under its SHA-256. A job checks a file before each use, against the
+// hash in its attested installer or its own index read. A file no job used for
+// 7 days goes.
+//
 // Offline, the installer runs its cached bundle. The engine then matches
 // against the last cached release index, however old.
 //

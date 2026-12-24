@@ -1,6 +1,7 @@
 package requirements
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -387,5 +388,81 @@ func wantFiles(t *testing.T, repo string, want map[string]string) {
 		if err != nil || string(got) != text {
 			t.Errorf("%s = %q (%v), want %q", name, got, err, text)
 		}
+	}
+}
+
+// keepEngine puts the candidate's engine archive in the store kept, as an
+// earlier job on the runner left it, and returns its SHA-256.
+func keepEngine(t *testing.T, kept string) string {
+	t.Helper()
+	cache := fiPrivateCache(t)
+	archives, err := filepath.Glob(filepath.Join(strings.TrimPrefix(cache[0], "FITNESS_CACHE_DIR="), "*", "archive.tar.gz"))
+	mustDo(t, err)
+	if len(archives) != 1 {
+		t.Fatalf("want one engine archive, got %q", archives)
+	}
+	data := fiFile(t, archives[0])
+	sum := fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
+	mustDo(t, os.WriteFile(filepath.Join(kept, sum), []byte(data), 0o600))
+	return sum
+}
+
+// keptJob runs the installer as the action does on a private runner with the
+// store kept. The job's own folder is empty and its network is down.
+func keptJob(t *testing.T, kept string) (string, int) {
+	t.Helper()
+	env := []string{"HTTPS_PROXY=http://127.0.0.1:1", "NO_PROXY=", "no_proxy="}
+	env = append(env, "FITNESS_CACHE_DIR="+t.TempDir(), "FITNESS_DOWNLOADS_DIR="+kept, "FITNESS_INSTALL_ONLY=true")
+	return fiRun(t, t.TempDir(), append(env, fiAction(t.TempDir())...), "--github-action")
+}
+
+// takeKept runs the action's step that takes a kept installer, whose store
+// holds content under slowInstaller's hash, for a release listing sum. It
+// returns whether the step found it and the file it left.
+func takeKept(t *testing.T, sum, content string) (bool, string) {
+	t.Helper()
+	temp, kept := t.TempDir(), t.TempDir()
+	output := filepath.Join(temp, "output")
+	mustDo(t, os.WriteFile(output, nil, 0o600))
+	if content != "" {
+		mustDo(t, os.WriteFile(filepath.Join(kept, fmt.Sprintf("%x", sha256.Sum256([]byte(slowInstaller)))), []byte(content), 0o600))
+	}
+	env := []string{"RUNNER_TEMP=" + temp, "GITHUB_OUTPUT=" + output, "FITNESS_DOWNLOADS_DIR=" + kept, "SHA=" + sum}
+	out, code, _ := runStep(t, actionSteps(t), "Take the installer this runner kept", env)
+	sees(t, out, code, 0)
+	got, _ := os.ReadFile(filepath.Join(temp, "fitness-install"))
+	return fiFile(t, output) == "hit=true\n", string(got)
+}
+
+// fillAtOnce runs job on four runners side by side, and each must exit 0.
+func fillAtOnce(t *testing.T, job func() (string, int)) {
+	t.Helper()
+	var jobs sync.WaitGroup
+	for range 4 {
+		jobs.Go(func() {
+			if out, code := job(); code != 0 {
+				t.Errorf("a job filling the store exits %d:\n%s", code, out)
+			}
+		})
+	}
+	jobs.Wait()
+}
+
+// sameSum fails unless the file at path has SHA-256 sum.
+func sameSum(t *testing.T, path, sum string) {
+	t.Helper()
+	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(fiFile(t, path)))); got != sum {
+		t.Errorf("the download must replace the altered copy, got SHA-256 %s", got)
+	}
+}
+
+// usedNow fails unless a job marked the kept file at path used in the last
+// minute. A file still in use then never ages out.
+func usedNow(t *testing.T, path string) {
+	t.Helper()
+	info, err := os.Stat(path)
+	mustDo(t, err)
+	if age := time.Since(info.ModTime()); age > time.Minute {
+		t.Errorf("a job must mark the kept file it uses, last marked %s ago", age)
 	}
 }

@@ -147,11 +147,12 @@ func (i *Installer) verifiedBundle(ctx context.Context, repo, tag, asset string)
 	if err != nil {
 		return nil, fmt.Errorf("release %s of %s: %w", tag, repo, err)
 	}
-	if !i.quiet {
-		fmt.Fprintf(i.Log, "fitness: downloading bundle %s from %s\n", asset, repo)
-	}
-	data, err := i.assetBytes(ctx, i.Client, assets[asset], token, maxArchiveBytes)
-	return data, matching(data, err, want, asset)
+	return i.verified(want, asset, func() ([]byte, error) {
+		if !i.quiet {
+			fmt.Fprintf(i.Log, "fitness: downloading bundle %s from %s\n", asset, repo)
+		}
+		return i.assetBytes(ctx, i.Client, assets[asset], token, maxArchiveBytes)
+	})
 }
 
 // ErrChecksum marks a download whose bytes miss the SHA-256 its release
@@ -227,7 +228,7 @@ func (i *Installer) authorized(ctx context.Context, client *http.Client, url, ac
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	var data []byte
-	err = retried(ctx, client, "the read of "+url, func() (err error) {
+	err = retried(ctx, client, "the read of "+url, func(client *http.Client) (err error) {
 		data, err = read(client, request, limit)
 		return err
 	})

@@ -94,12 +94,11 @@ func (i *Installer) archive(ctx context.Context, key, version, asset, digest str
 	if data, valid := cachedArchive(path, digest); valid {
 		return data, nil
 	}
-	data, err := i.download(ctx, i.assetURL(version, asset), asset)
+	data, err := i.verified(digest, asset, func() ([]byte, error) {
+		return i.download(ctx, i.assetURL(version, asset), asset)
+	})
 	if err != nil {
 		return nil, err
-	}
-	if contentHash(data) != digest {
-		return nil, fmt.Errorf("%w for %s", ErrChecksum, asset)
 	}
 	if err := writeAtomic(path, data); err != nil {
 		return nil, err

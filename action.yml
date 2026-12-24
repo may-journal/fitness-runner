@@ -32,6 +32,13 @@ runs:
     - name: Start with no failure reported
       shell: bash
       run: echo "FITNESS_FAILURE_REPORTED=false" >> "$GITHUB_ENV"
+    # Self-hosted jobs share one user, so the folder they share holds only
+    # downloads, which each job hash-checks before use. Programs install into
+    # the job's own folder, which GitHub empties, whatever cache a caller names.
+    - name: Keep downloads between jobs, and programs in this one
+      if: ${{ runner.environment == 'self-hosted' }}
+      shell: bash
+      run: printf '%s\n' "FITNESS_DOWNLOADS_DIR=$HOME/.cache/fitness-downloads" "FITNESS_CACHE_DIR=$RUNNER_TEMP/fitness" >> "$GITHUB_ENV"
     # The release the version or an exact action ref names, else the newest.
     # FITNESS_RELEASE_REPO in the job's env names an org's own releases.
     - name: Name the installer's release
@@ -42,17 +49,47 @@ runs:
         TAG: ${{ inputs.version != '' && inputs.version != 'latest' && (startsWith(inputs.version, 'v') && inputs.version || startsWith(inputs.version, '0.') && format('go/v{0}', inputs.version) || format('v{0}', inputs.version)) || inputs.version == '' && (startsWith(github.action_ref, 'v') || startsWith(github.action_ref, 'go/v')) && contains(github.action_ref, '.') && github.action_ref || '' }}
         REPO: ${{ env.FITNESS_RELEASE_REPO || 'may-journal/fitness-runner' }}
         PLATFORM: ${{ runner.os == 'Linux' && 'linux' || runner.os == 'macOS' && 'darwin' || 'unsupported' }}-${{ runner.arch == 'ARM64' && 'arm64' || runner.arch == 'X64' && 'amd64' || 'unsupported' }}
-      run: gh release view $TAG --repo "$REPO" --json tagName,assets --jq '"tag=" + .tagName, "asset=" + ([.assets[] | select(.name | startswith("fitness-install-") and endswith("-" + env.PLATFORM))] | first.apiUrl // error("the release has no installer for " + env.PLATFORM))' >> "$GITHUB_OUTPUT"
+      run: gh release view $TAG --repo "$REPO" --json tagName,assets --jq '"tag=" + .tagName, ([.assets[] | select(.name | startswith("fitness-install-") and endswith("-" + env.PLATFORM))] | first // error("the release has no installer for " + env.PLATFORM) | "asset=" + .apiUrl, "sha=" + ((.digest // "") | sub("sha256:"; "")))' >> "$GITHUB_OUTPUT"
+    # The job checks its own copy, against the hash GitHub's API just listed, so
+    # a file another job altered is never run. A kept copy is attested below too.
+    - name: Take the installer this runner kept
+      id: kept
+      if: ${{ runner.environment == 'self-hosted' }}
+      shell: bash
+      env:
+        SHA: ${{ steps.release.outputs.sha }}
+      run: echo "hit=$([ -f "$FITNESS_DOWNLOADS_DIR/$SHA" ] && cp "$FITNESS_DOWNLOADS_DIR/$SHA" "$RUNNER_TEMP/fitness-install" && shasum -a 256 -c <<< "$SHA  $RUNNER_TEMP/fitness-install" > /dev/null && echo true || echo false)" >> "$GITHUB_OUTPUT"
     # The installer checks the bundle against the hashes it holds, and a major
     # ref against its own version. A download under 100 KB/s for 5 seconds is
     # dropped, since the next connection is usually fast.
     - name: Download the compiled Go installer
       id: download
+      if: ${{ runner.environment != 'self-hosted' }}
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         ASSET: ${{ steps.release.outputs.asset }}
       run: curl -fsSL --connect-timeout 10 --speed-limit 100000 --speed-time 5 --retry 3 --retry-delay 1 --retry-all-errors -H @- -H "Accept:application/octet-stream" -o "$RUNNER_TEMP/fitness-install" -w '%{onerror}::error::The Fitness installer did not download in 4 tries. GitHub refused, dropped or crawled on each, so rerun this job.\n' "$ASSET" <<< "Authorization:Bearer $GH_TOKEN"
+    # Over HTTP/2 curl retries on the connection that crawled, while over
+    # HTTP/1.1 each try opens a new one.
+    - name: Download the installer on a self-hosted runner
+      id: fast
+      if: ${{ runner.environment == 'self-hosted' && steps.kept.outputs.hit != 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ASSET: ${{ steps.release.outputs.asset }}
+      run: echo "whole=$(curl --http1.1 -fsSL --connect-timeout 10 --speed-limit 100000 --speed-time 5 --retry 2 --retry-delay 1 --retry-all-errors -H @- -H "Accept:application/octet-stream" -o "$RUNNER_TEMP/fitness-install" "$ASSET" <<< "Authorization:Bearer $GH_TOKEN" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+    # After 3 dropped tries, the last has no speed limit, so a slow line is slow
+    # and not red. Its 210 seconds fit the 5 minutes of the shortest jobs.
+    - name: Wait for the installer on a slow line
+      id: slow
+      if: ${{ steps.fast.outputs.whole == 'false' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ASSET: ${{ steps.release.outputs.asset }}
+      run: curl --http1.1 -fsSL --connect-timeout 10 --max-time 210 -H @- -H "Accept:application/octet-stream" -o "$RUNNER_TEMP/fitness-install" -w '%{onerror}::error::The Fitness installer did not download in 4 tries. GitHub refused or dropped each, or the last took over 210 seconds, so rerun this job.\n' "$ASSET" <<< "Authorization:Bearer $GH_TOKEN"
     # A release whose workflow predates attestations carries none, so the check
     # below runs only where the release's tag attests.
     - name: Read the release's workflow
@@ -105,6 +142,6 @@ runs:
       continue-on-error: true
       shell: bash
       env:
-        REPORT_STATUS: ${{ (steps.release.outcome == 'failure' || steps.download.outcome == 'failure' || steps.workflow.outcome == 'failure' || steps.attests.outcome == 'failure' || steps.attested.outcome == 'failure') && 'failure' || steps.install.outcome == 'failure' && 'failure' || steps.install.outcome }}
+        REPORT_STATUS: ${{ (steps.release.outcome == 'failure' || steps.download.outcome == 'failure' || steps.fast.outcome == 'failure' || steps.slow.outcome == 'failure' || steps.workflow.outcome == 'failure' || steps.attests.outcome == 'failure' || steps.attested.outcome == 'failure') && 'failure' || steps.install.outcome == 'failure' && 'failure' || steps.install.outcome }}
         REPORT_ALREADY_ANNOTATED: ${{ env.FITNESS_FAILURE_REPORTED == 'true' && steps.install.outcome == 'failure' }}
       run: fitness-ci report-action-outcome
