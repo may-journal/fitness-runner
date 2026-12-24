@@ -10,8 +10,11 @@
 // With files staged, a run judges only those files. The pre-push hook passes a
 // feature push only when its PR closes an approved Plan or Bug.
 //
-// A PR's status comes from GitHub alone. The router writes it on one page and
-// in one comment, so post no claim, progress or ready note.
+// A PR's status comes from GitHub alone, which the router writes on one page
+// and in one comment.
+//
+// Where a repo names agentAccount, an agent comments on a PR only to answer a
+// person. Lasting facts go in the PR body, and answers to a review on its thread.
 //
 // It exits 0 when every check passed or a command succeeded. It exits 1 when a
 // check found problems or the run could not start. It exits 2 when a command

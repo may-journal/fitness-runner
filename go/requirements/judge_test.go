@@ -721,7 +721,13 @@ const commentURL = "https://github.com/may-journal/example/issues/9#issuecomment
 // payload GitHub would deliver, with gh answering from saved responses.
 func commentCheck(t *testing.T, event string, payload map[string]any, saved []response, extra ...string) (string, int, replays) {
 	t.Helper()
-	repo := example(t, "happyRepo", nil)
+	return commentCheckIn(t, nil, event, payload, saved, extra...)
+}
+
+// commentCheckIn is commentCheck in a repo that also holds files.
+func commentCheckIn(t *testing.T, files map[string]string, event string, payload map[string]any, saved []response, extra ...string) (string, int, replays) {
+	t.Helper()
+	repo := example(t, "happyRepo", files)
 	path := filepath.Join(t.TempDir(), "event.json")
 	data, err := json.Marshal(payload)
 	mustDo(t, err)

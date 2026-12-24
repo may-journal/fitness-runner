@@ -59,6 +59,9 @@ type Config struct {
 	// approves a Plan for the pre-push gate, never a bot or the pusher. Unset,
 	// the repo's owner and its org's members may approve.
 	PlanApprovers []string `json:"planApprovers"`
+	// AgentAccount names the GitHub account your agents write as. It lets them
+	// comment on a PR only to answer a person, and unset, that rule is off.
+	AgentAccount string `json:"agentAccount"`
 	// ScopedPullRequests true skips a pull request's full scan, for a huge
 	// repo. A push to main still scans every file.
 	ScopedPullRequests bool `json:"scopedPullRequests"`
@@ -96,6 +99,15 @@ func (c *Config) Warnings() []string {
 		return nil
 	}
 	return c.warnings
+}
+
+// AgentAccountOf is the account a config says agents write as, or "" for a
+// nil config.
+func (c *Config) AgentAccountOf() string {
+	if c == nil {
+		return ""
+	}
+	return c.AgentAccount
 }
 
 // HookLog holds the hookLog keys of a repo's config, which place the Claude

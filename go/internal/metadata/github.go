@@ -69,9 +69,12 @@
 // but the known bots. A submitted review is judged in one run, replying in
 // each failing thread. A comment that always passed gets no reply.
 //
-// An agent's claim, progress or ready note on a PR fails, since fitness writes
-// the PR's status by itself. An agent writes as one account, json-claude-bot. A
-// review comment, an answer to a person and a finding never fail for this.
+// Where .fitnessrc.json names agentAccount, that account's comment on a PR
+// fails unless a person commented or reviewed last. Review comments and
+// comments on issues never fail for this.
+//
+// `fitness claude-hook` blocks the same comment before it posts, and any from
+// another account. When GitHub cannot be read, the comment posts with a warning.
 //
 // may-journal/.github syncs this caller into each repo:
 //

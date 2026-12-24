@@ -25,6 +25,9 @@ type ghPost struct {
 	// doc is the virtual path GitHub judges the bodies at, "" for the
 	// piped text's.
 	doc string
+	// talk is the conversation the post adds a comment to, nil for any other
+	// post.
+	talk *prTalk
 }
 
 // unknownRepo stands for a repo name the shell builds, which no checkout
@@ -149,16 +152,19 @@ type ghCall struct {
 	earlier []shellCall
 	// repo is the GH_REPO an assignment before the call names.
 	repo string
+	// account is how the command picks the account gh posts as.
+	account ghAccount
 }
 
 // ghPostsIn finds every issue, PR or api call in a shell command that posts
 // a body. That includes the calls in a loop, a wrapper or a `bash -c` script.
 func ghPostsIn(command, cwd string) []ghPost {
-	return postsIn(command, cwd, "")
+	return postsIn(command, cwd, "", ghAccount{})
 }
 
-// postsIn is ghPostsIn for a script that runs with the GH_REPO repo names.
-func postsIn(command, cwd, inherited string) []ghPost {
+// postsIn is ghPostsIn for a script that runs with the GH_REPO repo names,
+// as the account the calls around it pick.
+func postsIn(command, cwd, inherited string, account ghAccount) []ghPost {
 	if !strings.Contains(command, "gh") {
 		return nil
 	}
@@ -167,12 +173,14 @@ func postsIn(command, cwd, inherited string) []ghPost {
 	for i, call := range calls {
 		cwd = afterCd(call, cwd)
 		words, repo := unwrap(call.words)
+		var own ghAccount
+		own, account = account.across(call.words[:len(call.words)-len(words)], words)
 		repo = cmp.Or(repo, inherited)
 		if script, ok := shellScript(words); ok {
-			posts = append(posts, postsIn(script, cwd, repo)...)
+			posts = append(posts, postsIn(script, cwd, repo, own)...)
 			continue
 		}
-		if post, ok := ghPostOf(words, ghCall{cwd: cwd, stdin: call.stdin, earlier: calls[:i], repo: repo}); ok {
+		if post, ok := ghPostOf(words, ghCall{cwd: cwd, stdin: call.stdin, earlier: calls[:i], repo: repo, account: own}); ok {
 			posts = append(posts, post)
 		}
 	}
@@ -207,6 +215,7 @@ func ghPostOf(words []shellWord, call ghCall) (ghPost, bool) {
 		post, ok = commandPost(words, call)
 	}
 	post.dir, post.repo = call.cwd, targetRepo(target, call.repo, post.repo)
+	post.talk = post.talk.at(post, call.account)
 	return post, ok
 }
 
@@ -223,7 +232,8 @@ func commandPost(words []shellWord, call ghCall) (ghPost, bool) {
 	}
 	body, given, ok := ghBody(words[2:], call, kind)
 	subject := "the " + strings.TrimSuffix(strings.TrimSuffix(name, " create"), " edit") + " body"
-	return ghPost{checks: kind.checks(words[2:]), doc: kind.doc(words[2:]), parts: []postPart{{subject: subject, text: body, unread: !ok}}}, given
+	parts := []postPart{{subject: subject, text: body, unread: !ok}}
+	return ghPost{checks: kind.checks(words[2:]), doc: kind.doc(words[2:]), parts: parts, talk: commandTalk(name, words[2:])}, given
 }
 
 // unwrap drops the assignments, shell keywords and wrappers, such as

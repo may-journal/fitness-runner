@@ -60,8 +60,10 @@ type hookJob struct {
 	keep          func(listed) bool
 	args          []string
 	stdin         string
-	// parts are the bodies a post holds, each judged alone.
+	// parts are the bodies a post holds, each judged alone, and talks the PR
+	// conversations they may join.
 	parts []postPart
+	talks []prTalk
 	// once is a key that blocks at most once, or "" to block every time. A
 	// nonzero deadline ends the run in time for the hook's timeout.
 	once     string
@@ -97,7 +99,7 @@ func runClaudeHook(args []string) int {
 		fmt.Fprintln(os.Stderr, "fitness claude-hook: "+err.Error())
 		return 1
 	}
-	return writeBlock(os.Stdout, in.Event, result.reason)
+	return writeAnswer(os.Stdout, in.Event, result)
 }
 
 // withBundlePath puts this fitness's folder first on PATH, as the installer
@@ -131,6 +133,8 @@ type hookResult struct {
 	// checks names the failed checks.
 	checks []string
 	ran    bool
+	// warning is what Claude reads of a call the hook lets through without judging it.
+	warning string
 }
 
 // judgeHookEvent judges the event, or passes it when it names nothing
@@ -199,6 +203,7 @@ func editedPath(in claudeHookInput) string {
 func postJob(in claudeHookInput) (hookJob, bool, error) {
 	command, ok := commandPart(in)
 	var parts []postPart
+	var talks []prTalk
 	if ok {
 		parts = append(parts, command)
 	}
@@ -209,8 +214,12 @@ func postJob(in claudeHookInput) (hookJob, bool, error) {
 			part.root, part.args = root, args
 			parts = append(parts, part)
 		}
+		if post.talk != nil {
+			post.talk.repeat = slices.ContainsFunc(talks, post.talk.joins)
+			talks = append(talks, *post.talk)
+		}
 	}
-	return hookJob{parts: parts}, len(parts) > 0, nil
+	return hookJob{parts: parts, talks: talks}, len(parts) > 0, nil
 }
 
 // postArgs is the `fitness --blob` command line that judges post's bodies
@@ -329,20 +338,28 @@ func (job hookJob) judgeParts() (hookResult, error) {
 	}
 	defer os.RemoveAll(defaults)
 	var total hookResult
-	var reasons []string
-	results := par.Map(len(job.parts), par.Processes(), func(i int) partResult {
-		return job.judgePart(job.parts[i], defaults)
+	var reasons, warnings []string
+	results := par.Map(len(job.parts)+len(job.talks), par.Processes(), func(i int) partResult {
+		if i < len(job.talks) {
+			return partResult{hookResult: job.talks[i].judge()}
+		}
+		return job.judgePart(job.parts[i-len(job.talks)], defaults)
 	})
 	for _, r := range results {
 		if r.err != nil {
 			return total, r.err
 		}
-		reasons = append(reasons, r.reason)
+		reasons, warnings = append(reasons, r.reason), append(warnings, r.warning)
 		total.failed, total.lines, total.ran = total.failed+r.failed, total.lines+r.lines, true
 		total.checks = append(total.checks, r.checks...)
 	}
-	total.reason = strings.Join(slices.DeleteFunc(reasons, func(r string) bool { return r == "" }), "\n")
+	total.reason, total.warning = joined(reasons), joined(warnings)
 	return total, nil
+}
+
+// joined is the lines that say something, each once.
+func joined(lines []string) string {
+	return strings.Join(slices.DeleteFunc(unique(lines), func(l string) bool { return l == "" }), "\n")
 }
 
 // judgePart judges one body in its repo, or in defaults for the org
@@ -353,7 +370,7 @@ func (job hookJob) judgePart(p postPart, defaults string) partResult {
 	}
 	part := job
 	part.root, part.args = cmp.Or(p.root, defaults), p.args
-	part.subject, part.stdin, part.parts = p.subject, p.text, nil
+	part.subject, part.stdin, part.parts, part.talks = p.subject, p.text, nil, nil
 	result, err := part.judge()
 	return partResult{result, err}
 }
@@ -603,15 +620,21 @@ func (v verdict) findings(subject string) string {
 	return head + "\n" + strings.Join(lines, "\n") + "\n" + tail
 }
 
-// writeBlock prints the JSON that blocks event with reason, in the shape
-// Claude Code reads for it. An empty reason blocks nothing.
-func writeBlock(out io.Writer, event, reason string) int {
-	if reason == "" {
+// writeAnswer prints the JSON Claude Code reads for event: a block with the
+// result's reason, or its warning. A result with neither prints nothing.
+func writeAnswer(out io.Writer, event string, result hookResult) int {
+	var answer any
+	switch {
+	case result.reason != "":
+		answer = verdictFor(event, result.reason)
+	case result.warning != "":
+		answer = warningFor(event, result.warning)
+	default:
 		return 0
 	}
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(verdictFor(event, reason)); err != nil {
+	if err := enc.Encode(answer); err != nil {
 		fmt.Fprintln(os.Stderr, "fitness claude-hook: "+err.Error())
 		return 1
 	}
