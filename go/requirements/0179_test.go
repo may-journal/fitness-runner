@@ -31,6 +31,24 @@ func Test0179_1(t *testing.T) {
 			out, code, _ = judgeNote(t, readyNote, agentNote, thread+noteBefore(22, agentNote))
 			sees(t, out, code, 1, "an agent comments on a PR only to answer a person")
 		}},
+		{"one agent's answer to a person, then another agent's comment after it", func(t *testing.T) {
+			t.Parallel()
+			out, code, _ := judgeNote(t, readyNote, otherAgent, noteBefore(20, "dev"))
+			sees(t, out, code, 0, "Passed.")
+			out, code, _ = judgeNote(t, readyNote, otherAgent, noteBefore(20, "dev")+noteBefore(21, agentNote))
+			sees(t, out, code, 1, "an agent comments on a PR only to answer a person")
+		}},
+		{"an agent's comment after a listed app's answer to a person", func(t *testing.T) {
+			t.Parallel()
+			listed := map[string]string{".fitnessrc.json": `{"agentAccounts": ["` + agentNote + `", "helper[bot]"]}` + "\n"}
+			out, code, _ := tryPost(t, listed, "gh pr comment 9 --body Fine.", noteBefore(20, "dev")+noteBefore(21, "helper[bot]"))
+			sees(t, out, code, 0, `"permissionDecision":"deny"`, "no person commented or reviewed last")
+		}},
+		{"an agent's comment after another agent's review alone", func(t *testing.T) {
+			t.Parallel()
+			out, code, _ := judgeNote(t, readyNote, agentNote, "", response{Match: []string{noteReviews}, Stdout: noteReview(25, otherAgent)})
+			sees(t, out, code, 1, "an agent comments on a PR only to answer a person")
+		}},
 		{"an agent's comment after a person's review and its own review", func(t *testing.T) {
 			t.Parallel()
 			own := strings.Replace(noteReview(27, agentNote), "Please look again.", "Two notes.", 1)
@@ -90,6 +108,14 @@ func Test0179_2(t *testing.T) {
 				})
 			}
 		}},
+		{"a PR where another agent spoke last, and one where a person did", func(t *testing.T) {
+			t.Parallel()
+			second := response{Match: []string{noteLogin}, Stdout: otherAgent + "\n"}
+			out, code, _ := tryPost(t, namesAgents, "gh pr comment 9 --body Fine.", noteBefore(20, "dev")+noteBefore(21, agentNote), second)
+			sees(t, out, code, 0, `"permissionDecision":"deny"`, "no person commented or reviewed last")
+			out, code, _ = tryPost(t, namesAgents, "gh pr comment 9 --body Fine.", noteBefore(20, "dev"), second)
+			silentPass(t, out, code)
+		}},
 		{"a PR where a person spoke last", func(t *testing.T) {
 			t.Parallel()
 			out, code, _ := tryPost(t, namesAgent, "gh pr comment 9 --body Fine.", noteBefore(20, agentNote)+noteBefore(21, "dev")+noteBefore(22, "github-actions[bot]"))
@@ -139,6 +165,13 @@ func Test0179_2(t *testing.T) {
 			refused := response{Match: []string{notePolicy}, Stderr: "gh: Bad Gateway (HTTP 502)", Exit: 1}
 			out, code, _ := tryPost(t, nil, "gh pr comment 9 --body Fine.", "", refused)
 			letsThrough(t, out, code)
+			for _, unread := range []response{refused, {Match: []string{notePolicy}, Wait: 60}} {
+				out, code, _ = tryPost(t, namesAgent, "gh pr comment 9 --body Fine.", noteBefore(20, agentNote), unread)
+				sees(t, out, code, 0, `"permissionDecision":"deny"`, "no person commented or reviewed last")
+			}
+			other := response{Match: []string{noteLogin}, Stdout: otherAgent + "\n"}
+			out, code, _ = tryPost(t, namesAgent, "gh pr comment 9 --body Fine.", noteBefore(20, "dev"), refused, other)
+			letsThrough(t, out, code)
 		}},
 	}.run(t)
 }
@@ -148,8 +181,8 @@ func Test0179_3(t *testing.T) {
 		{"gh logged in as a person, and a person who spoke last", func(t *testing.T) {
 			t.Parallel()
 			person := response{Match: []string{noteLogin}, Stdout: "dev\n"}
-			out, code, _ := tryPost(t, namesAgent, "gh pr comment 9 --body Fine.", noteBefore(20, "dev"), person)
-			sees(t, out, code, 0, `"permissionDecision":"deny"`, "gh posts as dev, not as "+agentNote)
+			out, code, _ := tryPost(t, namesAgents, "gh pr comment 9 --body Fine.", noteBefore(20, "dev"), person)
+			sees(t, out, code, 0, `"permissionDecision":"deny"`, "gh posts as dev, which agentAccounts does not list ("+agentNote+", Codex-Helper)")
 		}},
 		{"a command that picks its own account", func(t *testing.T) {
 			t.Parallel()
@@ -182,31 +215,52 @@ func Test0179_3(t *testing.T) {
 
 func Test0179_4(t *testing.T) {
 	cases{
-		{"a repo that names no agent account", func(t *testing.T) {
+		{"a repo that lists no agent account", func(t *testing.T) {
 			t.Parallel()
-			out, code, rp := tryPost(t, nil, "gh pr comment 9 --body Fine.", "")
-			silentPass(t, out, code)
-			if rp.called("gh", noteThread) || rp.called("gh", noteLogin) {
-				t.Errorf("want no read of the PR with the rule off, got gh calls %q", rp.calls("gh"))
+			for _, files := range []map[string]string{nil, {".fitnessrc.json": `{"agentAccounts": []}` + "\n"}} {
+				out, code, rp := tryPost(t, files, "gh pr comment 9 --body Fine.", "")
+				silentPass(t, out, code)
+				if rp.called("gh", noteThread) || rp.called("gh", noteLogin) {
+					t.Errorf("want no read of the PR with the rule off, got gh calls %q", rp.calls("gh"))
+				}
+				comment := map[string]any{"action": "created", "issue": map[string]any{"number": 9, "title": "t", "body": ""}, "comment": noteEvent(readyNote, agentNote)}
+				out, code, _ = commentCheckIn(t, files, "issue_comment", comment, commentGitHub(""))
+				sees(t, out, code, 0, "Passed.")
 			}
-			comment := map[string]any{"action": "created", "issue": map[string]any{"number": 9, "title": "t", "body": ""}, "comment": noteEvent(readyNote, agentNote)}
-			out, code, _ = commentCheckIn(t, nil, "issue_comment", comment, commentGitHub(""))
-			sees(t, out, code, 0, "Passed.")
 		}},
-		{"an org policy that names the agent account", func(t *testing.T) {
+		{"an org policy and a repo that each list an agent account", func(t *testing.T) {
 			t.Parallel()
-			repo, env, org := orgRepo(t, "org-agent", `{}`, `{"agentAccount": "`+agentNote+`"}`)
+			repo, env, _ := orgRepo(t, "org-agents", `{"agentAccounts": ["Codex-Helper", "JSON-claude-bot"]}`, `{"agentAccounts": ["`+agentNote+`"]}`)
 			var view configView
 			stdoutWith(t, repo, env, &view, "config", "--json")
-			seesEntry(t, view.Settings, configSetting{Key: "agentAccount", Value: agentNote, Source: "org policy"})
-			policy := response{Match: []string{notePolicy}, Stdout: `{"agentAccount": "` + agentNote + `"}`}
-			for _, from := range []string{"", "cd /tmp && "} {
-				out, code, _ := tryPost(t, nil, from+"gh pr comment "+notePR+" --body Fine.", "", policy)
-				sees(t, out, code, 0, `"permissionDecision":"deny"`, "no person commented or reviewed last")
+			seesEntry(t, view.Settings, configSetting{Key: "agentAccounts", Value: []any{agentNote, "Codex-Helper"}, Source: "org policy and file"})
+			policy := response{Match: []string{notePolicy}, Stdout: `{"agentAccounts": ["` + agentNote + `"]}`}
+			own := map[string]string{".fitnessrc.json": `{"agentAccounts": ["` + otherAgent + `"]}` + "\n"}
+			for _, files := range []map[string]string{nil, own} {
+				for _, from := range []string{"", "cd /tmp && "} {
+					out, code, _ := tryPost(t, files, from+"gh pr comment "+notePR+" --body Fine.", noteBefore(20, "dev")+noteBefore(21, agentNote), policy)
+					sees(t, out, code, 0, `"permissionDecision":"deny"`, "no person commented or reviewed last")
+				}
 			}
-			write(t, repo, map[string]string{".fitnessrc.json": `{"agentAccount": "someone"}` + "\n"})
-			out, code := fitness(t, repo, env, "--all")
-			sees(t, out, code, 1, ".fitnessrc.json sets agentAccount, which loosens the org policy in "+org+"/.github/fitness-policy.json")
+		}},
+	}.run(t)
+}
+
+func Test0179_5(t *testing.T) {
+	cases{
+		{"a bare login, a blank entry and a login listed twice", func(t *testing.T) {
+			t.Parallel()
+			for value, want := range map[string]string{
+				`"` + agentNote + `"`:                      `agentAccounts must be a list of GitHub logins, such as ["your-agent"]`,
+				`["` + agentNote + `", " "]`:               "agentAccounts holds a blank entry",
+				`["` + agentNote + `", "JSON-Claude-Bot"]`: "agentAccounts lists JSON-Claude-Bot twice",
+			} {
+				out, code := fitness(t, example(t, "happyRepo", map[string]string{".fitnessrc.json": `{"agentAccounts": ` + value + "}\n"}), nil, "--all")
+				sees(t, out, code, 1, ".fitnessrc.json: "+want)
+				repo, env, org := orgRepo(t, "org-malformed", `{}`, `{"agentAccounts": `+value+`}`)
+				out, code = fitness(t, repo, env, "--all")
+				sees(t, out, code, 1, org+"/.github/fitness-policy.json: "+want)
+			}
 		}},
 	}.run(t)
 }
@@ -215,7 +269,13 @@ func Test0179_4(t *testing.T) {
 const agentNote = "json-claude-bot"
 
 // namesAgent is a repo config that turns the rule on for agentNote.
-var namesAgent = map[string]string{".fitnessrc.json": `{"agentAccount": "` + agentNote + `"}` + "\n"}
+var namesAgent = map[string]string{".fitnessrc.json": `{"agentAccounts": ["` + agentNote + `"]}` + "\n"}
+
+// otherAgent is a second agent's login, and namesAgents a repo config that
+// lists both, one in another case than GitHub writes it.
+const otherAgent = "codex-helper"
+
+var namesAgents = map[string]string{".fitnessrc.json": `{"agentAccounts": ["` + agentNote + `", "Codex-Helper"]}` + "\n"}
 
 // notePR is the PR the comments are on. The others match the reads of its
 // comments, its reviews, the login gh posts as and the org policy.
@@ -259,7 +319,7 @@ func judgeNote(t *testing.T, body, login, thread string, more ...response) (stri
 	t.Helper()
 	saved := append(more, response{Match: []string{noteThread}, Stdout: thread}, response{Match: []string{noteReviews}})
 	event := map[string]any{"action": "created", "issue": map[string]any{"number": 9, "title": "t", "body": ""}, "comment": noteEvent(body, login)}
-	return commentCheckIn(t, namesAgent, "issue_comment", event, append(saved, commentGitHub("")...))
+	return commentCheckIn(t, namesAgents, "issue_comment", event, append(saved, commentGitHub("")...))
 }
 
 // tryPost sends the hook Claude's command from a checkout of notePR's repo

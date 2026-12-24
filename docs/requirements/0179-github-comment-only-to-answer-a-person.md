@@ -15,10 +15,10 @@ agent comments on PRs
 ## Requirements
 
 1. Refuses an agent's comment that answers no one
-   1. GIVEN Developer names the agent account in `agentAccount`
+   1. GIVEN Developer lists each agent account in `agentAccounts`
       1. WHEN comment-check judges a comment on a PR
-         1. THEN that account's comment fails unless a person spoke last
-         2. THEN its second answer in a row fails
+         1. THEN a listed account's comment fails unless a person spoke last
+         2. THEN a second answer in a row fails even from another agent
          3. THEN a review comment or an issue comment passes
          4. THEN no other account's comment is judged by this rule
 2. Blocks such a comment before it posts
@@ -31,9 +31,15 @@ agent comments on PRs
 3. Blocks a comment from the wrong account
    1. GIVEN Developer has gh logged in to another account
       1. WHEN Claude tries commenting on a PR
-         1. THEN it is blocked naming both accounts
-4. Stays off until the account is named
-   1. GIVEN Developer sets no `agentAccount`
+         1. THEN it is blocked naming that account beside the list
+4. Stays off until an account is listed
+   1. GIVEN Developer lists no account in `agentAccounts`
       1. WHEN an agent comments on a PR
          1. THEN this rule never judges the comment
-         2. THEN one line in the org policy turns it on
+         2. THEN a list in the org policy turns it on
+         3. THEN a repo's own list adds to the org's
+5. Refuses a malformed list
+   1. GIVEN Developer sets `agentAccounts` to a bare login
+      1. WHEN fitness reads the config
+         1. THEN it stops saying what the value must be
+         2. THEN a blank or repeated entry stops it too

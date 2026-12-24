@@ -2,7 +2,9 @@
   "planApprovers": [
     "jasonvanderslice"
   ],
-  "agentAccount": "json-claude-bot",
+  "agentAccounts": [
+    "json-claude-bot"
+  ],
   "textReadability": {
     "maxGrade": 15,
     "maxLix": 50
