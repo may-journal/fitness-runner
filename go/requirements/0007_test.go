@@ -85,6 +85,56 @@ func Test0007_1(t *testing.T) {
 }
 
 func Test0007_2(t *testing.T) {
+	t.Run("0007.2.2 a private repo's own branch, a fork and a public repo", func(t *testing.T) {
+		t.Parallel()
+		const pull, ended = "pull_request.head.repo.full_name", "workflow_run.head_repository.full_name"
+		for _, job := range []struct{ file, name, head string }{
+			{"router.yml", "pr-status", pull}, {"router.yml", "pr-status", ended},
+			{"router.yml", "pr-status-suite", pull}, {"comment-check-reusable.yml", "comment-check", pull},
+		} {
+			for _, c := range []struct{ repo, private, want string }{
+				{repoPR, "true", ownRunner}, {"someone/example", "true", githubRunner}, {repoPR, "", githubRunner},
+			} {
+				if got := runnerOf(t, job.file, job.name, map[string]string{job.head: c.repo, "repository.private": c.private}); got != c.want {
+					t.Errorf("%s with %s=%s and private=%q runs on %s, want %s", job.name, job.head, c.repo, c.private, got, c.want)
+				}
+			}
+		}
+	})
+	t.Run("0007.2.2 a comment or a manual sweep, whose event names no pull request, in a private repo and a public one", func(t *testing.T) {
+		t.Parallel()
+		for _, name := range []string{"issue_comment", "workflow_dispatch"} {
+			for private, want := range map[string]string{"true": ownRunner, "": githubRunner} {
+				event := map[string]string{"event_name": name, "repository.private": private}
+				if got := runnerOf(t, "comment-check-reusable.yml", "comment-check", event); got != want {
+					t.Errorf("comment-check on %s with private=%q runs on %s, want %s", name, private, got, want)
+				}
+			}
+		}
+	})
+	t.Run("0007.2.2 a private repo's Dependabot pull request, whose job holds the App key", func(t *testing.T) {
+		t.Parallel()
+		event := map[string]string{"pull_request.head.repo.full_name": repoPR, "repository.private": "true"}
+		if got := runnerOf(t, "dependabot-pr-reusable.yml", "dependabot-pr", event); got != githubRunner {
+			t.Errorf("the job holding the App key runs on %s, want a fresh GitHub machine Dependabot's code never ran on", got)
+		}
+	})
+	t.Run("0007.2.1 a release server whose first connection crawls, and one that never answers well", func(t *testing.T) {
+		t.Parallel()
+		slow := newSlowRelease(t, 1)
+		out, code, got := slow.download(t)
+		sees(t, out, code, 0)
+		if got != slowInstaller || slow.connections() != 2 {
+			t.Errorf("a crawling download must be dropped once and read whole over a new connection, got %d bytes over %d connections:\n%s", len(got), slow.connections(), out)
+		}
+		down := newSlowRelease(t, 0)
+		down.broken = true
+		out, code, _ = down.download(t)
+		sees(t, out, code, 22, "::error::The Fitness installer did not download in 4 tries")
+		if down.connections() != 4 {
+			t.Errorf("a download must stop after 4 tries, got %d", down.connections())
+		}
+	})
 	cases{
 		{"sets the repo's `FITNESS_RUNS_ON` variable to a standard hosted macOS label such as `xcode-27` or `macos-26`", func(t *testing.T) {
 			t.Parallel()
@@ -103,22 +153,6 @@ func Test0007_2(t *testing.T) {
 			}
 			if expr := runsOnSuite(t, reusableSuite); !strings.HasPrefix(expr, "inputs.runs-on || github.event.repository.private && ") {
 				t.Errorf("ci-reusable does not fall back to its usual choice for an empty label: %q", expr)
-			}
-		}},
-		{"a private repo's own branch, a fork and a public repo", func(t *testing.T) {
-			t.Parallel()
-			const pull, ended = "pull_request.head.repo.full_name", "workflow_run.head_repository.full_name"
-			for _, job := range []struct{ file, name, head string }{
-				{"router.yml", "pr-status", pull}, {"router.yml", "pr-status", ended},
-				{"router.yml", "pr-status-suite", pull}, {"dependabot-pr-reusable.yml", "dependabot-pr", pull},
-			} {
-				for _, c := range []struct{ repo, private, want string }{
-					{repoPR, "true", ownRunner}, {"someone/example", "true", githubRunner}, {repoPR, "", githubRunner},
-				} {
-					if got := runnerOf(t, job.file, job.name, map[string]string{job.head: c.repo, "repository.private": c.private}); got != c.want {
-						t.Errorf("%s with %s=%s and private=%q runs on %s, want %s", job.name, job.head, c.repo, c.private, got, c.want)
-					}
-				}
 			}
 		}},
 		{"the reusable workflows", func(t *testing.T) {
@@ -818,6 +852,22 @@ func Test0007_6(t *testing.T) {
 			rp, out, code := stackStack(t, views, pendingStack, merged)
 			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
 			notedAllStack(t, rp, "Auto-merge merged stack #7 (#2 #3) into `main` through #3.")
+		}},
+		{"an approved native stack whose status jobs still queue, run or ended badly", func(t *testing.T) {
+			t.Parallel()
+			merged := response{Stdout: `{"status":"merged","details":{"sha":"ccc"}}` + "\n"}
+			status := func(name, state, conclusion string) string {
+				return `{"__typename":"CheckRun","workflowName":"Org pipeline","name":"router / ` + name + `","status":"` + state + `","conclusion":"` + conclusion + `"}`
+			}
+			views := []response{
+				rollupStack(2, passedStack, status("pr-status", "QUEUED", ""), status("pr-status-suite", "IN_PROGRESS", "")),
+				rollupStack(3, passedStack, status("pr-status", "COMPLETED", "CANCELLED"), status("pr-status-suite", "COMPLETED", "FAILURE")),
+			}
+			rp, out, code := stackStack(t, views, pendingStack, merged)
+			sees(t, out, code, 0, "::notice::GitHub merged stack #7 through #3.")
+			if rp.count("gh", "pr view 2 --repo") != 1 {
+				t.Fatalf("a stack waited for a job that only writes its status: %q", rp.calls("gh"))
+			}
 		}},
 		{"a native stack whose pull request still runs a check when it is approved", func(t *testing.T) {
 			t.Parallel()

@@ -41,18 +41,18 @@ runs:
         GH_TOKEN: ${{ github.token }}
         TAG: ${{ inputs.version != '' && inputs.version != 'latest' && (startsWith(inputs.version, 'v') && inputs.version || startsWith(inputs.version, '0.') && format('go/v{0}', inputs.version) || format('v{0}', inputs.version)) || inputs.version == '' && (startsWith(github.action_ref, 'v') || startsWith(github.action_ref, 'go/v')) && contains(github.action_ref, '.') && github.action_ref || '' }}
         REPO: ${{ env.FITNESS_RELEASE_REPO || 'may-journal/fitness-runner' }}
-      run: gh release view $TAG --repo "$REPO" --json tagName --jq '"tag=" + .tagName' >> "$GITHUB_OUTPUT"
+        PLATFORM: ${{ runner.os == 'Linux' && 'linux' || runner.os == 'macOS' && 'darwin' || 'unsupported' }}-${{ runner.arch == 'ARM64' && 'arm64' || runner.arch == 'X64' && 'amd64' || 'unsupported' }}
+      run: gh release view $TAG --repo "$REPO" --json tagName,assets --jq '"tag=" + .tagName, "asset=" + ([.assets[] | select(.name | startswith("fitness-install-") and endswith("-" + env.PLATFORM))] | first.apiUrl // error("the release has no installer for " + env.PLATFORM))' >> "$GITHUB_OUTPUT"
     # The installer checks the bundle against the hashes it holds, and a major
-    # ref against its own version.
+    # ref against its own version. A download under 100 KB/s for 5 seconds is
+    # dropped, since the next connection is usually fast.
     - name: Download the compiled Go installer
       id: download
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        TAG: ${{ steps.release.outputs.tag }}
-        REPO: ${{ env.FITNESS_RELEASE_REPO || 'may-journal/fitness-runner' }}
-        PLATFORM: ${{ runner.os == 'Linux' && 'linux' || runner.os == 'macOS' && 'darwin' || 'unsupported' }}-${{ runner.arch == 'ARM64' && 'arm64' || runner.arch == 'X64' && 'amd64' || 'unsupported' }}
-      run: gh release download "$TAG" --repo "$REPO" --pattern "fitness-install-*-$PLATFORM" --output "$RUNNER_TEMP/fitness-install" --clobber
+        ASSET: ${{ steps.release.outputs.asset }}
+      run: curl -fsSL --connect-timeout 10 --speed-limit 100000 --speed-time 5 --retry 3 --retry-delay 1 --retry-all-errors -H @- -H "Accept:application/octet-stream" -o "$RUNNER_TEMP/fitness-install" -w '%{onerror}::error::The Fitness installer did not download in 4 tries. GitHub refused, dropped or crawled on each, so rerun this job.\n' "$ASSET" <<< "Authorization:Bearer $GH_TOKEN"
     # A release whose workflow predates attestations carries none, so the check
     # below runs only where the release's tag attests.
     - name: Read the release's workflow

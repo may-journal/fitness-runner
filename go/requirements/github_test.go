@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +18,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // closedAtClosed is when the test's issue was closed.
@@ -943,6 +946,68 @@ func runnerOf(t *testing.T, file, name string, event map[string]string) string {
 		return ownRunner
 	}
 	return githubRunner
+}
+
+// slowInstaller is the installer a slowRelease serves.
+var slowInstaller = strings.Repeat("fitness-install\n", 1<<14)
+
+// slowRelease is a release server. It sends the installer at 10 KB/s to its
+// first crawls requests, or answers each one HTTP 503 once broken.
+type slowRelease struct {
+	url    string
+	crawls int32
+	broken bool
+	opened atomic.Int32
+}
+
+// newSlowRelease starts a slowRelease that ends with the test.
+func newSlowRelease(t *testing.T, crawls int32) *slowRelease {
+	t.Helper()
+	s := &slowRelease{crawls: crawls}
+	server := httptest.NewServer(s)
+	t.Cleanup(server.Close)
+	s.url = server.URL
+	return s
+}
+
+// ServeHTTP answers a request for the installer that carries the job's token.
+func (s *slowRelease) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	try := s.opened.Add(1)
+	asked := r.Header.Get("Accept") + " " + r.Header.Get("Authorization")
+	switch {
+	case s.broken || asked != "application/octet-stream Bearer test-token":
+		w.WriteHeader(http.StatusServiceUnavailable)
+	case try <= s.crawls:
+		crawl(w, r)
+	default:
+		_, _ = io.WriteString(w, slowInstaller)
+	}
+}
+
+// crawl sends the installer 1 KB at a time until the caller hangs up.
+func crawl(w http.ResponseWriter, r *http.Request) {
+	for sent := 0; sent < len(slowInstaller) && r.Context().Err() == nil; sent += 1 << 10 {
+		_, _ = io.WriteString(w, slowInstaller[sent:sent+1<<10])
+		_ = http.NewResponseController(w).Flush()
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// connections is how many times the installer was asked for.
+func (s *slowRelease) connections() int { return int(s.opened.Load()) }
+
+// download runs the root action's download step against s. It returns the
+// output, the exit code and the file the step left.
+func (s *slowRelease) download(t *testing.T) (string, int, string) {
+	t.Helper()
+	temp := t.TempDir()
+	raw, err := os.ReadFile(ciFile("action.yml"))
+	mustDo(t, err)
+	env := []string{"RUNNER_TEMP=" + temp, "GH_TOKEN=test-token", "ASSET=" + s.url, "TAG=v1.2.0", "PLATFORM=linux-arm64", "REPO=" + repoPR}
+	out, code, _ := runStep(t, string(raw), "Download the compiled Go installer", env,
+		response{Match: []string{"release", "download"}, Stderr: "the step asked gh, which never drops a slow download\n", Exit: 1})
+	got, _ := os.ReadFile(filepath.Join(temp, "fitness-install"))
+	return out, code, string(got)
 }
 
 // labelSuite is the runner label the suite passes to ci-reusable when the

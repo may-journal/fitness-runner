@@ -899,7 +899,7 @@ func burstRuns(newest int) string {
 }
 
 // oneRunPerThread fails unless a caller can keep one Comment check run per
-// issue or PR on a hosted runner. This repo's caller does.
+// issue or PR. This repo's caller does.
 func oneRunPerThread(t *testing.T) {
 	t.Helper()
 	workflows := filepath.Join("..", "..", ".github", "workflows")
@@ -909,12 +909,12 @@ func oneRunPerThread(t *testing.T) {
 	mustDo(t, err)
 	caller, err := os.ReadFile(filepath.Join(workflows, "fitness-router.yml"))
 	mustDo(t, err)
-	for _, want := range []string{"runs-on: ubuntu-24.04-arm", "cancel-in-progress: true", "one-run-per-thread:",
+	for _, want := range []string{"cancel-in-progress: true", "one-run-per-thread:",
 		"inputs.one-run-per-thread &&", "format('thread-{0}', github.event.issue.number || github.event.pull_request.number)",
 		"actions: read", "one-run-per-thread: ${{ inputs.one-run-per-thread }}", "one-run-per-thread: true",
 		"run-name: >-", "format('Comment check #{0}', github.event.issue.number || github.event.pull_request.number)"} {
 		if !strings.Contains(string(reusable)+string(router)+string(caller), want) {
-			t.Errorf("want one named run per issue or PR on a hosted runner, missing %q", want)
+			t.Errorf("want one named run per issue or PR, missing %q", want)
 		}
 	}
 	if strings.Contains(string(reusable), "\npermissions:") {
