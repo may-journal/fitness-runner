@@ -85,38 +85,56 @@ func Test0007_1(t *testing.T) {
 }
 
 func Test0007_2(t *testing.T) {
-	t.Run("0007.2.2 a private repo's own branch, a fork and a public repo", func(t *testing.T) {
+	t.Run("0007.2.2 every job a private repo can start, on its own events, a fork's and a public repo's", func(t *testing.T) {
 		t.Parallel()
 		const pull, ended = "pull_request.head.repo.full_name", "workflow_run.head_repository.full_name"
-		for _, job := range []struct{ file, name, head string }{
-			{"router.yml", "pr-status", pull}, {"router.yml", "pr-status", ended},
-			{"router.yml", "pr-status-suite", pull}, {"comment-check-reusable.yml", "comment-check", pull},
-		} {
-			for _, c := range []struct{ repo, private, want string }{
-				{repoPR, "true", ownRunner}, {"someone/example", "true", githubRunner}, {repoPR, "", githubRunner},
+		for _, job := range callableJobs(t) {
+			for _, c := range []struct {
+				what, want string
+				event      map[string]string
+			}{
+				{"a push, an issue, a comment or a sweep", ownRunner, nil},
+				{"its own PR", ownRunner, map[string]string{"pull_request": "7", pull: repoPR}},
+				{"the end of its own run", ownRunner, map[string]string{"workflow_run": "7", ended: repoPR}},
+				{"a fork's PR", githubRunner, map[string]string{"pull_request": "7", pull: "someone/example"}},
+				{"a deleted fork's PR", githubRunner, map[string]string{"pull_request": "7"}},
+				{"the end of a fork's run", githubRunner, map[string]string{"workflow_run": "7", ended: "someone/example"}},
+				{"the end of a deleted fork's run", githubRunner, map[string]string{"workflow_run": "7"}},
 			} {
-				if got := runnerOf(t, job.file, job.name, map[string]string{job.head: c.repo, "repository.private": c.private}); got != c.want {
-					t.Errorf("%s with %s=%s and private=%q runs on %s, want %s", job.name, job.head, c.repo, c.private, got, c.want)
+				for private, want := range map[string]string{"true": c.want, "": githubRunner} {
+					event := with(c.event, map[string]string{"repository.private": private})
+					if got := runnerOf(t, job, event); got != want {
+						t.Errorf("%s on %s with private=%q runs on %s, want %s", job.name, c.what, private, got, want)
+					}
 				}
 			}
 		}
 	})
-	t.Run("0007.2.2 a comment or a manual sweep, whose event names no pull request, in a private repo and a public one", func(t *testing.T) {
+	t.Run("0007.2.2 every job of a repo that names a hosted label itself, inside the may-journal org and outside it", func(t *testing.T) {
 		t.Parallel()
-		for _, name := range []string{"issue_comment", "workflow_dispatch"} {
-			for private, want := range map[string]string{"true": ownRunner, "": githubRunner} {
-				event := map[string]string{"event_name": name, "repository.private": private}
-				if got := runnerOf(t, "comment-check-reusable.yml", "comment-check", event); got != want {
-					t.Errorf("comment-check on %s with private=%q runs on %s, want %s", name, private, got, want)
+		const label = "'ubuntu-24.04'"
+		for _, job := range callableJobs(t) {
+			public := githubRunner
+			if strings.Contains(job.text, "inputs.runs-on") {
+				public = label // The suite passes a public repo's FITNESS_RUNS_ON this way.
+			}
+			for _, c := range []struct{ what, owner, private, want string }{
+				{"the org's private repo", "may-journal", "true", ownRunner},
+				{"the org's public repo", "may-journal", "", public},
+				{"another owner's private repo", "someone", "true", label},
+				{"another owner's public repo", "someone", "", label},
+			} {
+				event := map[string]string{"asked": label, "owner": c.owner, "repository.private": c.private}
+				if got := runnerOf(t, job, event); got != c.want {
+					t.Errorf("%s in %s that names %s runs on %s, want %s", job.name, c.what, label, got, c.want)
 				}
 			}
 		}
 	})
-	t.Run("0007.2.2 a private repo's Dependabot pull request, whose job holds the App key", func(t *testing.T) {
+	t.Run("0007.2.2 the approve jobs, which wait for other checks on a runner those checks need", func(t *testing.T) {
 		t.Parallel()
-		event := map[string]string{"pull_request.head.repo.full_name": repoPR, "repository.private": "true"}
-		if got := runnerOf(t, "dependabot-pr-reusable.yml", "dependabot-pr", event); got != githubRunner {
-			t.Errorf("the job holding the App key runs on %s, want a fresh GitHub machine Dependabot's code never ran on", got)
+		for _, file := range []string{"dependabot-approve.yml", "release-approve.yml"} {
+			hasAll(t, file, workflowRelease(t, file), "\n    concurrency:\n      group: approve-${{ github.repository }}\n      queue: max\n")
 		}
 	})
 	t.Run("0007.2.1 a release server whose first connection crawls, and one that never answers well", func(t *testing.T) {
@@ -136,22 +154,31 @@ func Test0007_2(t *testing.T) {
 		}
 	})
 	cases{
-		{"sets the repo's `FITNESS_RUNS_ON` variable to a standard hosted macOS label such as `xcode-27` or `macos-26`", func(t *testing.T) {
+		{"sets a public repo's `FITNESS_RUNS_ON` variable to a standard hosted macOS label such as `xcode-27` or `macos-26`", func(t *testing.T) {
 			t.Parallel()
 			for _, value := range []string{"xcode-27", "macos-26", "macos-15-intel"} {
-				if got := labelSuite(t, value); got != value {
+				if got := labelSuite(t, "", value); got != value {
 					t.Errorf("FITNESS_RUNS_ON=%s runs the suite on %q, want %q", value, got, value)
 				}
+			}
+		}},
+		{"sets a private repo's `FITNESS_RUNS_ON` variable, which the suite and the stacked suite ignore", func(t *testing.T) {
+			t.Parallel()
+			if got := labelSuite(t, "true", "macos-26"); got != "" {
+				t.Errorf("FITNESS_RUNS_ON=macos-26 sends a private repo's suite to %q, want its own runner", got)
+			}
+			if suite, stacked := runsOnSuite(t, suiteSuite), runsOnSuite(t, routerWorkflow); stacked != suite {
+				t.Errorf("the stacked suite picks its runner by %q, want the suite's own rule %q", stacked, suite)
 			}
 		}},
 		{"leaves `FITNESS_RUNS_ON` unset, or sets it to a self-hosted, Linux or `-large` label", func(t *testing.T) {
 			t.Parallel()
 			for _, value := range []string{"", "fitness", "self-hosted", "ubuntu-24.04-arm", "xcode-27-xlarge", "macos-latest-large", "MACOS-26-LARGE", "my-macos-26"} {
-				if got := labelSuite(t, value); got != "" {
+				if got := labelSuite(t, "", value); got != "" {
 					t.Errorf("FITNESS_RUNS_ON=%q runs the suite on %q, want the usual runner", value, got)
 				}
 			}
-			if expr := runsOnSuite(t, reusableSuite); !strings.HasPrefix(expr, "inputs.runs-on || github.event.repository.private && ") {
+			if expr := runsOnSuite(t, reusableSuite); !strings.HasPrefix(expr, "(!github.event.repository.private || github.repository_owner != 'may-journal') && inputs.runs-on || github.event.repository.private && ") {
 				t.Errorf("ci-reusable does not fall back to its usual choice for an empty label: %q", expr)
 			}
 		}},

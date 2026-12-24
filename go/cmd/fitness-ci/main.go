@@ -93,7 +93,7 @@
 //
 // With pr-check on, the same job runs `fitness pr-check` on the title and
 // body, so a push starts one Fitness job, not two. The input defaults to off,
-// since it needs pull-requests and issues read. A repo needing a Mac sets
+// since it needs pull-requests and issues read. A public repo needing a Mac sets
 // FITNESS_RUNS_ON to a hosted macos-* or xcode-* label.
 //
 // # plan-check and dependabot-pr

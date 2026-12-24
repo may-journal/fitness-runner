@@ -77,6 +77,17 @@ func Test0177_1(t *testing.T) {
 				}
 			}
 		}},
+		{"every job that reads a secret, on a runner that outlives it", func(t *testing.T) {
+			t.Parallel()
+			keyed := slices.DeleteFunc(callableJobs(t), func(job callableJob) bool { return !strings.Contains(job.text, "secrets.") })
+			if len(keyed) < 5 {
+				t.Errorf("read %d jobs with a secret, want each", len(keyed))
+			}
+			for _, job := range keyed {
+				guardsSecret(t, job)
+			}
+			hasAll(t, "the pinned install", actionCIFetch(t, "pinned-fitness"), `run: echo "FITNESS_CACHE_DIR=$RUNNER_TEMP/fitness" >> "$GITHUB_ENV"`, "uses: may-journal/fitness-runner@v1\n", "install-only: 'true'\n")
+		}},
 		{"the jobs that write a PR's status", func(t *testing.T) {
 			t.Parallel()
 			raw, err := os.ReadFile(routerCaller)

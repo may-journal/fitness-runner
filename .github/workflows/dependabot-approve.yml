@@ -26,7 +26,9 @@ jobs:
     # Only Dependabot's PRs start a runner; the guard step checks again
     # against GitHub, since the event is the caller's.
     if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
-    runs-on: ubuntu-24.04-arm
+    # A private repo uses its self-hosted fitness group, which bills no minutes, unless FITNESS_HOSTED_RUNNER names a label outside may-journal.
+    # A public repo and a fork's PR stay hosted, so outside code never reaches a private runner.
+    runs-on: ${{ github.repository_owner != 'may-journal' && vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && (!github.event.pull_request && !github.event.workflow_run || github.event.pull_request.head.repo.full_name == github.repository || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
     # The run's own token reads the PR, its commits and checks, so the
     # approver's token needs only pull request access. A caller grants these
     # to the calling job.
@@ -38,12 +40,13 @@ jobs:
     # Observed max 3m10s on 2026-11-08 for the same steps in release-approve.yml.
     # The wait below may last 9 minutes, so the limit is that wait plus setup.
     timeout-minutes: 11
-    # A newer run waits for the running one to finish its wait, which then
-    # finds the head moved and approves nothing.
+    # The wait holds a runner the checks need, so a repo runs one approve job at
+    # a time and the others queue. A PR pushed to meanwhile gets no approval.
     concurrency:
-      group: dependabot-approve-${{ github.repository }}-${{ github.event.pull_request.number }}
-      cancel-in-progress: false
+      group: approve-${{ github.repository }}
+      queue: max
     steps:
+      - uses: $/.github/actions/pinned-fitness
       # A missing token skips the approval and leaves the PR to a person. A
       # token GitHub rejects fails here, before the wait.
       - name: Check the approver token

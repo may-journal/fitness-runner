@@ -27,7 +27,7 @@ jobs:
     # A skipped job starts no runner, so an issue event bills nothing here.
     if: github.event_name == 'workflow_dispatch'
     # A private repo's manual sweep runs in the self-hosted fitness group, which bills no minutes.
-    runs-on: ${{ github.event.repository.private && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ github.repository_owner != 'may-journal' && vars.FITNESS_HOSTED_RUNNER || github.event.repository.private && (!github.event.pull_request && !github.event.workflow_run || github.event.pull_request.head.repo.full_name == github.repository || github.event.workflow_run.head_repository.full_name == github.repository) && fromJSON('{"group":"fitness","labels":"fitness"}') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 5
     # One queue per Issue keeps an edit from cancelling the opened run, which
     # alone can close the Issue as a duplicate.
