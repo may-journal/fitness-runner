@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"maps"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -1038,14 +1040,22 @@ type slowRelease struct {
 	crawls int32
 	broken bool
 	opened atomic.Int32
+	// trusted is the file holding the server's certificate.
+	trusted string
+	// from holds the address of each connection that asked.
+	from sync.Map
 }
 
-// newSlowRelease starts a slowRelease that ends with the test.
+// newSlowRelease starts a slowRelease that ends with the test. It answers
+// over TLS with HTTP/2, as GitHub does, so tries can share a connection.
 func newSlowRelease(t *testing.T, crawls int32) *slowRelease {
 	t.Helper()
-	s := &slowRelease{crawls: crawls}
-	server := httptest.NewServer(s)
+	s := &slowRelease{crawls: crawls, trusted: filepath.Join(t.TempDir(), "ca.pem")}
+	server := httptest.NewUnstartedServer(s)
+	server.EnableHTTP2 = true
+	server.StartTLS()
 	t.Cleanup(server.Close)
+	mustDo(t, os.WriteFile(s.trusted, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
 	s.url = server.URL
 	return s
 }
@@ -1053,6 +1063,7 @@ func newSlowRelease(t *testing.T, crawls int32) *slowRelease {
 // ServeHTTP answers a request for the installer that carries the job's token.
 func (s *slowRelease) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	try := s.opened.Add(1)
+	s.from.Store(r.RemoteAddr, true)
 	asked := r.Header.Get("Accept") + " " + r.Header.Get("Authorization")
 	switch {
 	case s.broken || asked != "application/octet-stream Bearer test-token":
@@ -1064,28 +1075,54 @@ func (s *slowRelease) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// crawl sends content at 10 KB/s until the caller hangs up.
+// crawl sends content at 10 KB/s until the caller hangs up. A caller that
+// waits 9 seconds gets the rest at once, so a patient try stays short.
 func crawl(w http.ResponseWriter, r *http.Request, content string) {
-	for sent := 0; sent < len(content) && r.Context().Err() == nil; sent += 1 << 10 {
-		_, _ = io.WriteString(w, content[sent:min(sent+1<<10, len(content))])
+	started, step := time.Now(), 1<<10
+	for sent := 0; sent < len(content) && r.Context().Err() == nil; sent += step {
+		if time.Since(started) > 9*time.Second {
+			step = len(content)
+		}
+		_, _ = io.WriteString(w, content[sent:min(sent+step, len(content))])
 		_ = http.NewResponseController(w).Flush()
 		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-// connections is how many times the installer was asked for.
-func (s *slowRelease) connections() int { return int(s.opened.Load()) }
+// tries is how many times the installer was asked for.
+func (s *slowRelease) tries() int { return int(s.opened.Load()) }
 
-// download runs the root action's download step against s. It returns the
-// output, the exit code and the file the step left.
-func (s *slowRelease) download(t *testing.T) (string, int, string) {
+// connections is how many connections those tries came over.
+func (s *slowRelease) connections() int {
+	count := 0
+	s.from.Range(func(any, any) bool { count++; return true })
+	return count
+}
+
+// download runs the root action's download steps against s as the runner of
+// environment does. It returns the output, the exit code and the file left.
+func (s *slowRelease) download(t *testing.T, environment string) (string, int, string) {
 	t.Helper()
 	temp := t.TempDir()
 	raw, err := os.ReadFile(ciFile("action.yml"))
 	mustDo(t, err)
-	env := []string{"RUNNER_TEMP=" + temp, "GH_TOKEN=test-token", "ASSET=" + s.url, "TAG=v1.2.0", "PLATFORM=linux-arm64", "REPO=" + repoPR}
-	out, code, _ := runStep(t, string(raw), "Download the compiled Go installer", env,
-		response{Match: []string{"release", "download"}, Stderr: "the step asked gh, which never drops a slow download\n", Exit: 1})
+	output := filepath.Join(temp, "output")
+	run := func(step string) (string, int) {
+		env := []string{"RUNNER_TEMP=" + temp, "GITHUB_OUTPUT=" + output, "GH_TOKEN=test-token", "ASSET=" + s.url, "CURL_CA_BUNDLE=" + s.trusted, "TAG=v1.2.0", "PLATFORM=linux-arm64", "REPO=" + repoPR}
+		out, code, _ := runStep(t, string(raw), step, env,
+			response{Match: []string{"release", "download"}, Stderr: "the step asked gh, which never drops a slow download\n", Exit: 1})
+		return out, code
+	}
+	var out string
+	var code int
+	if environment == "self-hosted" {
+		out, code = run("Download the installer on a self-hosted runner")
+		if fiFile(t, output) == "whole=false\n" {
+			out, code = run("Wait for the installer on a slow line")
+		}
+	} else {
+		out, code = run("Download the compiled Go installer")
+	}
 	got, _ := os.ReadFile(filepath.Join(temp, "fitness-install"))
 	return out, code, string(got)
 }
@@ -1550,5 +1587,17 @@ func withoutTokenDependabotApprove(t *testing.T) {
 		if runsApprove(t, workflowDependabotApprove, step, map[string]string{}) {
 			t.Errorf("without the approver token, step %q runs, want it skipped", step)
 		}
+	}
+}
+
+// crawled fails unless a runner of environment reads the installer whole
+// after crawls crawling answers, in that many tries and connections.
+func crawled(t *testing.T, environment string, crawls int32, tries, connections int) {
+	t.Helper()
+	slow := newSlowRelease(t, crawls)
+	out, code, got := slow.download(t, environment)
+	sees(t, out, code, 0)
+	if got != slowInstaller || slow.tries() != tries || slow.connections() != connections {
+		t.Errorf("a %s runner must read the installer whole in %d tries over %d connections, got %d bytes in %d tries over %d:\n%s", environment, tries, connections, len(got), slow.tries(), slow.connections(), out)
 	}
 }

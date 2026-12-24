@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"sync/atomic"
 	"time"
 )
@@ -26,6 +27,33 @@ var crawlWaits = []time.Duration{2 * time.Second, 2 * time.Second, 2 * time.Seco
 // dropCrawls is a transport that drops a crawling download. Each request
 // opens its own connection, so a retry never lands on the one that crawled.
 type dropCrawls struct{}
+
+// patientClient waits for a slow answer to the last try of a download on a
+// self-hosted runner. Its 210 seconds fit the 5 minutes of the shortest jobs.
+var patientClient = &http.Client{Timeout: 210 * time.Second, Transport: ownConnection{}}
+
+// ownConnection is a transport that opens a connection for each request.
+type ownConnection struct{}
+
+// RoundTrip sends request over a connection of its own.
+func (ownConnection) RoundTrip(request *http.Request) (*http.Response, error) {
+	request = request.Clone(request.Context())
+	request.Close = true
+	return http.DefaultTransport.RoundTrip(request)
+}
+
+// triesOf runs try through client, and its last of the tries of crawlWaits
+// through patientClient on a self-hosted runner.
+func triesOf(client *http.Client, try func(*http.Client) error) func() error {
+	left := len(crawlWaits)
+	return func() error {
+		if left == 0 && os.Getenv(downloadsDirEnv) != "" {
+			client = patientClient
+		}
+		left--
+		return try(client)
+	}
+}
 
 // RoundTrip sends request and watches how fast its answer's body arrives.
 func (dropCrawls) RoundTrip(request *http.Request) (*http.Response, error) {

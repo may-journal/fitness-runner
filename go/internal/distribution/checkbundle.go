@@ -181,8 +181,9 @@ func (i *Installer) bundleArchive(ctx context.Context, index *bundleIndex, versi
 	if !listed {
 		return i.verifiedBundle(ctx, conf.ChecksRepo(), bundle.TagPrefix+version, asset)
 	}
-	data, err := i.download(ctx, artifact.URL, asset)
-	return data, matching(data, err, artifact.SHA256, asset)
+	return i.verified(artifact.SHA256, asset, func() ([]byte, error) {
+		return i.download(ctx, artifact.URL, asset)
+	})
 }
 
 // bundleDir is where the cache keeps the checks bundle at version. It sits

@@ -15,7 +15,7 @@ events
 ## Requirements
 
 1. Judges changes before the full scan
-   1. GIVEN Developer has a pull request
+   1. GIVEN Developer has a PR
       1. WHEN Actions runs fitness
          1. THEN its changes are judged first
          2. THEN a full scan judges the rest
@@ -25,28 +25,30 @@ events
       1. WHEN Actions run fitness
          1. THEN they install pinned checks per runner from cache
          2. THEN they show a readable bill
-         3. THEN pr-check installs a just-pushed head from GitHub
+         3. THEN pr-check installs a just-pushed head
          4. THEN installs survive outages or slow downloads without false warnings
-      2. WHEN the org's private repo starts a job
-         1. THEN it uses the org's runner
+      2. WHEN a private repo's job starts
+         1. THEN it uses the org runner
+         2. THEN it downloads each version once
+         3. THEN it hash-checks that copy every use
 3. Keeps unfinished issues open
    1. GIVEN Developer has an unfinished issue
       1. WHEN it or a child closes
-         1. THEN it stays or comes back open
+         1. THEN it stays or reopens
 4. Closes a finished parent
    1. GIVEN Developer has a parent issue
-      1. WHEN its last child closes as completed
+      1. WHEN its last child completes
          1. THEN the parent closes
 5. Points a repeat to the first issue
    1. GIVEN Developer has an issue repeating another
       1. WHEN dupe-check judges it
-         1. THEN it points to the first issue once
-6. Merges a ready pull request
+         1. THEN it names the first issue once
+6. Merges a ready PR
    1. GIVEN Developer has a ready or approved PR
       1. WHEN Auto-merge runs
          1. THEN it merges or comments why it waits
-         2. THEN a stack merges once its last check passes
-         3. THEN no duplicate or status job holds a stack back
+         2. THEN a stack merges after its last check
+         3. THEN no duplicate or status job blocks a stack
          4. THEN a stack listed only under stacks merges
 7. Approves only a lone dependency change
    1. GIVEN Developer has a green release or dependency PR
@@ -55,7 +57,7 @@ events
          2. THEN a file its base lacks reads empty
          3. THEN only Dependabot's PR merges itself
          4. THEN minor engine bumps are approved
-8. Completes a Dependabot pull request
+8. Completes a Dependabot PR
    1. GIVEN Developer has a Dependabot PR
       1. WHEN dependabot-pr runs
          1. THEN it completes the title

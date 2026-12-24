@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -41,24 +42,26 @@ func (i *Installer) fetch(ctx context.Context, what, url string, limit int64) ([
 	}
 	i.announce(i.Lookup, what, request)
 	var data []byte
-	err = retried(ctx, i.Lookup, "the read of "+what, func() (err error) {
-		data, err = read(i.Lookup, request, limit)
+	err = retried(ctx, i.Lookup, "the read of "+what, func(client *http.Client) (err error) {
+		data, err = read(client, request, limit)
 		return err
 	})
 	return data, err
 }
 
 // retried runs try, a request through client, trying again after what mayPass
-// allows. A client that drops crawling downloads gets the tries of crawlWaits.
-func retried(ctx context.Context, client *http.Client, what string, try func() error) error {
-	judged := func() (bool, error) {
-		err := try()
-		return err != nil && mayPass(err), err
+// allows. A client that drops crawling downloads gets the tries of triesOf.
+func retried(ctx context.Context, client *http.Client, what string, try func(*http.Client) error) error {
+	judged := func(once func() error) func() (bool, error) {
+		return func() (bool, error) {
+			err := once()
+			return err != nil && mayPass(err), err
+		}
 	}
 	if client.Transport != http.RoundTripper(dropCrawls{}) {
-		return checkkit.Retry(ctx, what, judged)
+		return checkkit.Retry(ctx, what, judged(func() error { return try(client) }))
 	}
-	err := checkkit.RetryAfter(ctx, what, crawlWaits, judged)
+	err := checkkit.RetryAfter(ctx, what, crawlWaits, judged(triesOf(client, try)))
 	if errors.Is(err, errCrawled) {
 		return fmt.Errorf("%s gave up after %d tries: %w", what, len(crawlWaits)+1, err)
 	}
@@ -100,8 +103,8 @@ func (i *Installer) download(ctx context.Context, url, asset string) ([]byte, er
 	}
 	i.announce(i.Client, asset, request)
 	var data []byte
-	err = retried(ctx, i.Client, "the download of "+asset, func() (err error) {
-		data, err = i.downloadOnce(request, asset)
+	err = retried(ctx, i.Client, "the download of "+asset, func(client *http.Client) (err error) {
+		data, err = i.downloadOnce(client, request, asset)
 		return err
 	})
 	return data, err
@@ -109,8 +112,8 @@ func (i *Installer) download(ctx context.Context, url, asset string) ([]byte, er
 
 // downloadOnce sends request once, printing the asset's size before the
 // body is read.
-func (i *Installer) downloadOnce(request *http.Request, asset string) ([]byte, error) {
-	response, err := open(i.Client, request)
+func (i *Installer) downloadOnce(client *http.Client, request *http.Request, asset string) ([]byte, error) {
+	response, err := open(client, request)
 	if err != nil {
 		return nil, err
 	}
@@ -241,8 +244,15 @@ func contentHash(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(da
 func (i *Installer) assetURL(version, name string) string {
 	return i.ReleaseURL + "/download/" + ReleaseTag(version) + "/" + name
 }
+
+// defaultClient downloads bundles, waiting on a self-hosted runner as long as
+// its patientClient does.
 func defaultClient() *http.Client {
-	return &http.Client{Timeout: 2 * time.Minute, Transport: dropCrawls{}}
+	client := &http.Client{Timeout: 2 * time.Minute, Transport: dropCrawls{}}
+	if os.Getenv(downloadsDirEnv) != "" {
+		client.Timeout = patientClient.Timeout
+	}
+	return client
 }
 func lookupClient() *http.Client { return &http.Client{Timeout: lookupTimeout} }
 
