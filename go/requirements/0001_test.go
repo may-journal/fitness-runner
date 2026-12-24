@@ -413,7 +413,7 @@ func Test0001_7(t *testing.T) {
 				"skills/tidy/SKILL.md": "---\nname: tidy\nfitnessFunctions:\n  - prose-budget\n---\n\n# Tidy\n",
 			})
 			out, code := fitness(t, repo, nil, "no-fitness-front-matter")
-			sees(t, out, code, 1, "docs/guide.md: front matter holds", "skills/tidy/SKILL.md: front matter holds")
+			sees(t, out, code, 1, "docs/guide.md:2: front matter holds", "skills/tidy/SKILL.md:3: front matter holds")
 			out, code = fitness(t, repo, nil, "strip-front-matter")
 			sees(t, out, code, 0, "fitness strip-front-matter: stripped 2 files\n")
 			out, code = fitness(t, repo, nil, "no-fitness-front-matter")

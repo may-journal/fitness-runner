@@ -884,7 +884,7 @@ func noteGuide(t *testing.T) map[string]string {
 }
 
 // boldFinding is the error markdown-no-bold-italic reports for boldReadme.
-const boldFinding = "README.md: disallowed **bold**"
+const boldFinding = "README.md:7: disallowed **bold**"
 
 // suiteSuite is the workflow the org ruleset runs on every pull request, and
 // reusableSuite the build it calls.

@@ -50,7 +50,7 @@ installs
 7. Strips old front matter
    1. GIVEN Developer has docs with old fitness front matter
       1. WHEN `fitness strip-front-matter` runs
-         1. THEN only the fitness keys go
+         1. THEN only the lines of fitness keys go
          2. THEN every body stays
 8. Migrates ADR files to issues
    1. GIVEN Developer has ADR files
