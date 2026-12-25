@@ -331,6 +331,23 @@ func Test0003_3(t *testing.T) {
 			sees(t, out, code, 0, `"status": "skipped"`, `"skipped": "no matching files"`)
 			absent(t, out, "go-files")
 		}},
+		{"an installed check that runs and finds no file to judge", func(t *testing.T) {
+			t.Parallel()
+			repo := example(t, "happyRepo", nil)
+			bundle := bundleDiscovery(t)
+			judging := func(name, files string) string {
+				return "#!/bin/sh\n[ \"$1\" = --describe ] && { printf '%s\\n' '{\"name\":\"" + name + "\"}'; exit 0; }\n" +
+					"echo '{\"ok\":true,\"errors\":[],\"filesChecked\":" + files + "}'\n"
+			}
+			write(t, bundle, map[string]string{"fitness-check-idle": judging("idle", "0"), "fitness-check-busy": judging("busy", "2")})
+			args := []string{"--policy=external", "--checks=idle,busy"}
+			out, code := runApplies(t, bundle, repo, "", args...)
+			sees(t, out, code, 0, "All 2 checks passed, 1 skipped", "Skipped (judged no files): idle")
+			passedWithNoFiles(t, out, "idle")
+			passedWith(t, out, "busy", "2")
+			out, code = runApplies(t, bundle, repo, "", append(args, "--format=json")...)
+			sees(t, out, code, 0, `"status": "skipped"`, `"skipped": "judged no files"`)
+		}},
 		{"a check requiring `diff`", func(t *testing.T) {
 			t.Parallel()
 			bundle, repo := requiringCache(t, map[string]string{"diff-reads": `"diff"`})

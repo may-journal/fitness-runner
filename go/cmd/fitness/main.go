@@ -657,6 +657,7 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	rows, found = withSkipped(all, rows, found, leftOut{skipped: skipped, failedFetches: failedFetches}, &totals)
 	printSummary(rows, totals, breach)
 	skipped.list(humanOut(totals))
+	listSkipped(humanOut(totals), judgedNone, judgingNone(rows))
 	if last || totals.Failure > 0 {
 		printJSON(rows, found, totals)
 	}
@@ -836,7 +837,16 @@ func rowFor(c resolved, o outcome, hint string) render.Row {
 		row = internalRow(c, o, note)
 	}
 	row.Info = appendNote(row.Info, c.describeErr)
-	return promptRow(row, o, c.required)
+	return promptRow(idleRow(row, o), o, c.required)
+}
+
+// idleRow shows a clean pass that judged no file as skipped. A row with
+// notes keeps them.
+func idleRow(row render.Row, o outcome) render.Row {
+	if inertOutcome(o) && !row.IsInfo() {
+		row.FilesChecked, row.Skipped = -1, judgedNone
+	}
+	return row
 }
 
 // notRunRow is the row of a check a deadline stopped or never let start. It
