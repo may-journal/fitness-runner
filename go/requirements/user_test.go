@@ -124,11 +124,12 @@ func names(cell, check string) bool {
 	return cell == check || cut && strings.HasPrefix(check, short)
 }
 
-// passedWithNoFiles asserts check's row shows a pass that judged 0 files.
+// passedWithNoFiles asserts check's row shows a skip, which a clean pass that
+// judged no file is.
 func passedWithNoFiles(t *testing.T, out, check string) {
 	t.Helper()
-	if !regexp.MustCompile(`│ passed\s+│ 0\s+│`).MatchString(row(out, check)) {
-		t.Errorf("%s must pass with 0 files, got row %q", check, row(out, check))
+	if !regexp.MustCompile(`│ skipped\s+│ -\s+│`).MatchString(row(out, check)) {
+		t.Errorf("%s must show as skipped with no files, got row %q", check, row(out, check))
 	}
 }
 

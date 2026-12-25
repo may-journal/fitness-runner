@@ -88,12 +88,25 @@ func withSkipped(all []resolved, rows []render.Row, found [][]checkkit.Finding, 
 	return outRows, outFound
 }
 
-// Why a run leaves a check out, as its Skipped line says.
+// Why a run leaves a check out, or counts none of its work, as its Skipped
+// line says.
 const (
 	noMatchingFiles = "no matching files"
 	needsNoFile     = checkkit.SkipNeedsNoFile
 	noDiff          = checkkit.SkipNoDiff
+	judgedNone      = "judged no files"
 )
+
+// judgingNone names the rows whose check ran and found no file to judge.
+func judgingNone(rows []render.Row) []string {
+	var names []string
+	for _, row := range rows {
+		if row.Skipped == judgedNone {
+			names = append(names, row.Name)
+		}
+	}
+	return names
+}
 
 // applicable keeps the checks this run reaches and groups the rest by why
 // the profiles or skipReason leave them out. shared is the run's shared
