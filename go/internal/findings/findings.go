@@ -8,7 +8,8 @@
 //
 // CI draws a page for each failed check in the reports artifact. It joins them
 // into one page on the pull request's Artifacts tab, named for the job and tied
-// to the commit judged. Where GitHub refuses it, the first five pages get
+// to the commit judged. A run with none to draw publishes its checks' results
+// there instead. Where GitHub refuses the findings, the first five pages get
 // Actions artifacts, which one comment links and a later run edits in place.
 package findings
 

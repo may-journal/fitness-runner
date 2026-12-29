@@ -654,6 +654,7 @@ func runStage(root, perfPath string, checks []resolved, passthrough, env []strin
 	rows, totals = proven(rows, totals, &perf)
 	breach := breachLine(checks, outcomes, rows)
 	found := allFindings(checks, outcomes, rows)
+	recordFindings(&perf, found)
 	rows, found = withSkipped(all, rows, found, leftOut{skipped: skipped, failedFetches: failedFetches}, &totals)
 	printSummary(rows, totals, breach)
 	skipped.list(humanOut(totals))

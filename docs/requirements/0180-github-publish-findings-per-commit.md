@@ -17,20 +17,23 @@ PR commits with findings
 1. Publishes a job's findings on its PR
    1. GIVEN Developer has a PR whose fitness job failed two checks with findings
       1. WHEN the job publishes its findings
-         1. THEN one page named for the job holds both checks' findings
+         1. THEN one page named for the job holds both checks' findings drawn or worded
          2. THEN the page is tied to the head commit the job judged
          3. THEN the job summary links the page
          4. THEN no comment repeats it
       2. WHEN a later run finishes clean on that commit or a newer one
          1. THEN the page says its commit has no findings
-      3. WHEN a clean run's PR has no page of that job by the workflow's own account
-         1. THEN it publishes nothing
-      4. WHEN a run with no page does not finish clean
+         2. THEN the page lists each check's result
+      3. WHEN the PR's first run finishes clean
+         1. THEN it publishes that page too
+      4. WHEN a run that judged nothing ends
          1. THEN the page stays as it was
          2. THEN the comment stays as it was
       5. WHEN a late run judged an older commit than the PR's head
          1. THEN the newer commit's page still shows
          2. THEN the newer commit's comment still shows
+      6. WHEN a job fails with no finding to draw
+         1. THEN the page says so with a link to the run
 2. Falls back when GitHub refuses the page
    1. GIVEN Developer has a job whose token only reads
       1. WHEN the job publishes its findings

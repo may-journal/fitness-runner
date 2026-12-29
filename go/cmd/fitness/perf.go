@@ -14,6 +14,7 @@ import (
 
 	"github.com/may-journal/fitness-runner/go/internal/boxes"
 	"github.com/may-journal/fitness-runner/go/internal/report"
+	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
 	"github.com/may-journal/fitness-runner/go/pkg/render"
 )
 
@@ -144,6 +145,15 @@ func proven(rows []render.Row, totals render.Totals, r *perfReport) ([]render.Ro
 		tally.Add(row)
 	}
 	return rows, tally
+}
+
+// recordFindings adds each failed check's findings to its report entry.
+func recordFindings(r *perfReport, found [][]checkkit.Finding) {
+	for i := range r.Checks {
+		if !r.Checks[i].Ok {
+			r.Checks[i].Findings = found[i]
+		}
+	}
 }
 
 // reuseFix is the failure line for a check whose result is unproven: what

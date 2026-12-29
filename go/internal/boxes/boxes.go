@@ -76,6 +76,9 @@ type Check struct {
 	// this run. Either fails the run, as Unproven says.
 	Reused bool `json:"reused,omitempty"`
 	Cached bool `json:"cached,omitempty"`
+	// Findings are a failed check's findings, so its page never needs the
+	// check to run and fail the same way again.
+	Findings []checkkit.Finding `json:"findings,omitempty"`
 }
 
 // Test is one test's time and use cases, and the most wall time they give it

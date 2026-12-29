@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 )
 
 func init() {
-	register("publish-findings", "Publish the job's findings pages as one pull request artifact on PR, tied to COMMIT, naming its link for the later steps. A refusal leaves the pages to the comment.", nil, publishFindings)
+	register("publish-findings", "Publish the job's findings, or how its run ended, as one HTML pull request artifact on PR, tied to COMMIT, naming its link for the later steps. A refusal leaves the findings to the comment.", nil, publishFindings)
 }
 
 // findingsURL names the env variable holding the published page's link. While
@@ -34,13 +35,6 @@ func noFindings(commit string) string {
 		subject = fmt.Sprintf("This commit, %.7s,", commit)
 	}
 	return subject + " has no findings from the " + env("GITHUB_JOB") + " job."
-}
-
-// noFindingsPage is noFindings as a page. An artifact keeps its first type, so
-// it is HTML too.
-func noFindingsPage(commit string) string {
-	return "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Fitness findings</title></head>\n" +
-		"<body><p>" + noFindings(commit) + "</p></body>\n</html>\n"
 }
 
 // publishFindings publishes the job's page and never fails the job. A caller
@@ -61,8 +55,8 @@ func publishFindings(actions.Step, []string) error {
 	return actions.Env(findingsURL, link)
 }
 
-// publishJobFindings publishes checks' pages and returns the link, or "" when
-// there is nothing to show or a newer commit owns the page.
+// publishJobFindings publishes checks' findings, or how the run ended when it
+// drew none, and returns the link. It is "" when no page was written.
 func publishJobFindings(ctx context.Context, checks []string) (string, error) {
 	pr, err := prartifact.ParsePR(env("PR"), env("GITHUB_REPOSITORY"))
 	if err != nil {
@@ -72,10 +66,19 @@ func publishJobFindings(ctx context.Context, checks []string) (string, error) {
 	if d.Commit == "" {
 		return "", errors.New("COMMIT names no commit")
 	}
-	if len(checks) == 0 {
-		return "", clearFindings(ctx, pr, d)
+	pages, err := findingsOf(checks)
+	switch {
+	case err != nil:
+		return "", err
+	case len(pages) == 0:
+		return publishSummary(ctx, pr, d)
 	}
-	page, err := joinFindings(d.Name, checks)
+	return publishPages(ctx, pr, d, pages)
+}
+
+// publishPages publishes every check's page as one.
+func publishPages(ctx context.Context, pr prartifact.PR, d prartifact.Document, pages []findings.Page) (string, error) {
+	page, err := findings.Join(d.Name, pages)
 	if err != nil {
 		return "", err
 	}
@@ -83,23 +86,67 @@ func publishJobFindings(ctx context.Context, checks []string) (string, error) {
 	return publishNewest(ctx, pr, d)
 }
 
-// clearFindings replaces the job's page from any earlier run or commit, once
-// this run finished clean. A pull request that never had one gets none, and
-// where artifacts are unavailable no page can be stale.
-func clearFindings(ctx context.Context, pr prartifact.PR, d prartifact.Document) error {
-	if !finishedClean() {
-		return nil
+// publishSummary publishes how the run ended, unless it judged nothing. A
+// refusal needs no notice, since there is no finding to fall back to.
+func publishSummary(ctx context.Context, pr prartifact.PR, d prartifact.Document) (string, error) {
+	record, ok := judged()
+	if !ok {
+		return "", nil
 	}
-	_, found, err := prartifact.Own(ctx, pr, d.Name)
+	var page strings.Builder
+	if err := findings.WriteSummary(&page, runSummary(record, d.Commit)); err != nil {
+		return "", err
+	}
+	d.Body = page.String()
+	link, err := publishNewest(ctx, pr, d)
 	if errors.Is(err, prartifact.ErrUnavailable) {
-		return nil
+		return "", nil
 	}
-	if err != nil || !found {
-		return err
+	return link, err
+}
+
+// judged returns the job's performance record, and false when the job was
+// cancelled or its suite wrote none.
+func judged() (boxes.Report, bool) {
+	data, err := os.ReadFile(performanceRecord("fitness.json"))
+	if err != nil || env("JOB_STATUS") == "cancelled" {
+		return boxes.Report{}, false
 	}
-	d.Body = noFindingsPage(d.Commit)
-	_, err = publishNewest(ctx, pr, d)
-	return err
+	record, err := boxes.Parse(data)
+	return record, err == nil
+}
+
+// endOf is how c ended, as the run's own table shows it.
+func endOf(c boxes.Check) string {
+	switch {
+	case c.NotStarted:
+		return "not run"
+	case c.TimedOut:
+		return "timed out"
+	case !c.Ok:
+		return "failed"
+	case c.FilesChecked < 0:
+		return "skipped"
+	}
+	return "passed"
+}
+
+// runSummary says how the run that judged commit ended, over its checks. A
+// failed one links the run, whose log holds the cause.
+func runSummary(record boxes.Report, commit string) findings.Summary {
+	s := findings.Summary{Title: "Fitness findings", Text: noFindings(commit)}
+	for _, c := range record.Checks {
+		s.Checks = append(s.Checks, findings.Result{Name: c.Name, Ended: endOf(c), Ms: c.Ms})
+	}
+	if finishedClean() {
+		return s
+	}
+	s.Text = fmt.Sprintf("The %s job failed on commit %.7s with no finding to draw.", env("GITHUB_JOB"), commit)
+	if judgedGreen() {
+		s.Text = fmt.Sprintf("Every check passed on commit %.7s, but another step of the %s job failed.", commit, env("GITHUB_JOB"))
+	}
+	s.RunURL = fmt.Sprintf("%s/%s/actions/runs/%s", env("GITHUB_SERVER_URL"), env("GITHUB_REPOSITORY"), env("GITHUB_RUN_ID"))
+	return s
 }
 
 // publishNewest publishes d and returns its link, or "" when the pull request
@@ -153,17 +200,35 @@ func judgedGreen() bool {
 	return err == nil && len(record.Checks) > 0 && !slices.ContainsFunc(record.Checks, red)
 }
 
-// joinFindings reads each check's drawn page and joins them under title.
-func joinFindings(title string, checks []string) ([]byte, error) {
+// findingsOf returns each drawn check's page, then a page in words for each
+// failed check nothing drew. The run's own findings never go missing that way.
+func findingsOf(drawn []string) ([]findings.Page, error) {
 	var pages []findings.Page
-	for _, check := range checks {
+	for _, check := range drawn {
 		page, err := os.ReadFile(findingsFile(check))
 		if err != nil {
 			return nil, err
 		}
 		pages = append(pages, findings.Page{Check: check, HTML: page})
 	}
-	return findings.Join(title, pages)
+	inWords, err := worded(drawn)
+	return append(pages, inWords...), err
+}
+
+// worded writes a page in words for each failed check outside drawn, from the
+// findings the performance record kept.
+func worded(drawn []string) ([]findings.Page, error) {
+	record, _ := judged()
+	left := slices.DeleteFunc(record.Checks, func(c boxes.Check) bool { return len(c.Findings) == 0 || slices.Contains(drawn, c.Name) })
+	pages := make([]findings.Page, len(left))
+	for i, c := range left {
+		var page bytes.Buffer
+		if err := findings.WriteWords(&page, c.Name, c.Findings); err != nil {
+			return nil, err
+		}
+		pages[i] = findings.Page{Check: c.Name, HTML: page.Bytes()}
+	}
+	return pages, nil
 }
 
 // findingsFile is where the job keeps the page of the check named name.

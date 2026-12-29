@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+{{template "style"}}
+</head>
+<body>
+<main>
+<h1>{{.Title}}</h1>
+<p class="intro">{{.Text}}{{if .RunURL}} <a href="{{.RunURL}}">Open the run</a>.{{end}}</p>
+<table class="checks">
+<thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Time</th></tr></thead>
+<tbody>
+{{range .Checks}}<tr><td>{{.Name}}</td><td{{if or (eq .Ended "failed") (eq .Ended "timed out")}} class="failed"{{end}}>{{.Ended}}</td><td>{{.Ms}} ms</td></tr>
+{{end}}</tbody>
+</table>
+</main>
+</body>
+</html>

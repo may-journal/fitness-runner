@@ -26,6 +26,9 @@ failed checks with findings
       1. WHEN Developer runs `fitness view` on a check that flags it
          1. THEN the after view equals the `--fix` output
          2. THEN a check with no `--fix` shows before only
+      2. WHEN Developer runs it on a check whose finding names no file
+         1. THEN the page lists the finding in words
+         2. THEN the run's record keeps the finding
 3. Keeps each failed check's page in CI
    1. GIVEN Developer has a CI job whose suite failed a check with findings
       1. WHEN the fitness-reports action runs
