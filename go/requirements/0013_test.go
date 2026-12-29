@@ -37,28 +37,33 @@ func Test0013_1(t *testing.T) {
 }
 
 func Test0013_2(t *testing.T) {
-	cases{
-		{"0013.2.1 the after view equals the --fix output", func(t *testing.T) {
-			t.Parallel()
-			page := viewPage(t, "readme-dedupe")
-			if got, want := afterText(t, page), fixture(t, "go-complexity-readme-fixed.txt"); got != want {
-				t.Errorf("want the after view to be the --fix output:\n%s\ngot:\n%s", want, got)
-			}
-			if got := len(deletedLine.FindAllString(page, -1)); got != 20 {
-				t.Errorf("want the 20 lines the fix cuts marked deleted, got %d", got)
-			}
-		}},
-		{"0013.2.2 a check with no --fix shows before only", func(t *testing.T) {
-			t.Parallel()
-			page := viewPage(t, "readme-judge")
-			if strings.Contains(page, `class="view after"`) || !strings.Contains(page, "only before shows") {
-				t.Errorf("want before only from a check with no --fix:\n%s", page)
-			}
-			if lines := tinted(t, page); lines[9].message != "holds a heading no check needs" {
-				t.Errorf("want the findings tinted still, got line 9 under %q", lines[9].message)
-			}
-		}},
-	}.run(t)
+	t.Run("0013.2.1 the after view equals the --fix output", func(t *testing.T) {
+		t.Parallel()
+		page := viewPage(t, "readme-dedupe")
+		if got, want := afterText(t, page), fixture(t, "go-complexity-readme-fixed.txt"); got != want {
+			t.Errorf("want the after view to be the --fix output:\n%s\ngot:\n%s", want, got)
+		}
+		if got := len(deletedLine.FindAllString(page, -1)); got != 20 {
+			t.Errorf("want the 20 lines the fix cuts marked deleted, got %d", got)
+		}
+	})
+	t.Run("0013.2.1 a check with no --fix shows before only", func(t *testing.T) {
+		t.Parallel()
+		page := viewPage(t, "readme-judge")
+		if strings.Contains(page, `class="view after"`) || !strings.Contains(page, "only before shows") {
+			t.Errorf("want before only from a check with no --fix:\n%s", page)
+		}
+		if lines := tinted(t, page); lines[9].message != "holds a heading no check needs" {
+			t.Errorf("want the findings tinted still, got line 9 under %q", lines[9].message)
+		}
+	})
+	t.Run("0013.2.2 a check whose finding names no file lists it in words", func(t *testing.T) {
+		t.Parallel()
+		page := viewPage(t, "loose-judge")
+		if !strings.Contains(page, "Not in one file") || !strings.Contains(page, "the pull request has no test that fails without its fix") || strings.Contains(page, "Before shows") {
+			t.Errorf("want the finding listed with no file drawn:\n%s", page)
+		}
+	})
 }
 
 func Test0013_3(t *testing.T) {
@@ -213,7 +218,8 @@ func findingsRepo(t *testing.T) map[string]string {
 		"fitness/readme-dedupe/result.json": result,
 		"fitness/readme-judge/result.json":  result,
 	}
-	for name, fix := range map[string]string{"readme-dedupe": `cp "$here/fixed.txt" README.md`, "readme-judge": ":"} {
+	files["fitness/loose-judge/result.json"] = `{"ok":false,"errors":["the pull request has no test that fails without its fix"],"filesChecked":1}` + "\n"
+	for name, fix := range map[string]string{"loose-judge": ":", "readme-dedupe": `cp "$here/fixed.txt" README.md`, "readme-judge": ":"} {
 		files["fitness/"+name+"/README.md"] = "# " + name + "\n\nStands in for readme-dedupe.\n"
 		files["fitness/"+name+"/check"] = "#!/bin/sh\nhere=$(dirname \"$0\")\n" +
 			"case \" $* \" in\n" +

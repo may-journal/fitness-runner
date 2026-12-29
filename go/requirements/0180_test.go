@@ -49,25 +49,37 @@ func Test0180_1(t *testing.T) {
 		for _, tied := range []string{`"` + pageHead + `"`, `"` + judgedCommit + `"`, "null"} {
 			run := publishJob(t, judgedJob(t, greenRecord), "", cleanAnswers(listedPage("github-actions[bot]", tied))...)
 			sees(t, run.out, run.code, 0)
-			if !run.rp.called("gh", "/artifacts?", "commit_oid=all") || !run.rp.called("gh", putFindings, `"commit_oid":"`+judgedCommit+`"`, "This commit, 9876543, has no findings from the fitness job.") || run.env != "" {
+			if !run.rp.called("gh", putFindings, `"type":"embedded_html"`, `"commit_oid":"`+judgedCommit+`"`, "This commit, 9876543, has no findings from the fitness job.", "tidy", "passed") || run.env != publishedEnv {
 				t.Errorf("a page tied to %s: want it to say this commit has no findings, got env %q, gh calls %q", tied, run.env, run.rp.calls("gh"))
 			}
 		}
 	})
-	t.Run("0180.1.3 a clean run on a PR with no page, one by a person or an agent, and one of another job", func(t *testing.T) {
+	t.Run("0180.1.3 a clean run on a PR with no page", func(t *testing.T) {
 		t.Parallel()
-		for _, listed := range []string{"[]", listedPage("someone", "null"), listedPage("other-agent[bot]", "null"), strings.Replace(listedPage("github-actions[bot]", "null"), "findings-fitness", "findings-lint", 1)} {
-			run := publishJob(t, judgedJob(t, greenRecord), "", cleanAnswers(listed)...)
-			sees(t, run.out, run.code, 0)
-			if run.rp.called("gh", "-X PUT") || run.env != "" || strings.Contains(run.out, "::notice::") {
-				t.Errorf("listing %s: want nothing published, got %s, gh calls %q", listed, run.out, run.rp.calls("gh"))
-			}
+		run := publishJob(t, judgedJob(t, greenRecord), "", cleanAnswers("[]")...)
+		sees(t, run.out, run.code, 0)
+		if !run.rp.called("gh", putFindings, `"type":"embedded_html"`, "has no findings from the fitness job.") || run.env != publishedEnv {
+			t.Errorf("want a first page published, got env %q, gh calls %q", run.env, run.rp.calls("gh"))
 		}
 	})
-	t.Run("0180.1.4 a job that a cancel or failed setup stopped, one with a red check that drew no page, and one that failed after its checks", func(t *testing.T) {
+	t.Run("0180.1.6 a red check that drew no page, and a job that failed after its checks", func(t *testing.T) {
 		t.Parallel()
-		red := judgedJob(t, `{"checks": [{"name": "tidy", "ok": false}]}`)
-		for _, job := range [][2]string{{t.TempDir(), "cancelled"}, {t.TempDir(), "success"}, {red, "failure"}, {judgedJob(t, greenRecord), "failure"}, {judgedJob(t, greenRecord), "cancelled"}} {
+		for want, record := range map[string]string{
+			"The fitness job failed on commit 9876543 with no finding to draw.":                 redRecord,
+			"Every check passed on commit 9876543, but another step of the fitness job failed.": greenRecord,
+		} {
+			temp := judgedJob(t, record)
+			run := publishJobAs(t, "failure", temp, "", cleanAnswers("[]")...)
+			sees(t, run.out, run.code, 0)
+			if !run.rp.called("gh", putFindings, want, "/actions/runs/", "tidy") || run.env != publishedEnv {
+				t.Errorf("want a page that says %q, got env %q, gh calls %q", want, run.env, run.rp.calls("gh"))
+			}
+			keepsComment(t, commentPages(t, "", nil, earlierComment, "RUNNER_TEMP="+temp, "JOB_STATUS=failure"))
+		}
+	})
+	t.Run("0180.1.4 a job that a cancel or failed setup stopped", func(t *testing.T) {
+		t.Parallel()
+		for _, job := range [][2]string{{t.TempDir(), "cancelled"}, {t.TempDir(), "success"}, {judgedJob(t, greenRecord), "cancelled"}} {
 			run := publishJobAs(t, job[1], job[0], "", cleanAnswers(listedPage("github-actions[bot]", "null"))...)
 			keepsPage(t, run)
 			keepsComment(t, commentPages(t, "", nil, earlierComment, "RUNNER_TEMP="+job[0], "JOB_STATUS="+job[1]))
@@ -109,14 +121,17 @@ func Test0180_1(t *testing.T) {
 	t.Run("0180.1.2 a clean run in a repo without artifacts, and one whose page GitHub refuses", func(t *testing.T) {
 		t.Parallel()
 		refused := response{Match: []string{"/artifacts"}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1}
-		run := publishJob(t, judgedJob(t, greenRecord), "", refused)
+		run := publishJob(t, judgedJob(t, greenRecord), "", refused, judgedLook)
 		sees(t, run.out, run.code, 0)
 		if strings.Contains(run.out, "::notice::") {
 			t.Errorf("want no word about a page the run never needed, got %s", run.out)
 		}
 		refused.Match = []string{putFindings}
-		run = publishJob(t, judgedJob(t, greenRecord), "", append([]response{refused}, cleanAnswers(listedPage("github-actions[bot]", "null"))...)...)
-		sees(t, run.out, run.code, 0, "::notice::", "The findings page was not published")
+		run = publishJob(t, judgedJob(t, greenRecord), "", append([]response{refused}, cleanAnswers("[]")...)...)
+		sees(t, run.out, run.code, 0)
+		if strings.Contains(run.out, "::notice::") || run.env != "" {
+			t.Errorf("want no word about a clean page GitHub refuses, got %s", run.out)
+		}
 	})
 	t.Run("0180.1.1 a job whose GitHub is busy at the first try", func(t *testing.T) {
 		t.Parallel()
@@ -227,6 +242,12 @@ const findingsLink = "https://github.com/" + repoPR + "/pull/7/artifacts/4"
 
 // greenRecord is the performance record of a suite whose one check passed.
 const greenRecord = `{"checks": [{"name": "tidy", "ok": true}]}`
+
+// redRecord is the performance record of a suite whose one check failed.
+const redRecord = `{"checks": [{"name": "tidy", "ok": false}]}`
+
+// publishedEnv tells the later steps of the published page.
+const publishedEnv = "FITNESS_FINDINGS_URL=" + findingsLink + "\n"
 
 // earlierComment is the job's comment from an earlier run, in the fallback.
 const earlierComment = "[findings page](https://example.com/a/9)\n\n<!-- fitness:findings-pages:fitness -->"

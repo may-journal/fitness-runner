@@ -34,7 +34,7 @@ func runView(args []string) int {
 }
 
 // view writes the page and returns its path. It returns "" when the check
-// set no finding on a file, so there is nothing to draw.
+// set no finding, so there is nothing to draw.
 func view(args []string) (string, error) {
 	check, out, err := viewArgs(args)
 	if err != nil {
@@ -78,20 +78,21 @@ func repoRoot() (string, error) {
 }
 
 // drawView runs the check and draws its page, or returns nil when it set no
-// finding on a file.
+// finding. One that names no file is listed in words.
 func drawView(root, check string) ([]byte, error) {
 	found, err := checkFindings(root, check)
 	if err != nil {
 		return nil, err
 	}
-	files := findings.Flagged(found)
-	if len(files) == 0 {
-		fmt.Fprintf(os.Stderr, "fitness view: %s set no finding on a file, so there is nothing to draw\n", check)
+	if len(found) == 0 {
+		fmt.Fprintf(os.Stderr, "fitness view: %s set no finding, so there is nothing to draw\n", check)
 		return nil, nil
 	}
-	sources, err := fixedSources(root, check, files)
-	if err != nil {
-		return nil, err
+	var sources []findings.Source
+	if files := findings.Flagged(found); len(files) > 0 {
+		if sources, err = fixedSources(root, check, files); err != nil {
+			return nil, err
+		}
 	}
 	var page bytes.Buffer
 	err = findings.Write(&page, check, found, sources)
