@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -65,10 +66,19 @@ func publishJobFindings(ctx context.Context, checks []string) (string, error) {
 	if d.Commit == "" {
 		return "", errors.New("COMMIT names no commit")
 	}
-	if len(checks) == 0 {
+	pages, err := findingsOf(checks)
+	switch {
+	case err != nil:
+		return "", err
+	case len(pages) == 0:
 		return publishSummary(ctx, pr, d)
 	}
-	page, err := joinFindings(d.Name, checks)
+	return publishPages(ctx, pr, d, pages)
+}
+
+// publishPages publishes every check's page as one.
+func publishPages(ctx context.Context, pr prartifact.PR, d prartifact.Document, pages []findings.Page) (string, error) {
+	page, err := findings.Join(d.Name, pages)
 	if err != nil {
 		return "", err
 	}
@@ -106,12 +116,27 @@ func judged() (boxes.Report, bool) {
 	return record, err == nil
 }
 
+// endOf is how c ended, as the run's own table shows it.
+func endOf(c boxes.Check) string {
+	switch {
+	case c.NotStarted:
+		return "not run"
+	case c.TimedOut:
+		return "timed out"
+	case !c.Ok:
+		return "failed"
+	case c.FilesChecked < 0:
+		return "skipped"
+	}
+	return "passed"
+}
+
 // runSummary says how the run that judged commit ended, over its checks. A
 // failed one links the run, whose log holds the cause.
 func runSummary(record boxes.Report, commit string) findings.Summary {
 	s := findings.Summary{Title: "Fitness findings", Text: noFindings(commit)}
 	for _, c := range record.Checks {
-		s.Checks = append(s.Checks, findings.Result{Name: c.Name, Ok: c.Ok, Ms: c.Ms})
+		s.Checks = append(s.Checks, findings.Result{Name: c.Name, Ended: endOf(c), Ms: c.Ms})
 	}
 	if finishedClean() {
 		return s
@@ -175,17 +200,35 @@ func judgedGreen() bool {
 	return err == nil && len(record.Checks) > 0 && !slices.ContainsFunc(record.Checks, red)
 }
 
-// joinFindings reads each check's drawn page and joins them under title.
-func joinFindings(title string, checks []string) ([]byte, error) {
+// findingsOf returns each drawn check's page, then a page in words for each
+// failed check nothing drew. The run's own findings never go missing that way.
+func findingsOf(drawn []string) ([]findings.Page, error) {
 	var pages []findings.Page
-	for _, check := range checks {
+	for _, check := range drawn {
 		page, err := os.ReadFile(findingsFile(check))
 		if err != nil {
 			return nil, err
 		}
 		pages = append(pages, findings.Page{Check: check, HTML: page})
 	}
-	return findings.Join(title, pages)
+	inWords, err := worded(drawn)
+	return append(pages, inWords...), err
+}
+
+// worded writes a page in words for each failed check outside drawn, from the
+// findings the performance record kept.
+func worded(drawn []string) ([]findings.Page, error) {
+	record, _ := judged()
+	left := slices.DeleteFunc(record.Checks, func(c boxes.Check) bool { return len(c.Findings) == 0 || slices.Contains(drawn, c.Name) })
+	pages := make([]findings.Page, len(left))
+	for i, c := range left {
+		var page bytes.Buffer
+		if err := findings.WriteWords(&page, c.Name, c.Findings); err != nil {
+			return nil, err
+		}
+		pages[i] = findings.Page{Check: c.Name, HTML: page.Bytes()}
+	}
+	return pages, nil
 }
 
 // findingsFile is where the job keeps the page of the check named name.

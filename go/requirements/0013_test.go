@@ -64,6 +64,17 @@ func Test0013_2(t *testing.T) {
 			t.Errorf("want the finding listed with no file drawn:\n%s", page)
 		}
 	})
+	t.Run("0013.2.2 a failed run keeps that finding in its record, for a page drawn without a second run", func(t *testing.T) {
+		t.Parallel()
+		repo, record := example(t, "happyRepo", findingsRepo(t)), filepath.Join(t.TempDir(), "fitness.json")
+		out, code := fitness(t, repo, nil, "--all", "--checks=loose-judge", "--json="+record)
+		sees(t, out, code, 1)
+		raw, err := os.ReadFile(record)
+		mustDo(t, err)
+		if !strings.Contains(string(raw), `"message": "the pull request has no test that fails without its fix"`) {
+			t.Errorf("want the record to keep the finding, got %s", raw)
+		}
+	})
 }
 
 func Test0013_3(t *testing.T) {

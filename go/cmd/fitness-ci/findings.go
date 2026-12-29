@@ -40,17 +40,23 @@ func nameFindingsPages(drawn []string) error {
 }
 
 // commentFindingsPages links each failed check's page from one PR comment,
-// and only warns when GitHub refuses it. A run with no page that did not
-// finish clean has nothing to say.
+// and only warns when GitHub refuses it. A run that published no page and did
+// not finish clean has nothing to say.
 func commentFindingsPages(actions.Step, []string) error {
 	pr, pages := env("PR"), strings.Fields(env(findingsPages))
-	if pr == "" || len(pages) == 0 && !finishedClean() {
+	if pr == "" || !hasNews(pages) {
 		return nil
 	}
 	if linkFindingsPages(pr, pages) != nil {
 		actions.Warning("GitHub refused the findings pages comment; its answer is above.")
 	}
 	return nil
+}
+
+// hasNews reports whether the job has something for its comment: a page, or a
+// clean finish.
+func hasNews(pages []string) bool {
+	return len(pages) > 0 || env(findingsURL) != "" || finishedClean()
 }
 
 // linkFindingsPages writes PR pr's comment for pages. With no page, or a

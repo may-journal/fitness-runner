@@ -13,7 +13,7 @@
 <table class="checks">
 <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Time</th></tr></thead>
 <tbody>
-{{range .Checks}}<tr><td>{{.Name}}</td><td{{if not .Ok}} class="failed"{{end}}>{{if .Ok}}passed{{else}}failed{{end}}</td><td>{{.Ms}} ms</td></tr>
+{{range .Checks}}<tr><td>{{.Name}}</td><td{{if or (eq .Ended "failed") (eq .Ended "timed out")}} class="failed"{{end}}>{{.Ended}}</td><td>{{.Ms}} ms</td></tr>
 {{end}}</tbody>
 </table>
 </main>

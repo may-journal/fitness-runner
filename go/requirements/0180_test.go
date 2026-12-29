@@ -75,6 +75,28 @@ func Test0180_1(t *testing.T) {
 				t.Errorf("want a page that says %q, got env %q, gh calls %q", want, run.env, run.rp.calls("gh"))
 			}
 			keepsComment(t, commentPages(t, "", nil, earlierComment, "RUNNER_TEMP="+temp, "JOB_STATUS=failure"))
+			run = commentPages(t, "", nil, earlierComment, "RUNNER_TEMP="+temp, "JOB_STATUS=failure", "FITNESS_FINDINGS_URL="+findingsLink)
+			if !run.rp.called("gh", "-X PATCH", findingsLink) {
+				t.Errorf("want the earlier comment to point at the new page, got gh calls %q", run.rp.calls("gh"))
+			}
+		}
+	})
+	t.Run("0180.1.1 a failed check whose page was not drawn, beside one whose page was", func(t *testing.T) {
+		t.Parallel()
+		temp := jobPages(t, "readme-dedupe")
+		write(t, filepath.Join(temp, "fitness-performance"), map[string]string{"fitness.json": wordedRecord})
+		run := publishJobAs(t, "failure", temp, "readme-dedupe", cleanAnswers("[]")...)
+		sees(t, run.out, run.code, 0)
+		if !run.rp.called("gh", putFindings, "readme-dedupe findings", "tidy findings", "go.mod:3: the module is untidy") {
+			t.Errorf("want both checks' findings on the page, got gh calls %q", run.rp.calls("gh"))
+		}
+	})
+	t.Run("0180.1.2 a clean run with checks that were skipped and never ran", func(t *testing.T) {
+		t.Parallel()
+		record := `{"checks": [{"name": "tidy", "ok": true, "filesChecked": -1}, {"name": "slow", "ok": true, "filesChecked": -1, "notStarted": true}]}`
+		run := publishJob(t, judgedJob(t, record), "", cleanAnswers("[]")...)
+		if !run.rp.called("gh", putFindings, "skipped", "not run") || run.rp.called("gh", putFindings, "passed") {
+			t.Errorf("want no check that judged nothing shown as passed, got gh calls %q", run.rp.calls("gh"))
 		}
 	})
 	t.Run("0180.1.4 a job that a cancel or failed setup stopped", func(t *testing.T) {
@@ -125,6 +147,12 @@ func Test0180_1(t *testing.T) {
 		sees(t, run.out, run.code, 0)
 		if strings.Contains(run.out, "::notice::") {
 			t.Errorf("want no word about a page the run never needed, got %s", run.out)
+		}
+		forbidden := response{Match: []string{"api "}, Stderr: "gh: Resource not accessible by integration (HTTP 403)", Exit: 1}
+		run = publishJob(t, judgedJob(t, greenRecord), "", forbidden)
+		sees(t, run.out, run.code, 0)
+		if strings.Contains(run.out, "::notice::") {
+			t.Errorf("want no word from a clean run whose token cannot read the PR, got %s", run.out)
 		}
 		refused.Match = []string{putFindings}
 		run = publishJob(t, judgedJob(t, greenRecord), "", append([]response{refused}, cleanAnswers("[]")...)...)
@@ -245,6 +273,10 @@ const greenRecord = `{"checks": [{"name": "tidy", "ok": true}]}`
 
 // redRecord is the performance record of a suite whose one check failed.
 const redRecord = `{"checks": [{"name": "tidy", "ok": false}]}`
+
+// wordedRecord is the performance record of a suite that failed two checks, with
+// the findings of the one that has no page.
+const wordedRecord = `{"checks": [{"name": "readme-dedupe", "ok": false}, {"name": "tidy", "ok": false, "findings": [{"file": "go.mod", "line": 3, "rule": "tidy", "message": "the module is untidy"}]}]}`
 
 // publishedEnv tells the later steps of the published page.
 const publishedEnv = "FITNESS_FINDINGS_URL=" + findingsLink + "\n"

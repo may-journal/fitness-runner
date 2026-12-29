@@ -88,7 +88,7 @@ func Look(ctx context.Context, pr PR) (Pull, error) {
 		} `json:"base"`
 	}
 	if err := decoded(ctx, &v, nil, pr.path("")); err != nil {
-		return Pull{}, fmt.Errorf("reading %s: %w", pr.URL(), err)
+		return Pull{}, fmt.Errorf("reading %s: %w", pr.URL(), refusal(err))
 	}
 	return Pull{Head: v.Head.SHA, Draft: v.Draft, repoID: v.Base.Repo.ID}, nil
 }

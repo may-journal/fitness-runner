@@ -17,7 +17,7 @@ PR commits with findings
 1. Publishes a job's findings on its PR
    1. GIVEN Developer has a PR whose fitness job failed two checks with findings
       1. WHEN the job publishes its findings
-         1. THEN one page named for the job holds both checks' findings
+         1. THEN one page named for the job holds both checks' findings drawn or worded
          2. THEN the page is tied to the head commit the job judged
          3. THEN the job summary links the page
          4. THEN no comment repeats it
