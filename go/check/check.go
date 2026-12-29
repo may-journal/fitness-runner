@@ -113,22 +113,21 @@
 // # ADR and requirement checks
 //
 // An architecture decision lives in an `ADR` issue, and holds only while a
-// check proves it. In a repo with a `fitness/` folder, each
-// `fitness/adr-NNNN/` check README links the issue it proves.
+// check proves it. Name that check for its rule, as any other. Its README
+// links the issue on a line of its own, which starts with `[ADR issue]`.
 //
 // The adr-as-issue check fails an ADR kept in a file, and `fitness
-// adr-migrate` moves each one into an issue. The adr-checks check fails an
-// `adr-NNNN` README that links no ADR issue. A README whose status line says
-// it is superseded needs no check program beside it.
+// adr-migrate` moves each one into an issue. A README whose status line says
+// the decision is superseded needs no check program beside it.
 //
 // The line under the title is the summary `fitness list` shows. A README
 // looks like this:
 //
-//	# 0007 - No work bound to scroll
+//	# no-scroll-work
 //
 //	Scrolling never waits on work.
 //
-//	https://github.com/OWNER/REPO/issues/NN
+//	[ADR issue](https://github.com/OWNER/REPO/issues/NN)
 //
 //	## Check
 //
@@ -137,8 +136,8 @@
 // A `fitness/req-NNNN/` check may prove a requirement doc in place of tests,
 // when its rule reads the repo itself. The requirements check then needs no
 // test for its acceptances. A requirement check pairs with its doc like a
-// test. A paired check that passes having judged no files fails too, since
-// its scan is broken.
+// test. A check that proves a decision or a requirement also fails when it
+// judged no files, since its scan is broken.
 //
 // # Where checks run
 //

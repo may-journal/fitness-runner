@@ -1,4 +1,4 @@
-// Command adr-0011 keeps ADR 0011: each skill is a kebab-case folder with
+// Command skills-in-bundle keeps ADR 0011: each skill is a kebab-case folder with
 // a SKILL.md named for it, and every bundle carries the skills.
 //
 // It fails a folder in skills/ whose name is not kebab case, or whose

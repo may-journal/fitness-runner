@@ -1,4 +1,4 @@
-// Command adr-0003 keeps ADR 0003: each workflow job that runs steps
+// Command workflow-job-summaries keeps ADR 0003: each workflow job that runs steps
 // writes a job summary.
 //
 // It reads each workflow in .github/workflows and fails one whose jobs with

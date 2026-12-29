@@ -1,4 +1,4 @@
-// Command adr-0008 keeps ADR 0008: each language module is one lang.Module
+// Command one-file-per-language keeps ADR 0008: each language module is one lang.Module
 // value in its own file.
 //
 // It reads each file in go/pkg/lang/langs beside the registry in langs.go,

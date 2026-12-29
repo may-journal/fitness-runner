@@ -1,4 +1,4 @@
-# 0008: Languages plug in as modules through one registry
+# one-file-per-language
 
 Each language plugs in as one module.
 

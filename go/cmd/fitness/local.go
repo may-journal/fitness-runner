@@ -172,11 +172,11 @@ func checkDirEnv(name string) []string {
 	return nil
 }
 
-// brokenScan fails a paired local check, adr-NNNN or req-NNNN, that passed
-// having judged no files. Its decision or requirement holds only while the
+// brokenScan fails a local check paired with a doc that passed having judged no
+// files. Its decision or requirement holds only while the
 // check reads the files it governs, so an empty scan is a broken one.
 func brokenScan(c resolved, o outcome) outcome {
-	if _, local := localBins[c.name]; !local || !repocheck.Paired(c.name) || !emptyPass(o) {
+	if own, local := localBins[c.name]; !local || !own.Paired() || !emptyPass(o) {
 		return o
 	}
 	o.res.Ok = false

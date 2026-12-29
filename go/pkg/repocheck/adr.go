@@ -8,9 +8,31 @@ import (
 	"strings"
 )
 
-// ADRPrefix starts the name of a check folder whose README.md is an
-// architecture decision record, beside the check that keeps it.
+// ADRPrefix starts the older name of a decision's check folder. A folder of
+// any name proves a decision when DecisionIssue finds one in its README.
 const ADRPrefix = "adr-"
+
+// decisionLine matches a line that holds one Markdown link to an issue, labelled
+// as an ADR, and nothing else.
+var decisionLine = regexp.MustCompile(`(?m)^[ \t]*\[[^\]\n]*\bADR\b[^\]\n]*\]\((https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)\)[ \t]*$`)
+
+// DecisionIssue is the URL of the ADR issue a check's README says it proves,
+// or "". Its line reads `[ADR issue](<full URL>)`, so another link is none.
+func DecisionIssue(readme string) string {
+	if m := decisionLine.FindStringSubmatch(readme); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// Decision is the ADR issue c's README says it proves, or "".
+func (c Check) Decision() string {
+	if c.Readme == "" {
+		return ""
+	}
+	text, _ := os.ReadFile(c.Readme) // Find already failed a missing README
+	return DecisionIssue(string(text))
+}
 
 // superseded matches a status line that retires the decision, such as
 // `Status: Superseded by ADR 0012` or a `## Status` section opening with
@@ -30,12 +52,18 @@ func notCheck(folder string) bool {
 	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || slices.Contains(skipped, name) || retiredADR(folder)
 }
 
-// retiredADR reports whether folder is an adr-NNNN folder whose README
-// retires the decision and that holds no program, so it is no check.
+// retiredADR reports whether folder is a decision's, whose README retires it
+// and that holds no program, so it is no check.
 func retiredADR(folder string) bool {
-	if !strings.HasPrefix(filepath.Base(folder), ADRPrefix) || exists(filepath.Join(folder, Program)) || hasGo(folder) {
+	if exists(filepath.Join(folder, Program)) || hasGo(folder) {
 		return false
 	}
-	data, err := os.ReadFile(filepath.Join(folder, Readme))
-	return err == nil && Retired(string(data))
+	data, _ := os.ReadFile(filepath.Join(folder, Readme)) // no README retires nothing
+	return Retired(string(data)) && keepsDecision(folder, string(data))
+}
+
+// keepsDecision reports whether folder is a decision's, by its older name or
+// the ADR issue its readme links.
+func keepsDecision(folder, readme string) bool {
+	return strings.HasPrefix(filepath.Base(folder), ADRPrefix) || DecisionIssue(readme) != ""
 }

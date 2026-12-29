@@ -1,4 +1,4 @@
-// Command adr-0007 keeps ADR 0007: CHANGELOG.md stays frozen at 1.14.0, and
+// Command frozen-changelog keeps ADR 0007: CHANGELOG.md stays frozen at 1.14.0, and
 // Release Please writes no changelog.
 //
 // It fails CHANGELOG.md when its newest release heading is not 1.14.0, and

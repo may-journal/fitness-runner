@@ -1,4 +1,4 @@
-// Command adr-0012 keeps ADR 0012: each fitness check lives in a fitness/<name>/
+// Command checks-in-fitness-folder keeps ADR 0012: each fitness check lives in a fitness/<name>/
 // folder, with no flat check program anywhere else.
 //
 // It fails .fitnessrc.json when it names a localChecks folder, and a tracked

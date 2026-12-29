@@ -1,4 +1,4 @@
-// Command adr-0001 keeps ADR 0001: a check joins the test stage only for a
+// Command no-raised-timeouts keeps ADR 0001: a check joins the test stage only for a
 // test run. No setting raises a total.
 //
 // It fails a check under go/cmd/fitness-check-*, now only local-branch, in
@@ -21,10 +21,10 @@ import (
 var testStage = regexp.MustCompile(`\bStage:\s+checkkit\.StageTests\b`)
 
 // configFile records each test-stage check and the run it waits on.
-const configFile = "fitness/adr-0001/config.json"
+const configFile = "fitness/no-raised-timeouts/config.json"
 
 // Rule is the check.
-var Rule = check.Check{Files: `\.go$|^fitness/adr-0001/`, Run: run}
+var Rule = check.Check{Files: `\.go$|^fitness/no-raised-timeouts/`, Run: run}
 
 func main() { check.Main(Rule) }
 
