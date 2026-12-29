@@ -108,6 +108,17 @@ func (r Route) public() bool {
 	return !r.Fork.Private || !r.Checks.Private
 }
 
+// publicRepos are the repos of the route and of fitness that anyone may read.
+func (r Route) publicRepos() []string {
+	names := []string{conf.DefaultChecksRepo, conf.DefaultReleaseRepo}
+	for _, repo := range []repoInfo{r.Fork, r.Checks} {
+		if !repo.Private {
+			names = append(names, repo.Name)
+		}
+	}
+	return names
+}
+
 // gitVars are the variables a git hook sets, which would point a clone's git
 // calls at the repo the hook runs in.
 var gitVars = []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY"}

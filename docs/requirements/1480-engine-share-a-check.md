@@ -42,6 +42,10 @@ shared checks
       1. WHEN Developer shares it
          1. THEN the command fails naming each line
          2. THEN it sends nothing
+      2. WHEN git does not track a file beside the check
+         1. THEN that file stays on the machine
+      3. WHEN the check's folder holds a link
+         1. THEN the command fails naming the link
 5. Starts a script's port
    1. GIVEN Developer has a script check
       1. WHEN Developer shares it

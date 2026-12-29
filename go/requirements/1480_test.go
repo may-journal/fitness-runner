@@ -23,6 +23,17 @@ type sharable struct {
 	gh         replays
 }
 
+// from makes the private source repo another one, named slug.
+func (s sharable) from(t *testing.T, slug string) sharable {
+	t.Helper()
+	git(t, s.repo, "remote", "set-url", "origin", "https://github.com/"+slug+".git")
+	answers := filepath.Join(s.gh.dir, "gh.json")
+	raw, err := os.ReadFile(answers)
+	mustDo(t, err)
+	mustDo(t, os.WriteFile(answers, []byte(strings.ReplaceAll(string(raw), shareSource, slug)), 0o644))
+	return s
+}
+
 // share is a sharable whose repo holds files and is private. The config on
 // GitHub is config, and GitHub answers for the fork with fork.
 func share(t *testing.T, files map[string]string, config, fork string) sharable {
@@ -175,12 +186,41 @@ func Test1480_3(t *testing.T) {
 }
 
 func Test1480_4(t *testing.T) {
-	t.Run("a check whose source names the private repo, its org and one of its files", func(t *testing.T) {
+	t.Run("1480.4.1 a check whose source names the private repo, its org and one of its files", func(t *testing.T) {
 		t.Parallel()
 		files := goCheck(t, "no-todo", "SecretApp for Acme, which reads src/payroll.txt")
 		files["src/payroll.txt"] = "pay\n"
 		s, out, code := sharedNoTodo(t, files, namesFork, goodFork, "--yes")
 		sees(t, out, code, 1, "main.go:1: SecretApp", "main.go:1: Acme", "main.go:1: src/payroll.txt", "nothing was sent")
+		s.sentNothing(t)
+	})
+	t.Run("an org's private .github repo, whose fork is the org's own", func(t *testing.T) {
+		t.Parallel()
+		s := share(t, goCheck(t, "zz-rule", "orgs"), namesFork, goodFork).from(t, "ann/.github")
+		out, code := fitness(t, s.repo, s.env, "share", "zz-rule", "--yes")
+		sees(t, out, code, 0, "pull/8")
+		listed := gitOutput(t, s.fork, "show", "feat/share-zz-rule:.fitnessrc.json")
+		if !strings.Contains(listed, "\"cmd/fitness-check-zebra\",\n    \"cmd/fitness-check-zz-rule\"\n") {
+			t.Errorf("a check that sorts last must be listed last, got:\n%s", listed)
+		}
+	})
+	t.Run("1480.4.2 a file git does not track beside the check", func(t *testing.T) {
+		t.Parallel()
+		s := share(t, goCheck(t, "no-todo", "stray"), namesFork, goodFork)
+		write(t, s.repo, map[string]string{"fitness/no-todo/notes.txt": "a stray note\n"})
+		out, code := fitness(t, s.repo, s.env, "share", "no-todo", "--yes")
+		sees(t, out, code, 0, "pull/8")
+		if sent := gitOutput(t, s.fork, "show", "feat/share-no-todo"); strings.Contains(sent, "stray note") {
+			t.Errorf("an untracked file must stay here, got:\n%s", sent)
+		}
+	})
+	t.Run("1480.4.3 a link to a file outside the check", func(t *testing.T) {
+		t.Parallel()
+		s := share(t, goCheck(t, "no-todo", "linked"), namesFork, goodFork)
+		mustDo(t, os.Symlink("../../README.md", filepath.Join(s.repo, "fitness/no-todo/link.txt")))
+		commit(t, s.repo, nil, "test(app): add a link")
+		out, code := fitness(t, s.repo, s.env, "share", "no-todo", "--yes")
+		sees(t, out, code, 1, "link.txt is no regular file, so it cannot be shared")
 		s.sentNothing(t)
 	})
 	t.Run("a check of several files, whose own names are no secret", func(t *testing.T) {

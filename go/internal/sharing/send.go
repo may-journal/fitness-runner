@@ -8,7 +8,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -56,13 +55,24 @@ func (o *Offer) listPackage() error {
 	if err != nil {
 		return ignoreMissing(err)
 	}
-	for _, m := range packageRe.FindAllSubmatchIndex(raw, -1) {
-		if string(raw[m[4]:m[5]]) > o.Folder {
-			line := string(raw[m[2]:m[3]]) + `"` + o.Folder + "\",\n"
-			return os.WriteFile(file, slices.Insert(raw, m[0], []byte(line)...), 0o644)
+	return os.WriteFile(file, []byte(withPackage(string(raw), o.Folder)), 0o644)
+}
+
+// withPackage is config with folder listed before the first check that sorts
+// after it, else after the last one.
+func withPackage(config, folder string) string {
+	listed := packageRe.FindAllStringSubmatchIndex(config, -1)
+	if len(listed) == 0 {
+		return config
+	}
+	for _, m := range listed {
+		if config[m[4]:m[5]] > folder {
+			return config[:m[0]] + config[m[2]:m[3]] + `"` + folder + "\",\n" + config[m[0]:]
 		}
 	}
-	return nil
+	last := listed[len(listed)-1]
+	closing := last[5] + 1 // past the last name's end quote
+	return config[:closing] + ",\n" + config[last[2]:last[3]] + `"` + folder + `"` + config[closing:]
 }
 
 // ignoreMissing is err, or nil when it says a file does not exist.
@@ -85,8 +95,7 @@ func (o *Offer) Leaks(tracked []string) ([]string, error) {
 	}
 	texts["the Plan"], texts["the pull request"] = o.planBody(), o.pullBody("")
 	known, err := git(context.Background(), o.Clone, "ls-tree", "-r", "--name-only", "HEAD")
-	return Private{Repo: o.Route.Source.Name, Files: tracked, Known: strings.Split(known, "\n"),
-		Public: []string{o.Route.Checks.Name, conf.ChecksRepo(), conf.DefaultChecksRepo, conf.ReleaseRepo(), conf.DefaultReleaseRepo}}.Leaks(texts), err
+	return Private{Repo: o.Route.Source.Name, Files: tracked, Known: strings.Split(known, "\n"), Public: o.Route.publicRepos()}.Leaks(texts), err
 }
 
 // branch is the branch the offer pushes to the fork.
@@ -124,11 +133,13 @@ func (o *Offer) push(ctx context.Context) error {
 		{"checkout", "--quiet", "-b", o.branch()},
 		{"add", "--all"},
 		{"commit", "--quiet", "-m", o.title()},
-		{"push", "--quiet", remote(o.Route.Fork.Name), "HEAD:refs/heads/" + o.branch()},
 	} {
 		if _, err := git(ctx, o.Clone, args...); err != nil {
 			return fmt.Errorf("nothing was sent: %w", err)
 		}
+	}
+	if _, err := git(ctx, o.Clone, "push", "--quiet", remote(o.Route.Fork.Name), "HEAD:refs/heads/"+o.branch()); err != nil {
+		return fmt.Errorf("nothing was sent; if %s already has a %s branch, finish or delete that one first: %w", o.Route.Fork.Name, o.branch(), err)
 	}
 	return nil
 }

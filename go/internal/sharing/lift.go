@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -49,27 +50,42 @@ func Lift(ctx context.Context, c repocheck.Check, root, checksRepo, dir string) 
 	return l, l.prove(ctx)
 }
 
-// copy writes c's files into the clone, but its settings, which belong to
-// its repo.
+// copy writes c's tracked files into the clone, so a stray local file never
+// goes along.
 func (l *Lifted) copy(c repocheck.Check, root string) error {
-	files, err := gitx.Repo(root).FilesUnder(c.Folder)
+	files, err := gitx.Repo(root).TrackedFiles()
 	if err != nil {
 		return err
 	}
-	for _, file := range files {
-		rel := strings.TrimPrefix(file, c.Folder+"/")
-		if rel == configFile {
-			continue
-		}
-		if err := l.write(path.Join(l.Folder, rel), filepath.Join(root, file)); err != nil {
+	for _, rel := range shareable(c, files) {
+		if err := l.write(path.Join(l.Folder, rel), filepath.Join(root, c.Folder, rel)); err != nil {
 			return err
 		}
+	}
+	if len(l.Files) == 0 {
+		return fmt.Errorf("git tracks no file in %s, and only tracked files are shared; add them first", c.Folder)
 	}
 	return nil
 }
 
-// write copies the file at from to the clone's path to.
+// shareable is each of c's files among files, relative to its folder, but its
+// settings, which belong to its repo.
+func shareable(c repocheck.Check, files []string) []string {
+	var own []string
+	for _, file := range files {
+		if rel, ok := strings.CutPrefix(file, c.Folder+"/"); ok && rel != configFile {
+			own = append(own, rel)
+		}
+	}
+	return own
+}
+
+// write copies the file at from to the clone's path to. A link is refused,
+// since what it points to may be no part of the check.
 func (l *Lifted) write(to, from string) error {
+	if info, err := os.Lstat(from); err != nil || !info.Mode().IsRegular() {
+		return errors.Join(fmt.Errorf("%s is no regular file, so it cannot be shared", from), err)
+	}
 	raw, err := os.ReadFile(from)
 	if err != nil {
 		return err

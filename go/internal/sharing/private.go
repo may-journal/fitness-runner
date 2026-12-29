@@ -58,11 +58,18 @@ func (p Private) clean(line string) string {
 	return line
 }
 
+// orgRepo is the repo any org may have for its own settings, so its name says
+// nothing private.
+const orgRepo = ".github"
+
 // names find the source repo's name, and its owner's unless a public repo
 // has the same one.
 func (p Private) names() []finder {
 	owner, name, _ := strings.Cut(p.Repo, "/")
-	found := []finder{named(name)}
+	var found []finder
+	if name != orgRepo {
+		found = append(found, named(name))
+	}
 	if !slices.ContainsFunc(p.Public, func(repo string) bool { return strings.EqualFold(path.Dir(repo), owner) }) {
 		found = append(found, named(owner))
 	}
@@ -75,7 +82,7 @@ var separatorRe = regexp.MustCompile(`[-_.]+`)
 // named finds a name in any case. One of several words is found joined,
 // spaced or inside a longer word too, such as my-app in MyAppKit.
 func named(name string) finder {
-	words := separatorRe.Split(name, -1)
+	words := slices.DeleteFunc(separatorRe.Split(name, -1), func(word string) bool { return word == "" })
 	for i, word := range words {
 		words[i] = regexp.QuoteMeta(word)
 	}
