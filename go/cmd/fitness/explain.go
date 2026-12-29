@@ -121,7 +121,11 @@ func repoConfig() error {
 	if err != nil {
 		return err
 	}
-	return loadLocalChecks(cfg, root)
+	if err := loadLocalChecks(cfg, root); err != nil {
+		return err
+	}
+	settleNames(configPolicy(cfg))
+	return nil
 }
 
 // knownChecks are the names explain answers for: the repo's catalog and every

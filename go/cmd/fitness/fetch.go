@@ -18,7 +18,7 @@ import (
 // check name fetches too.
 var checksCommands = []string{
 	"check", "hook", "list", "explain", "config", "branch-check", "pr-check", "dependabot-pr",
-	"issue-check", "plan-check", "close-check", "dupe-check", "comment-check",
+	"issue-check", "plan-check", "close-check", "dupe-check", "comment-check", "share",
 }
 
 // fetchMissingChecks installs the checks the repo pins, or every released

@@ -26,7 +26,7 @@ checks
          2. THEN the run names the replaced check
 3. Holds the org bar
    1. GIVEN Developer has org policy
-      1. WHEN a setting replaces or turns off a check
+      1. WHEN a setting turns off a check
          1. THEN the run is red naming the org rule
 4. Rejects settings it cannot use
    1. GIVEN Developer has a check setting or folder fitness cannot use

@@ -413,6 +413,11 @@ func init() {
 		// platform, each holding one program and the index of its checks.
 		//fitness:usage bundle --version=<v1.2.3> [--module=.] [--checks=<glob>] [--out=dist] [--platform=<os-arch>]
 		"bundle": runBundle,
+		// Sorts the repo's own checks by what sharing each takes. Named, one
+		// goes to your fork and opens a Plan and a draft pull request.
+		//fitness:usage share [--try=<folder>]
+		//fitness:usage share <check> [--try=<folder>] [--dry-run] [--yes]
+		"share": runShare,
 		// Prints each check the repo installs with its version pin, as
 		// checkVersions in .fitnessrc.json sets them.
 		//fitness:usage check-versions

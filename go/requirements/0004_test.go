@@ -128,12 +128,6 @@ func Test0004_2(t *testing.T) {
 
 func Test0004_3(t *testing.T) {
 	cases{
-		{"org policy and a local check named like a bundled check", func(t *testing.T) {
-			t.Parallel()
-			repo := example(t, "happyRepo", localCheck("markdown-no-bold-italic", passing))
-			out, code := fitness(t, repo, nil, "--all")
-			sees(t, out, code, 1, "local check markdown-no-bold-italic replaces a built-in check, and org policy runs the built-in checks as the shared bar")
-		}},
 		{"org policy and disabledChecks naming a check", func(t *testing.T) {
 			t.Parallel()
 			repo := example(t, "happyRepo", map[string]string{".fitnessrc.json": disabling})
