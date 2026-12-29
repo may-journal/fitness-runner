@@ -1,0 +1,18 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/may-journal/fitness-runner/go/check"
+)
+
+func TestRule(t *testing.T) {
+	bad := check.Repo(t, map[string]string{"README.md": "Replace this with a file the rule fails.\n"})
+	if check.Judge(t, Rule, bad).Ok {
+		t.Error("a repo that breaks the rule must fail")
+	}
+	good := check.Repo(t, map[string]string{"README.md": "Replace this with a file the rule passes.\n"})
+	if !check.Judge(t, Rule, good).Ok {
+		t.Error("a repo that keeps the rule must pass")
+	}
+}

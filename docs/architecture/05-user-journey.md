@@ -60,6 +60,7 @@ flowchart TB
         view[15 Draw findings before and after fix<br/>Req 0013]:::screen
         relations[(16 Relate code by its names<br/>Req 0014)]:::system
         cost[20 Show what fitness costs<br/>Req 0018]:::screen
+        share(31 Share a repo's own check<br/>Req 1480):::action
         template[(25 Hold docs to their template<br/>Req 0022)]:::system
     end
 
@@ -130,6 +131,8 @@ flowchart TB
     notes --> red
     actions -->|DD| published
     published --> run
+    configure -->|EE| share
+    share --> judge
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -176,6 +179,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 28  | A PR's own pages, its status from the router too.           | Screen    | A reviewer reads one current page, not a trail of comments.        |
 | 29  | The hook and `comment-check` on an agent's PR comment.       | System    | A PR's conversation holds what people say and the answers to them. |
 | 30  | A commit's findings and eval scores on its PR.                | Screen    | A reviewer opens them with no zip to download.                     |
+| 31  | `fitness share`, through a fork the main branch names.        | Action    | A check one repo wrote reaches every repo, once a person says yes. |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -206,3 +210,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | BB  | A PR's state changes on GitHub.                              | Connector | Its status replaces the last one, so nobody reads an old state.    |
 | CC  | An agent comments on a PR and no person spoke last.         | Connector | The refusal says to use the review thread or the PR body.         |
 | DD  | A fitness job on a PR sets findings.                         | Connector | The page is tied to the commit judged, so it never misleads.       |
+| EE  | A check of the repo's own suits every repo.                   | Connector | The rule is written once and shared, not copied.                   |

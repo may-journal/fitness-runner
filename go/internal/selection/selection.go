@@ -189,16 +189,6 @@ func resolvedNames(policy string, names, known []string, optional ...string) (st
 	return policy, names, validateNames(policy, names, append(append([]string{}, known...), optional...))
 }
 
-// AllowReplacements refuses local checks named like a built-in under org policy,
-// since the built-ins are the shared bar (ADR 0009).
-func AllowReplacements(policy string, replaced []string) error {
-	if len(replaced) == 0 || policy == External {
-		return nil
-	}
-	return fmt.Errorf("local check %s replaces a built-in check, and org policy runs the built-in checks as the shared bar (ADR 0009); rename it, or set \"policy\": \"external\"",
-		strings.Join(replaced, ", "))
-}
-
 // Disable drops each disabled check from names under external policy and
 // refuses it under org policy, which lowers the shared bar (ADR 0009).
 func Disable(policy string, names, disabled, known []string) ([]string, error) {

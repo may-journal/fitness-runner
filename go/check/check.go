@@ -82,6 +82,18 @@
 // `requirements` check judges Go tests names each test for the acceptance it
 // proves.
 //
+// # Share a check
+//
+// `fitness share` shows which checks every repo could use, and posts nothing.
+// `fitness share no-todo` copies one into a clone of the shared checks and
+// proves it there. It then asks before it pushes to your fork and opens a
+// draft pull request. Fork the checks repo and merge its name first:
+//
+//	{"share": {"fork": "you/fitness-checks"}}
+//
+// Once every repo gets the check, org policy runs the shared one and names
+// your folder to delete.
+//
 // # Other executables
 //
 // Where Go is not wanted, an executable `check` file may stand in for

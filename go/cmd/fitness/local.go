@@ -277,26 +277,33 @@ func replacedChecks() []string {
 	return replaced
 }
 
-// allowLocalChecks enforces ADR 0009 for the resolved policy and names each
-// replaced built-in, so a run never swaps one in silently.
-func allowLocalChecks(policy string) error {
+// settleNames picks the check that runs when a local one has a built-in's
+// name. ADR 0009 gives external policy the local one, and org policy the shared.
+func settleNames(policy string) {
 	replaced := replacedChecks()
-	if err := selection.AllowReplacements(policy, replaced); err != nil {
-		return err
+	if len(replaced) == 0 {
+		return
 	}
-	if len(replaced) > 0 {
+	if policy == selection.External {
 		fmt.Fprintln(os.Stderr, "fitness: local checks replace built-in "+strings.Join(replaced, ","))
+		return
 	}
-	return nil
+	for _, name := range replaced {
+		fmt.Fprintf(os.Stderr, "fitness: every repo now gets the %s check, so the shared one runs; delete %s\n", name, whereLocal(localBins[name]))
+		delete(localBins, name)
+	}
+}
+
+// whereLocal is what holds a local check: its folder, or the program alone.
+func whereLocal(c repocheck.Check) string {
+	return cmp.Or(c.Folder, c.Shown)
 }
 
 // repoChecks applies the repo's own check settings to the resolved names,
 // under ADR 0009: local checks that replace a bundled one, then
 // disabledChecks.
 func repoChecks(cfg *conf.Config, policy string, names []string) ([]string, error) {
-	if err := allowLocalChecks(policy); err != nil {
-		return nil, err
-	}
+	settleNames(policy)
 	var disabled []string
 	if cfg != nil {
 		disabled = cfg.DisabledChecks

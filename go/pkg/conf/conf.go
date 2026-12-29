@@ -88,6 +88,9 @@ type Config struct {
 	// BugSet holds the keys of scripts/bug-set.sh, which scores fitness
 	// against the repo's past bugs.
 	BugSet BugSet `json:"bugSet"`
+	// Share holds the keys of `fitness share`, which offers one of the repo's
+	// own checks to every repo.
+	Share Share `json:"share"`
 	// warnings is what Warnings returns, which Load fills.
 	warnings []string
 }
@@ -175,6 +178,14 @@ type BugSet struct {
 	// Enabled false turns the repo's bug set off, so scripts/bug-set.sh
 	// stops and says how to turn it on. Unset, it is on.
 	Enabled bool `json:"enabled"`
+}
+
+// Share holds the share keys of a repo's config.
+type Share struct {
+	// Fork is your fork of the checks repo, as owner/name, and the only repo
+	// `fitness share <check>` pushes to. It is read from the default branch on
+	// GitHub, and unset, nothing is ever sent.
+	Fork string `json:"fork"`
 }
 
 // The values of budgetMode.
