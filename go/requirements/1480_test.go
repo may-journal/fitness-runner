@@ -44,7 +44,8 @@ func share(t *testing.T, files map[string]string, config, fork string) sharable 
 	checks := t.TempDir()
 	module := strings.Replace(goCheck(t, "x", "")["fitness/go.mod"], "example.com/repo/fitness", "github.com/"+shareChecks, 1)
 	commit(t, checks, map[string]string{"go.mod": module, "changelog/2026-01-01-0000-first.md": "### 2026.01.01.0000\n",
-		".fitnessrc.json": "{\n  \"packages\": [\n    \"cmd/fitness-check-zebra\"\n  ]\n}\n"}, "feat: first")
+		"internal/program/program.go": sharedProgram,
+		".fitnessrc.json":             "{\n  \"packages\": [\n    \"cmd/fitness-check-zebra\"\n  ]\n}\n"}, "feat: first")
 	git(t, s.fork, "init", "-q", "--bare")
 	hosts := filepath.Join(t.TempDir(), "gitconfig")
 	mustDo(t, os.WriteFile(hosts, []byte(fmt.Sprintf("[user]\n\tname = Ann\n\temail = ann@example.com\n[url %q]\n\tinsteadOf = https://github.com/%s.git\n[url %q]\n\tinsteadOf = https://github.com/%s.git\n",
@@ -60,6 +61,10 @@ func share(t *testing.T, files map[string]string, config, fork string) sharable 
 	s.env = append(s.gh.env, "GIT_CONFIG_GLOBAL="+hosts)
 	return s
 }
+
+// sharedProgram stands in for the package that runs each shared check.
+const sharedProgram = "package program\n\nimport \"github.com/may-journal/fitness-runner/go/pkg/checkkit\"\n\n" +
+	"// Main runs c, whose README is source.\nfunc Main(source string, c checkkit.Check) {\n\tc.Describe.Summary = source\n\tcheckkit.Main(c)\n}\n"
 
 // The fork as the main branch's config names it, and as GitHub answers for it.
 const (
@@ -162,13 +167,14 @@ func Test1480_2(t *testing.T) {
 	})
 	t.Run("1480.2.2 a configured fork and --yes", func(t *testing.T) {
 		t.Parallel()
-		s, out, code := sharedNoTodo(t, goCheck(t, "no-todo", "sent"), namesFork, goodFork, "--yes")
+		s, out, code := sharedNoTodo(t, with(goCheck(t, "no-todo", "sent"), map[string]string{"fitness/no-todo/program.go": "package main\n\n// program is a name the shared package has too.\ntype program struct{}\n\nvar _ program\n"}), namesFork, goodFork, "--yes")
 		sees(t, out, code, 0, "issues/7", "pull/8")
 		if got := strings.TrimSpace(s.branches(t)); got != "feat/share-no-todo" {
 			t.Errorf("the fork must hold the one new branch, got %q", got)
 		}
 		sent := gitOutput(t, s.fork, "show", "--format=%s", "feat/share-no-todo")
-		for _, want := range []string{"feat(no-todo): add the check", "cmd/fitness-check-no-todo/main.go", "cmd/fitness-check-no-todo/README.md", `"cmd/fitness-check-no-todo",`, "changelog/"} {
+		for _, want := range []string{"feat(no-todo): add the check", "cmd/fitness-check-no-todo/main.go", "cmd/fitness-check-no-todo/README.md", `"cmd/fitness-check-no-todo",`, "changelog/",
+			"cmd/fitness-check-no-todo/doc.go", "//go:embed README.md", "sharedProgram.Main(docSource, rule.Shared())"} {
 			if !strings.Contains(sent, want) {
 				t.Errorf("the branch must hold %s, got:\n%s", want, sent)
 			}

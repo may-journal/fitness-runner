@@ -36,7 +36,7 @@ const changelogFolder = "changelog"
 func (o *Offer) Prepare(now time.Time) error {
 	if info, err := os.Stat(filepath.Join(o.Clone, changelogFolder)); err == nil && info.IsDir() {
 		o.entry = path.Join(changelogFolder, now.Format("2006-01-02-1504")+"-"+o.Name+".md")
-		text := fmt.Sprintf("### %s\n\n> Every repo can run the `%s` check.\n\n- Feat: `%s` joins the shared checks. %s\n", now.Format("2006.01.02.1504"), o.Name, o.Name, o.Summary)
+		text := fmt.Sprintf("### %s\n\n> Every repo can run the `%s` check.\n\n- Feat: `%s` joins the shared checks.\n- Docs: its README says what it fails.\n- Build: it builds and runs beside the shared ones.\n", now.Format("2006.01.02.1504"), o.Name, o.Name)
 		if err := o.add(o.entry, []byte(text)); err != nil {
 			return err
 		}

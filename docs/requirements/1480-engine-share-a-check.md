@@ -32,6 +32,7 @@ shared checks
       2. WHEN the config names a fork
          1. THEN it goes there alone
          2. THEN a draft PR closes a new Plan
+         3. THEN it fits there
 3. Asks before it sends
    1. GIVEN Developer has a ready check
       1. WHEN no one says yes
@@ -43,10 +44,10 @@ shared checks
          1. THEN it fails naming each line
          2. THEN it sends nothing
       2. WHEN git does not track a file
-         1. THEN that file stays here
+         1. THEN it stays here
       3. WHEN its folder holds a link
          1. THEN it fails naming the link
-      4. WHEN it names only common files
+      4. WHEN it names common files
          1. THEN it goes through
 5. Starts a script's port
    1. GIVEN Developer has a script check
