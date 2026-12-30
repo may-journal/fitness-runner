@@ -30,10 +30,10 @@ type Config struct {
 	// LegacyChecks optionally selects checks in external mode, which org ignores.
 	LegacyChecks []string `json:"checks"`
 	// LocalChecks names a repo directory of the repo's own check programs,
-	// searched before the bundled ones, as ADR 0009 describes.
+	// searched before the bundled ones.
 	LocalChecks string `json:"localChecks"`
 	// DisabledChecks names checks external policy leaves out and org policy
-	// refuses, as ADR 0009 describes.
+	// refuses.
 	DisabledChecks []string `json:"disabledChecks"`
 	// RequiredChecks names checks whose internal error fails the run instead
 	// of showing info, under either policy; `--require` adds to them.

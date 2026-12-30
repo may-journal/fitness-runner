@@ -29,14 +29,13 @@ const flatPrefix = "fitness-check-"
 // checkName is the shape of a check name: lowercase words joined by dashes.
 var checkName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// paired matches a name that pairs a check with a doc. req-NNNN proves a
-// requirement, and adr-NNNN is an older name for a decision's check.
-var paired = regexp.MustCompile(`^(adr|req)-\d{4}$`)
+// paired matches the name of a check that proves a requirement doc.
+var paired = regexp.MustCompile(`^req-\d{4}$`)
 
-// Paired reports whether c proves a requirement or a decision, by its name or
-// the ADR issue its README links. Judging no files then means a broken scan.
+// Paired reports whether c proves a requirement doc, by its name. Judging no
+// files then means a broken scan.
 func (c Check) Paired() bool {
-	return paired.MatchString(c.Name) || c.Decision() != ""
+	return paired.MatchString(c.Name)
 }
 
 // skipped are the folder names a checks folder may hold beside its checks:
@@ -129,7 +128,7 @@ func addEntry(checks map[string]Check, root, dir, shown string, entry os.DirEntr
 }
 
 // entryCheck reads one checks-folder entry as a folder check or a flat program,
-// or neither for a superseded ADR folder.
+// or neither for a folder that holds no check.
 func entryCheck(root, dir, shown string, entry os.DirEntry) (Check, bool, error) {
 	path := filepath.Join(dir, entry.Name())
 	if !entry.IsDir() {
@@ -140,6 +139,13 @@ func entryCheck(root, dir, shown string, entry os.DirEntry) (Check, bool, error)
 	}
 	c, err := folderCheck(root, dir, shown, entry.Name())
 	return c, err == nil, err
+}
+
+// notCheck reports whether a checks subfolder is hidden, shared code or
+// fixtures, so it holds no check.
+func notCheck(folder string) bool {
+	name := filepath.Base(folder)
+	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || slices.Contains(skipped, name)
 }
 
 // flatCheck reads a fitness-check-<name> program; any other file is left

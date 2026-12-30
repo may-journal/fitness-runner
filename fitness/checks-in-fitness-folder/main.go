@@ -1,4 +1,4 @@
-// Command checks-in-fitness-folder keeps ADR 0012: each fitness check lives in a fitness/<name>/
+// Command checks-in-fitness-folder holds one rule: each fitness check lives in a fitness/<name>/
 // folder, with no flat check program anywhere else.
 //
 // It fails .fitnessrc.json when it names a localChecks folder, and a tracked
@@ -28,7 +28,7 @@ func run(ctx *check.Context) (check.Result, error) {
 	var found []check.Finding
 	if settings.LocalChecks != "" {
 		found = append(found, check.Finding{File: ".fitnessrc.json", Rule: "no-local-checks-folder",
-			Message: "names a localChecks folder (ADR 0012, decision 1)", Fix: "move its checks into fitness/ and drop the key"})
+			Message: "names a localChecks folder", Fix: "move its checks into fitness/ and drop the key"})
 	}
 	files := ctx.Files()
 	for _, f := range files {
@@ -43,6 +43,6 @@ func placed(f string) []check.Finding {
 	if !strings.HasPrefix(path.Base(f), "fitness-check-") || strings.HasPrefix(f, "go/cmd/") {
 		return nil
 	}
-	return []check.Finding{{File: f, Rule: "check-in-folder", Message: "is a flat check program (ADR 0012, decisions 1 and 2)",
+	return []check.Finding{{File: f, Rule: "check-in-folder", Message: "is a flat check program",
 		Fix: "move it into fitness/<name>/ with a README.md"}}
 }

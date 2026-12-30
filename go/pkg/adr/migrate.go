@@ -259,16 +259,21 @@ func byFile(sources []*source) map[string]*source {
 	return out
 }
 
-// removed reports whether s's file goes once its issue holds the decision;
-// a check README stays, trimmed.
-func removed(s *source) bool {
-	return s != nil && !checkReadme.MatchString(s.rel)
+// removed reports whether s's file goes once its issue holds the decision. A
+// check README stays, trimmed, unless its decision is retired and it sits
+// alone in its folder, where no check is left.
+func (m Migration) removed(s *source) bool {
+	if s == nil || !checkReadme.MatchString(s.rel) {
+		return s != nil
+	}
+	beside, err := os.ReadDir(filepath.Dir(m.path(s.rel)))
+	return s.record.Retired() && err == nil && len(beside) == 1
 }
 
 // keep points the links of rel, a file that stays, at issues when it is
 // Markdown.
 func (m Migration) keep(rel string, s *source, urls map[string]string) error {
-	if removed(s) || !mdx.IsMarkdown(strings.ToLower(rel)) {
+	if m.removed(s) || !mdx.IsMarkdown(strings.ToLower(rel)) {
 		return nil
 	}
 	return m.relink(rel, s, urls)
@@ -276,7 +281,7 @@ func (m Migration) keep(rel string, s *source, urls map[string]string) error {
 
 // drop removes s's file when it goes.
 func (m Migration) drop(s *source) error {
-	if !removed(s) {
+	if !m.removed(s) {
 		return nil
 	}
 	return m.remove(s.rel)
@@ -315,13 +320,17 @@ func frozen(rel, text string) bool {
 	return path.Base(rel) == "CHANGELOG.md" || strings.HasPrefix(rel, "changelog/") || generated.MatchString(text)
 }
 
-// remove deletes an ADR file whose decision is now an issue.
+// remove deletes an ADR file whose decision is now an issue, and the folder
+// of a retired check.
 func (m Migration) remove(rel string) error {
 	if m.DryRun {
 		fmt.Fprintf(m.Out, "would remove %s\n", rel)
 		return nil
 	}
 	fmt.Fprintf(m.Out, "removed %s\n", rel)
+	if checkReadme.MatchString(rel) {
+		return os.RemoveAll(filepath.Dir(m.path(rel))) // removed saw nothing beside it
+	}
 	return os.Remove(m.path(rel))
 }
 

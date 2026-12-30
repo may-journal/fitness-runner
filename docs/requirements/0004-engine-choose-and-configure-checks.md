@@ -19,6 +19,7 @@ checks
       1. WHEN the suite runs
          1. THEN it runs beside the bundled checks
          2. THEN it reports its verdict
+         3. THEN a `req-NNNN` check that judged no files fails
 2. Follows external policy
    1. GIVEN Developer has external policy
       1. WHEN a setting replaces or turns off a bundled check

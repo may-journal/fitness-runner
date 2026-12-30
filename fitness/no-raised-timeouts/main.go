@@ -1,4 +1,4 @@
-// Command no-raised-timeouts keeps ADR 0001: a check joins the test stage only for a
+// Command no-raised-timeouts holds one rule: a check joins the test stage only for a
 // test run. No setting raises a total.
 //
 // It fails a check under go/cmd/fitness-check-*, now only local-branch, in
@@ -44,7 +44,7 @@ func run(ctx *check.Context) (check.Result, error) {
 	found, files, err := stages(ctx, cfg.Tests)
 	if settings.TimeoutMs != nil {
 		found = append(found, check.Finding{File: ".fitnessrc.json", Rule: "no-timeout-setting",
-			Message: "timeoutMs sets a limit per check, which the run no longer has (ADR 0001, decision 1)", Fix: "delete it and cut the slow work instead"})
+			Message: "timeoutMs sets a limit per check, which the run no longer has", Fix: "delete it and cut the slow work instead"})
 	}
 	return check.Found(files+1, found...), err
 }
@@ -67,7 +67,7 @@ func stages(ctx *check.Context, recorded map[string]string) ([]check.Finding, in
 		seen[name] = true
 		if recorded[name] == "" {
 			found = append(found, check.Finding{File: f, Rule: "test-stage-recorded",
-				Message: name + " joins the test stage, which " + configFile + " does not record (ADR 0001, decision 2)",
+				Message: name + " joins the test stage, which " + configFile + " does not record",
 				Fix:     "cut the work so it stays fast, or record the test run it waits on"})
 		}
 	}

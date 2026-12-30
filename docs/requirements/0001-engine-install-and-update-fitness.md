@@ -57,3 +57,4 @@ installs
       1. WHEN `fitness adr-migrate` runs
          1. THEN each becomes one `ADR` issue
          2. THEN none is lost or opened twice
+         3. THEN a retired check's folder holding only its README goes

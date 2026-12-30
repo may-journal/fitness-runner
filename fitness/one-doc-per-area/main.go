@@ -1,4 +1,4 @@
-// Command one-doc-per-area keeps ADR 0004: each requirement doc names one area, and
+// Command one-doc-per-area holds one rule: each requirement doc names one area, and
 // no two docs name the same one.
 //
 // It reads the name of each doc in docs/requirements. It fails a doc whose
@@ -36,6 +36,10 @@ func run(ctx *check.Context) (check.Result, error) {
 		}
 		found = append(found, area(f, m[1], owners)...)
 	}
+	if len(owners) == 0 {
+		found = append(found, check.Finding{Rule: "reads-docs", Message: "found no requirement doc, so its scan is broken",
+			Fix: "read them from where they live now"})
+	}
 	return check.Found(len(owners), found...), nil
 }
 
@@ -43,11 +47,11 @@ func run(ctx *check.Context) (check.Result, error) {
 func area(f, name string, owners map[string]string) []check.Finding {
 	var found []check.Finding
 	if !slices.ContainsFunc(kinds, func(k string) bool { return strings.HasPrefix(name, k) }) {
-		found = append(found, check.Finding{File: f, Rule: "area-kind", Message: "names no kind of area (ADR 0004)",
+		found = append(found, check.Finding{File: f, Rule: "area-kind", Message: "names no kind of area",
 			Fix: "start its area with checks-, engine-, hooks- or github-"})
 	}
 	if prior, taken := owners[name]; taken {
-		found = append(found, check.Finding{File: f, Rule: "one-doc-per-area", Message: "covers the area of " + path.Base(prior) + " (ADR 0004, decision 5)",
+		found = append(found, check.Finding{File: f, Rule: "one-doc-per-area", Message: "covers the area of " + path.Base(prior) + "",
 			Fix: "fold the newer doc into the older one"})
 	}
 	owners[name] = f

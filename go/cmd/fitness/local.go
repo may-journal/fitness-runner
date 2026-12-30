@@ -173,8 +173,8 @@ func checkDirEnv(name string) []string {
 }
 
 // brokenScan fails a local check paired with a doc that passed having judged no
-// files. Its decision or requirement holds only while the
-// check reads the files it governs, so an empty scan is a broken one.
+// files. Its requirement holds only while the check reads the files it governs,
+// so an empty scan is a broken one.
 func brokenScan(c resolved, o outcome) outcome {
 	if own, local := localBins[c.name]; !local || !own.Paired() || !emptyPass(o) {
 		return o
@@ -278,7 +278,7 @@ func replacedChecks() []string {
 }
 
 // settleNames picks the check that runs when a local one has a built-in's
-// name. ADR 0009 gives external policy the local one, and org policy the shared.
+// name. External policy runs the local one, and org policy the shared.
 func settleNames(policy string) {
 	replaced := replacedChecks()
 	if len(replaced) == 0 {
@@ -299,9 +299,8 @@ func whereLocal(c repocheck.Check) string {
 	return cmp.Or(c.Folder, c.Shown)
 }
 
-// repoChecks applies the repo's own check settings to the resolved names,
-// under ADR 0009: local checks that replace a bundled one, then
-// disabledChecks.
+// repoChecks applies the repo's own check settings to the resolved names:
+// local checks that replace a bundled one, then disabledChecks.
 func repoChecks(cfg *conf.Config, policy string, names []string) ([]string, error) {
 	settleNames(policy)
 	var disabled []string
@@ -353,7 +352,7 @@ func runDependabotPR() int {
 	return metadata.RunDependabotPR()
 }
 
-// useRepoChecks checks the repo's settings under ADR 0009. It points the
+// useRepoChecks checks the repo's settings. It points the
 // GitHub commands at its local, disabled and target checks.
 func useRepoChecks() error {
 	_, cfg, _, err := blobConfig()
