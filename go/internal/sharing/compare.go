@@ -2,7 +2,6 @@ package sharing
 
 import (
 	"cmp"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,19 +14,23 @@ import (
 
 // Match is another check that resembles one, and how much, from 0 to 1.
 type Match struct {
-	Name  string
-	Score float64
+	Name  string  `json:"name"`
+	Score float64 `json:"score"`
 }
 
-// String is the match as a report shows it.
-func (m Match) String() string {
-	return fmt.Sprintf("%s (%.2f)", m.Name, m.Score)
+// Likely reports whether the match is probably the same rule. A lower score
+// comes from common words alone, so only `fitness share --json` gives it.
+func (m Match) Likely() bool {
+	return m.Score >= sameRule
 }
 
 const (
 	// closeWords is the least share of words two checks' summaries have in
 	// common for one to count as close to the other.
 	closeWords = 0.1
+	// sameRule is the least share of words in common that makes two checks
+	// probably one rule.
+	sameRule = 0.5
 	// maxClosest is the most close checks a report names.
 	maxClosest = 2
 	// copiedCode is the least share of the smaller check's code found in the

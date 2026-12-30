@@ -30,6 +30,8 @@ type shareRequest struct {
 	try []string
 	// dryRun stops before the question, and yes answers it.
 	dryRun, yes bool
+	// asJSON prints the survey for a script.
+	asJSON bool
 }
 
 // sharer holds what `fitness share` reads once: the repo, its tracked files
@@ -46,8 +48,12 @@ type sharer struct {
 // with a name it offers that one to every repo.
 func runShare(args []string) int {
 	req, err := shareArgs(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Print(shareHelp)
+		return 0
+	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "fitness share:", err)
+		fmt.Fprintf(os.Stderr, "fitness share: %v; run `fitness share --help`\n", err)
 		return 2
 	}
 	if err := req.run(); err != nil {
@@ -73,8 +79,10 @@ func (req shareRequest) run() error {
 func shareArgs(args []string) (shareRequest, error) {
 	var req shareRequest
 	flags := flag.NewFlagSet("fitness share", flag.ContinueOnError)
+	flags.SetOutput(io.Discard) // runShare prints the help and the errors
 	flags.BoolVar(&req.dryRun, "dry-run", false, "print the report and send nothing")
 	flags.BoolVar(&req.yes, "yes", false, "send without asking")
+	flags.BoolVar(&req.asJSON, "json", false, "print the list as JSON")
 	flags.Func("try", "another local repo to compare with and run the check in, repeatable", func(folder string) error {
 		full, err := filepath.Abs(folder)
 		req.try = append(req.try, full)
@@ -89,11 +97,19 @@ func shareArgs(args []string) (shareRequest, error) {
 			names, args = append(names, args[0]), args[1:]
 		}
 	}
-	if len(names) > 1 {
-		return req, fmt.Errorf("share one check at a time, not %s", strings.Join(names, " and "))
+	req.name = strings.Join(names, " and ")
+	return req, req.wrong(len(names))
+}
+
+// wrong says why a request that names so many checks cannot run.
+func (req shareRequest) wrong(names int) error {
+	if names > 1 {
+		return fmt.Errorf("share one check at a time, not %s", req.name)
 	}
-	req.name = strings.Join(names, "")
-	return req, nil
+	if names == 1 && req.asJSON {
+		return errors.New("--json lists every check, so name none")
+	}
+	return nil
 }
 
 // newSharer loads the repo's own checks and the shared ones' summaries.
@@ -137,97 +153,21 @@ func sharedSummaries() (map[string]string, error) {
 	return summaries, err
 }
 
-// survey prints each local check under what sharing it takes, and posts
-// nothing.
-func (s *sharer) survey() error {
-	if len(localBins) == 0 {
-		return fmt.Errorf("this repo has no check of its own; write one in %s/<name>/, as `fitness docs local-checks` shows", repocheck.Folder)
-	}
-	byState := localByState()
-	for _, state := range sharing.States {
-		if err := s.surveyed(state, byState[state]); err != nil {
-			return err
-		}
-	}
-	if len(byState[sharing.Ready]) > 0 {
-		fmt.Fprintf(s.out, "\nNext: fitness share %s\n", byState[sharing.Ready][0])
-	}
-	return nil
-}
-
-// localByState groups the local checks by what sharing each takes.
-func localByState() map[sharing.State][]string {
-	byState := map[sharing.State][]string{}
-	for _, name := range localNames() {
-		state := sharing.StateOf(localBins[name], allChecks)
-		byState[state] = append(byState[state], name)
-	}
-	return byState
-}
-
-// surveyed prints the checks in one state, each with its notes.
-func (s *sharer) surveyed(state sharing.State, names []string) error {
-	for _, name := range names {
-		fmt.Fprintf(s.out, "%-10s  %s\n", state, name)
-		if err := s.notes(state, localBins[name]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// notes prints what to know about one surveyed check.
-func (s *sharer) notes(state sharing.State, c repocheck.Check) error {
-	switch state {
-	case sharing.Own:
-		return nil
-	case sharing.Shared:
-		s.note("delete", whereLocal(c)+", since every repo gets this check")
-		return nil
-	}
-	s.compared(c)
-	copies, err := s.copies(c)
-	if err != nil {
-		return err
-	}
-	s.note("copies", copies...)
-	s.note("findings", s.surveyFindings(c)...)
-	return nil
-}
-
-// note prints one line of a check's report, or none without values.
-func (s *sharer) note(label string, values ...string) {
-	if len(values) > 0 {
-		fmt.Fprintf(s.out, "  %-9s %s\n", label, strings.Join(values, ", "))
-	}
-}
-
-// compared prints the shared checks closest to c and what c takes from this
-// repo.
-func (s *sharer) compared(c repocheck.Check) {
-	var closest []string
-	for _, m := range s.closest(c) {
-		closest = append(closest, m.String())
-	}
-	s.note("closest", closest...)
-	s.note("settings", sharing.Settings(c, s.root, s.tracked)...)
-}
-
 // closest is the shared checks that read most like c.
 func (s *sharer) closest(c repocheck.Check) []sharing.Match {
 	return sharing.Closest(c.Name, repocheck.Summary(c), s.shared)
 }
 
 // copies names each check in the tried repos that holds much of c's code.
-func (s *sharer) copies(c repocheck.Check) ([]string, error) {
-	var found []string
+func (s *sharer) copies(c repocheck.Check) ([]sharing.Match, error) {
+	var found []sharing.Match
 	for _, folder := range s.try {
 		others, err := checksIn(folder)
 		if err != nil {
 			return nil, err
 		}
 		for _, m := range sharing.Copies(c, others) {
-			found = append(found, filepath.Base(folder)+"/"+m.String())
+			found = append(found, sharing.Match{Name: filepath.Base(folder) + "/" + m.Name, Score: m.Score})
 		}
 	}
 	return found, nil
@@ -246,35 +186,65 @@ func checksIn(folder string) (map[string]repocheck.Check, error) {
 	return repocheck.Find(folder, configured)
 }
 
+// tried is what a check found in one tried repo.
+type tried struct {
+	// Repo is the repo's folder name.
+	Repo string `json:"repo"`
+	// Problems counts the findings there.
+	Problems int `json:"problems"`
+	// Error says why the check could not judge the repo, when it could not.
+	Error string `json:"error,omitempty"`
+}
+
+// String is the result as a sentence without its period.
+func (t tried) String() string {
+	switch {
+	case t.Error != "":
+		return "It could not judge " + t.Repo + ": " + t.Error
+	case t.Problems == 1:
+		return "It finds 1 problem in " + t.Repo
+	}
+	return fmt.Sprintf("It finds %d problems in %s", t.Problems, t.Repo)
+}
+
 // surveyFindings runs c from this repo in each tried one. A check that runs a
 // test suite is left out, since its run belongs to its own repo.
-func (s *sharer) surveyFindings(c repocheck.Check) []string {
+func (s *sharer) surveyFindings(c repocheck.Check) []tried {
 	if len(s.try) == 0 {
 		return nil
 	}
 	checks, err := resolveList([]string{c.Name})
-	if err != nil {
-		return []string{err.Error()}
+	if err == nil && stageOf(checks[0]) == checkkit.StageTests {
+		err = errors.New("it runs a test suite, which belongs to this repo")
 	}
-	if stageOf(checks[0]) == checkkit.StageTests {
-		return []string{"not run, since it runs a test suite"}
+	if err != nil {
+		return s.untried(err)
 	}
 	return s.findings(checks[0].prog.Path)
 }
 
+// untried is every tried repo with the reason the check did not run there.
+func (s *sharer) untried(reason error) []tried {
+	var found []tried
+	for _, folder := range s.try {
+		found = append(found, tried{Repo: filepath.Base(folder), Error: reason.Error()})
+	}
+	return found
+}
+
 // findings says how many problems the check at program finds in each tried
 // repo, or why it could not judge one.
-func (s *sharer) findings(program string) []string {
-	var found []string
+func (s *sharer) findings(program string) []tried {
+	var found []tried
 	for _, folder := range s.try {
 		ctx, stop := context.WithTimeout(context.Background(), time.Minute)
 		n, err := sharing.Findings(ctx, program, folder)
 		stop()
+		t := tried{Repo: filepath.Base(folder), Problems: n}
 		if err != nil {
-			found = append(found, err.Error())
-			continue
+			t.Error = err.Error()
 		}
-		found = append(found, fmt.Sprintf("%s %d", filepath.Base(folder), n))
+		found = append(found, t)
 	}
 	return found
 }
@@ -327,6 +297,20 @@ func (s *sharer) route(ctx context.Context) (sharing.Route, error) {
 	return sharing.FindRoute(ctx, slug)
 }
 
+// note prints one line of an offer's report, or none without values.
+func (s *sharer) note(label string, values ...string) {
+	if len(values) > 0 {
+		fmt.Fprintf(s.out, "  %-9s %s\n", label, strings.Join(values, ", "))
+	}
+}
+
+// lines prints each sentence of an offer's report on its own line.
+func (s *sharer) lines(says []string) {
+	for _, line := range says {
+		fmt.Fprintln(s.out, "  "+line)
+	}
+}
+
 // port writes the Go outline of a script check and says what comes next.
 func (s *sharer) port(ctx context.Context, c repocheck.Check) error {
 	wrote, err := sharing.Outline(ctx, c, s.root)
@@ -335,8 +319,8 @@ func (s *sharer) port(ctx context.Context, c repocheck.Check) error {
 	}
 	fmt.Fprintf(s.out, "%s is a script, and shared checks are Go.\n", c.Name)
 	s.note("wrote", wrote...)
-	s.compared(c)
-	fmt.Fprintf(s.out, "\nNext: port %s to main.go, delete it once `go -C %s test ./%s` passes, and run fitness share %s again\n",
+	s.note("settings", sharing.Settings(c, s.root, s.tracked)...)
+	fmt.Fprintf(s.out, "\nNext: port %s to main.go, delete it once `go -C %s test ./%s` passes, and run `fitness share %s` again\n",
 		c.Shown, filepath.Dir(c.Folder), c.Name, c.Name)
 	return nil
 }
@@ -370,9 +354,8 @@ func (s *sharer) reportOn(c repocheck.Check, o *sharing.Offer) error {
 	}
 	fmt.Fprintf(s.out, "%s builds in %s\n", c.Name, o.Route.Checks.Name)
 	s.note("tests", map[bool]string{true: "passed", false: "none, so add some before a maintainer asks"}[o.Tested])
-	s.compared(c)
-	s.note("copies", copies...)
-	s.note("findings", s.findings(o.Program)...)
+	s.note("settings", o.Settings...)
+	s.lines(slices.Concat(likely(o.Closest), copied(copies), triedLines(s.findings(o.Program))))
 	s.note("sends", o.Files...)
 	s.note("to", o.Route.Fork.Name+", your fork")
 	s.note("read it", o.Clone)

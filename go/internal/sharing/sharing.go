@@ -19,16 +19,16 @@ import (
 // State is what sharing a check takes.
 type State string
 
-// The states of a check.
+// The states of a check, as `fitness share --json` spells them.
 const (
 	// Ready is a Go check, which moves as it is.
-	Ready State = "Ready"
+	Ready State = "ready"
 	// Port is a check in another language, which must become Go first.
-	Port State = "Needs port"
+	Port State = "needs-go"
 	// Shared is a check whose name every repo already gets.
-	Shared State = "Shared"
+	Shared State = "shared"
 	// Own is a check that proves this repo's own requirement.
-	Own State = "This repo"
+	Own State = "own"
 )
 
 // States lists each state in the order a survey shows them.
