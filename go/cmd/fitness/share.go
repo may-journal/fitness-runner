@@ -313,16 +313,27 @@ func (s *sharer) lines(says []string) {
 
 // port writes the Go outline of a script check and says what comes next.
 func (s *sharer) port(ctx context.Context, c repocheck.Check) error {
-	wrote, err := sharing.Outline(ctx, c, s.root)
+	started, err := sharing.Outline(ctx, c, s.root, s.tracked)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(s.out, "%s is a script, and shared checks are Go.\n", c.Name)
-	s.note("wrote", wrote...)
+	fmt.Fprintf(s.out, "%s is a script, and shared checks are Go.\n\n", c.Name)
+	if says := setUp(c, started); len(says) > 0 {
+		fmt.Fprintf(s.out, "Started %s in Go\n", c.Name)
+		s.lines(says)
+	}
 	s.note("settings", sharing.Settings(c, s.root, s.tracked)...)
 	fmt.Fprintf(s.out, "\nNext: port %s to main.go, delete it once `go -C %s test ./%s` passes, and run `fitness share %s` again\n",
 		c.Shown, filepath.Dir(c.Folder), c.Name, c.Name)
 	return nil
+}
+
+// setUp names each file a port wrote or changed.
+func setUp(c repocheck.Check, started sharing.Started) []string {
+	if !started.Listed {
+		return started.Files
+	}
+	return append(slices.Clone(started.Files), fmt.Sprintf("%s now lists %s in `packages`", conf.FileName, c.Folder))
 }
 
 // lift copies and proves the check, and prints the report on it. A private
