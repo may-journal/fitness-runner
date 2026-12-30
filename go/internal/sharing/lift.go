@@ -44,7 +44,7 @@ func Lift(ctx context.Context, c repocheck.Check, root, checksRepo, dir string) 
 	if _, err := os.Stat(filepath.Join(l.Clone, l.Folder)); err == nil {
 		return l, fmt.Errorf("%s already holds %s; delete %s and run the shared one", checksRepo, l.Folder, c.Shown)
 	}
-	if err := l.copy(c, root); err != nil {
+	if err := errors.Join(l.copy(c, root), l.adapt()); err != nil {
 		return l, err
 	}
 	return l, l.prove(ctx)

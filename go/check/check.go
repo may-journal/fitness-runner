@@ -229,6 +229,14 @@ func Main(c Check) {
 	checkkit.Main(c.kit())
 }
 
+// Shared is the check as a program of the shared checks runs it, which says
+// that it reads the repo's files.
+func (c Check) Shared() checkkit.Check {
+	kit := c.kit()
+	kit.Describe.Scope = checkkit.ScopeFiles
+	return kit
+}
+
 // stage is the stage the check's describe line declares, empty for fast.
 func (c Check) stage() string {
 	if c.Tests {
