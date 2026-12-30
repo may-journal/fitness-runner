@@ -469,11 +469,12 @@ func Test0001_8(t *testing.T) {
 				"docs/guide.md":                     "# Guide\n\nRead [the storage decision](" + sqliteIssue + ") and [small files](" + filesIssue + ").\n",
 				"docs/architecture/adr/README.md":   "# ADRs\n\n- [Use SQLite](" + sqliteIssue + ")\n- [Sync](" + syncIssue + ")\n",
 				"fitness/adr-0001/README.md":        "# 0001 — Small files\n\nSmall files read fast.\n\n" + filesIssue + "\n\n## Check\n\nFails a long Markdown file.\n",
-				"fitness/adr-0002/README.md":        "# Old rule\n\nAn old rule.\n\n" + oldIssue + "\n\nStatus: Superseded by " + filesIssue + "\n",
 				"docs/architecture/adr/template.md": migrateRepo()["docs/architecture/adr/template.md"],
 			})
-			if _, err := os.Stat(filepath.Join(repo, "docs", "architecture", "adr", "0002-sync.md")); !os.IsNotExist(err) {
-				t.Errorf("want the migrated ADR file removed, got %v", err)
+			for _, gone := range []string{"docs/architecture/adr/0002-sync.md", "fitness/adr-0002/README.md"} {
+				if _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(gone))); !os.IsNotExist(err) {
+					t.Errorf("want %s removed, got %v", gone, err)
+				}
 			}
 			out, code = fitness(t, repo, nil, "adr-as-issue")
 			sees(t, out, code, 0, "All 1 checks passed")

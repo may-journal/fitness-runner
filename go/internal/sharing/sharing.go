@@ -27,7 +27,7 @@ const (
 	Port State = "Needs port"
 	// Shared is a check whose name every repo already gets.
 	Shared State = "Shared"
-	// Own is a check that proves this repo's own decision or requirement.
+	// Own is a check that proves this repo's own requirement.
 	Own State = "This repo"
 )
 

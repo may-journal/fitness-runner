@@ -90,6 +90,17 @@ func Test0004_1(t *testing.T) {
 				}
 			}
 		}},
+		{"checks in `fitness/` that judge no files", func(t *testing.T) {
+			t.Parallel()
+			judgedNone := `{"ok": true, "errors": [], "filesChecked": 0}`
+			for name, exit := range map[string]int{"req-0001": 1, "adr-0001": 0, "small-files": 0} {
+				out, code := fitness(t, example(t, "happyRepo", shellCheck(name, "", judgedNone)), nil, "check", name)
+				sees(t, out, code, exit)
+				if broken := strings.Contains(out, name+" judged no files, so its scan is broken"); broken != (exit == 1) {
+					t.Errorf("%s that judged no files reads as a broken scan: %v, want %v:\n%s", name, broken, exit == 1, out)
+				}
+			}
+		}},
 	}.run(t)
 }
 

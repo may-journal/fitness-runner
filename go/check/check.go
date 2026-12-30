@@ -110,15 +110,10 @@
 // once more for it, and again past two seconds. A slow script should
 // answer it. Every run asks for it again, as the protocol says.
 //
-// # ADR and requirement checks
+// # Names and requirement checks
 //
-// An architecture decision lives in an `ADR` issue, and holds only while a
-// check proves it. Name that check for its rule, as any other. Its README
-// links the issue on a line of its own, which starts with `[ADR issue]`.
-//
-// The adr-as-issue check fails an ADR kept in a file, and `fitness
-// adr-migrate` moves each one into an issue. A README whose status line says
-// the decision is superseded needs no check program beside it.
+// Name a check for the rule it holds. Its code and README say what the rule
+// is, and a decision behind it stays in its issue.
 //
 // The line under the title is the summary `fitness list` shows. A README
 // looks like this:
@@ -127,8 +122,6 @@
 //
 //	Scrolling never waits on work.
 //
-//	[ADR issue](https://github.com/OWNER/REPO/issues/NN)
-//
 //	## Check
 //
 //	<!-- What the check fails, and how to pass it. -->
@@ -136,15 +129,14 @@
 // A `fitness/req-NNNN/` check may prove a requirement doc in place of tests,
 // when its rule reads the repo itself. The requirements check then needs no
 // test for its acceptances. A requirement check pairs with its doc like a
-// test. A check that proves a decision or a requirement also fails when it
-// judged no files, since its scan is broken.
+// test, and fails when it judged no files, since its scan is broken.
 //
 // # Where checks run
 //
 // The suite runs every local check after the installed ones, under org and
 // external policy alike, in the same hooks and CI. A local check named like
-// an installed one replaces it under external policy only. Org mode refuses,
-// as ADR 0009 decides. `"localChecks": "<folder>"` in `.fitnessrc.json`
+// an installed one replaces it under external policy only, and org mode
+// refuses it. `"localChecks": "<folder>"` in `.fitnessrc.json`
 // names one more folder inside the repo, which may also hold flat
 // `fitness-check-<name>` programs.
 //

@@ -1,4 +1,4 @@
-// Command swift-parser-in-go keeps ADR 0005: the Swift reference parser is plain Go,
+// Command swift-parser-in-go holds one rule: the Swift reference parser is plain Go,
 // with no dependency, cgo or Swift toolchain.
 //
 // It fails a require line in go/go.mod, and a file in go/pkg/lang/swift/views
@@ -28,7 +28,7 @@ func run(ctx *check.Context) (check.Result, error) {
 	}
 	var found []check.Finding
 	if strings.Contains(mod, "\nrequire") {
-		found = append(found, check.Finding{File: "go/go.mod", Rule: "no-dependency", Message: "requires a module (ADR 0005, decision 1)",
+		found = append(found, check.Finding{File: "go/go.mod", Rule: "no-dependency", Message: "requires a module",
 			Fix: "build the Swift parser with the standard library alone"})
 	}
 	files := views(ctx)
@@ -45,7 +45,7 @@ func toolchains(ctx *check.Context, files []string) ([]check.Finding, error) {
 			return nil, err
 		}
 		if toolchain.MatchString(text) {
-			found = append(found, check.Finding{File: f, Rule: "no-toolchain", Message: "uses cgo or a Swift toolchain (ADR 0005, decisions 1 and 5)",
+			found = append(found, check.Finding{File: f, Rule: "no-toolchain", Message: "uses cgo or a Swift toolchain",
 				Fix: "parse Swift in Go, so the check runs offline everywhere"})
 		}
 	}

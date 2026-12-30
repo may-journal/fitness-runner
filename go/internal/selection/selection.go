@@ -190,13 +190,13 @@ func resolvedNames(policy string, names, known []string, optional ...string) (st
 }
 
 // Disable drops each disabled check from names under external policy and
-// refuses it under org policy, which lowers the shared bar (ADR 0009).
+// refuses it under org policy, which lowers the shared bar.
 func Disable(policy string, names, disabled, known []string) ([]string, error) {
 	if len(disabled) == 0 {
 		return names, nil
 	}
 	if policy != External {
-		return nil, fmt.Errorf("disabledChecks turns off %s, and org policy runs every check as the shared bar (ADR 0009); fix the findings, or set \"policy\": \"external\"",
+		return nil, fmt.Errorf("disabledChecks turns off %s, and org policy runs every check as the shared bar; fix the findings, or set \"policy\": \"external\"",
 			strings.Join(disabled, ", "))
 	}
 	available := make(map[string]bool, len(known))

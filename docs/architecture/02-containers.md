@@ -69,7 +69,7 @@ Numbers on nodes and letters on arrows match the callout table. Each container n
 | 6   | Installed checks exec these, the way each language module finds them.                            | Peer tools resolved at runtime, never bundled.              |
 | 7   | The `issue-check` and `pr-check` GitHub Actions workflows lint an Issue or PR description.       | Descriptions held to the same bar as files.                 |
 | 8   | Release bundles, tool binaries, and each fitness-checks program, one archive per platform.        | Artifacts ship through GitHub Releases and the Go proxy.    |
-| 9   | This repo's own checks in `fitness/`, each a Go program that fitness builds, or any executable. | Each decision holds while its check passes, as ADR 0012 decides. |
+| 9   | This repo's own checks in `fitness/`, each a Go program that fitness builds, or any executable. | Each rule holds while its check passes. |
 | A   | Developer runs the binary from the consumer root.                                                | One front door.                                             |
 | B   | Agent runs the same binary via script or hook.                                                   | Unified enforcement path.                                   |
 | C   | The runner loads `.fitnessrc.json`, and each check process reads the tree, staged or full.        | Config and validation target live with the app.             |

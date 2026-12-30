@@ -15,7 +15,7 @@ fitness-runner did this for itself: eight docs under [docs/requirements](../../d
 
 The doc lives at `docs/requirements/NNNN-<prefix>-<kebab-name>.md`. The [requirements check README](https://github.com/may-journal/fitness-checks/blob/main/cmd/fitness-check-requirements/README.md) holds the template and every rule the check enforces. Read it first and link to it, do not restate it.
 
-Before adding a doc, find the one that already states the area. [ADR 0004](https://github.com/may-journal/fitness-runner/issues/856) says when to extend it.
+Before adding a doc, find the one that already states the area. [The one-doc-per-area decision](https://github.com/may-journal/fitness-runner/issues/856) says when to extend it.
 
 - Pick a prefix per kind of area. This repo uses `checks-`, `engine-`, `hooks-`, and `github-`; a project chooses its own.
 - Why: one or two sentences in the user's voice, saying what holds once the requirement is met.

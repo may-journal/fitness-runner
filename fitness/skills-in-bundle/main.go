@@ -1,4 +1,4 @@
-// Command skills-in-bundle keeps ADR 0011: each skill is a kebab-case folder with
+// Command skills-in-bundle holds one rule: each skill is a kebab-case folder with
 // a SKILL.md named for it, and every bundle carries the skills.
 //
 // It fails a folder in skills/ whose name is not kebab case, or whose
@@ -38,7 +38,7 @@ func run(ctx *check.Context) (check.Result, error) {
 		return check.Result{}, err
 	}
 	if !strings.Contains(bundles, "skills/**/*") {
-		found = append(found, check.Finding{File: ".goreleaser-bundles.yml", Rule: "bundle-skills", Message: "no longer carries skills/ (ADR 0011, decision 3)",
+		found = append(found, check.Finding{File: ".goreleaser-bundles.yml", Rule: "bundle-skills", Message: "no longer carries skills/",
 			Fix: "keep skills/**/* in the bundle's files"})
 	}
 	return check.Found(len(folders)+1, found...), nil
@@ -69,14 +69,14 @@ func skillFolder(f string) string {
 func skill(ctx *check.Context, name string) ([]check.Finding, error) {
 	var found []check.Finding
 	if !kebab.MatchString(name) {
-		found = append(found, check.Finding{File: "skills/" + name, Rule: "kebab-skill", Message: "is not kebab case (ADR 0011, decision 1)", Fix: "rename the folder"})
+		found = append(found, check.Finding{File: "skills/" + name, Rule: "kebab-skill", Message: "is not kebab case", Fix: "rename the folder"})
 	}
 	text, err := ctx.Read("skills/" + name + "/SKILL.md")
 	if err != nil && !ctx.Exists("skills/"+name+"/SKILL.md") {
 		err = nil
 	}
 	if !strings.Contains(text, "\nname: "+name+"\n") {
-		found = append(found, check.Finding{File: "skills/" + name + "/SKILL.md", Rule: "skill-name", Message: "is missing or names another skill (ADR 0011, decision 1)",
+		found = append(found, check.Finding{File: "skills/" + name + "/SKILL.md", Rule: "skill-name", Message: "is missing or names another skill",
 			Fix: "give the folder a SKILL.md whose name is " + name})
 	}
 	return found, err
