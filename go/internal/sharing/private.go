@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/may-journal/fitness-runner/go/pkg/repocheck"
 )
 
 // Private is what a private source repo must not show the public: its org,
@@ -97,14 +99,18 @@ func named(name string) finder {
 // pathRe is a run of the letters a path may hold.
 var pathRe = regexp.MustCompile(`[\w.+/-]+`)
 
+// inEachCheck are the names a check's folder holds in any repo, so they say
+// nothing private. A path to one still names its check.
+var inEachCheck = []string{repocheck.Program, "main.go", "main_test.go"}
+
 // files finds the source repo's file paths and file names, but those the
-// checks repo has too.
+// checks repo or any check has too.
 func (p Private) files() finder {
 	private := map[string]bool{}
 	for _, file := range p.Files {
 		private[file], private[path.Base(file)] = true, true
 	}
-	for _, file := range append(slices.Clone(p.Known), everywhere...) {
+	for _, file := range slices.Concat(p.Known, everywhere, inEachCheck) {
 		delete(private, file)
 		delete(private, path.Base(file))
 	}

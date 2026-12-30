@@ -239,6 +239,16 @@ func Test1480_4(t *testing.T) {
 		sees(t, out, code, 1, "link.txt is no regular file, so it cannot be shared")
 		s.sentNothing(t)
 	})
+	t.Run("1480.4.4 a repo with other checks, whose file names every check has", func(t *testing.T) {
+		t.Parallel()
+		others := with(shellCheck("pay-rule", "", passing), goCheck(t, "tax-rule", "taxes"))
+		others["fitness/tax-rule/main_test.go"] = "package main\n"
+		_, out, code := sharedNoTodo(t, with(goCheck(t, "no-todo", "a check with a main_test.go"), others), namesFork, goodFork, "--dry-run")
+		sees(t, out, code, 0, "Dry run, so nothing was sent.")
+		s, out, code := sharedNoTodo(t, with(goCheck(t, "no-todo", "fitness/pay-rule/check"), others), namesFork, goodFork, "--yes")
+		sees(t, out, code, 1, "main.go:1: fitness/pay-rule/check")
+		s.sentNothing(t)
+	})
 	t.Run("a check of several files, whose own names are no secret", func(t *testing.T) {
 		t.Parallel()
 		files := goCheck(t, "no-todo", "several")
