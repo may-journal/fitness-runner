@@ -29,14 +29,14 @@ const flatPrefix = "fitness-check-"
 // checkName is the shape of a check name: lowercase words joined by dashes.
 var checkName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// paired matches the name of a check paired with a doc: adr-NNNN keeps an
-// architecture decision, and req-NNNN proves a requirement.
+// paired matches a name that pairs a check with a doc. req-NNNN proves a
+// requirement, and adr-NNNN is an older name for a decision's check.
 var paired = regexp.MustCompile(`^(adr|req)-\d{4}$`)
 
-// Paired reports whether a check of this name keeps an ADR or proves a
-// requirement, where judging no files means a broken scan.
-func Paired(name string) bool {
-	return paired.MatchString(name)
+// Paired reports whether c proves a requirement or a decision, by its name or
+// the ADR issue its README links. Judging no files then means a broken scan.
+func (c Check) Paired() bool {
+	return paired.MatchString(c.Name) || c.Decision() != ""
 }
 
 // skipped are the folder names a checks folder may hold beside its checks:

@@ -1,4 +1,4 @@
-// Command adr-0009 keeps ADR 0009 in fitness itself: org policy, with no
+// Command keeps-org-policy keeps ADR 0009 in fitness itself: org policy, with no
 // check turned off.
 //
 // It fails .fitnessrc.json when it sets disabledChecks or external policy.

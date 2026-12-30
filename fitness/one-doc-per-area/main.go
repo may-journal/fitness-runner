@@ -1,4 +1,4 @@
-// Command adr-0004 keeps ADR 0004: each requirement doc names one area, and
+// Command one-doc-per-area keeps ADR 0004: each requirement doc names one area, and
 // no two docs name the same one.
 //
 // It reads the name of each doc in docs/requirements. It fails a doc whose

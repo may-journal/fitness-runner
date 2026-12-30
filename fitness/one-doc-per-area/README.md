@@ -1,4 +1,4 @@
-# 0004: One requirement doc per user-facing area
+# one-doc-per-area
 
 Each user-facing area has exactly one requirement doc.
 

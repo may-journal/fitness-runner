@@ -30,8 +30,8 @@ type Migration struct {
 	headings []string
 }
 
-// checkReadme matches a runner ADR, the README of a `fitness/adr-NNNN` check.
-var checkReadme = regexp.MustCompile(`^` + repocheck.Folder + `/` + repocheck.ADRPrefix + `\d+/` + repocheck.Readme + `$`)
+// checkReadme matches the README of one of the repo's own checks, which stays.
+var checkReadme = regexp.MustCompile(`^` + repocheck.Folder + `/[^/]+/` + repocheck.Readme + `$`)
 
 // source is one ADR file on its way to an issue.
 type source struct {

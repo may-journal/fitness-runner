@@ -37,7 +37,7 @@ var States = []State{Ready, Port, Shared, Own}
 // StateOf is what sharing c takes, where shared names the installed checks.
 func StateOf(c repocheck.Check, shared []string) State {
 	switch {
-	case repocheck.Paired(c.Name):
+	case c.Paired():
 		return Own
 	case slices.Contains(shared, c.Name):
 		return Shared

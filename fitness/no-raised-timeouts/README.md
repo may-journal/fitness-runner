@@ -1,4 +1,4 @@
-# 0001: Fix the work, not the limit: two totals guard the run's time
+# no-raised-timeouts
 
 Two totals guard the run's time, and a slow check gets its work cut.
 
