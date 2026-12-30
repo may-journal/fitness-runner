@@ -102,6 +102,12 @@
 // return a Finding per problem. In main_test.go, give the check one repo that
 // breaks the rule and one that keeps it.
 //
+// The `packages` setting in .fitnessrc.json lists the folders that hold their
+// own requirement docs and tests. A check in Go needs a line there only when
+// your repo has requirement docs, and `fitness share` then adds both:
+//
+//	{"packages": ["fitness/no-todo"]}
+//
 // Run `go -C fitness test ./no-todo` until it passes, then delete the script.
 // `fitness share` now lists the check as ready.
 //

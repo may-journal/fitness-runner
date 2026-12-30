@@ -22,27 +22,27 @@ shared checks
          3. THEN a likely duplicate names its shared check
          4. THEN it posts nothing
       2. WHEN `--try` names another local repo
-         1. THEN it names the copies there
-         2. THEN it counts the findings there
-2. Sends only through the author's fork
+         1. THEN it names the copies
+         2. THEN it counts the findings
+2. Sends only through your fork
    1. GIVEN AI agent has a check ready to share
-      1. WHEN the main branch's config names no fork
+      1. WHEN main's config names no fork
          1. THEN it fails
          2. THEN nothing is sent
       2. WHEN the config names a fork
          1. THEN the check goes to that fork alone
-         2. THEN a draft pull request closes a new Plan
+         2. THEN a draft PR closes a new Plan
 3. Asks before it sends
    1. GIVEN Developer has a check ready to share
       1. WHEN no one says yes
          1. THEN it shows what it would send
          2. THEN it sends nothing
-4. Keeps a private repo's names private
+4. Keeps private names private
    1. GIVEN Developer has a check naming something private
       1. WHEN Developer shares it
          1. THEN it fails naming each line
          2. THEN it sends nothing
-      2. WHEN git does not track a file beside the check
+      2. WHEN git does not track a file
          1. THEN that file stays here
       3. WHEN the check's folder holds a link
          1. THEN it fails naming the link
@@ -51,9 +51,12 @@ shared checks
       1. WHEN Developer shares it
          1. THEN it writes a Go outline beside it
          2. THEN it sends nothing
-      2. WHEN the port does not pass its tests
+      2. WHEN the port fails its tests
          1. THEN it fails naming the test
-6. Runs the shared check once it exists
+      3. WHEN the repo has requirement docs
+         1. THEN it writes a doc
+         2. THEN `packages` lists the check
+6. Runs the shared check instead
    1. GIVEN Developer has org policy
       1. WHEN a local check has a shared one's name
          1. THEN the shared check runs

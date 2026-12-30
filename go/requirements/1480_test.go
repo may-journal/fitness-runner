@@ -259,6 +259,9 @@ func Test1480_5(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(s.repo, "fitness/no-todo/main.go")); err != nil {
 			t.Errorf("the outline must be written: %v", err)
 		}
+		if _, err := os.Stat(filepath.Join(s.repo, "fitness/no-todo/docs")); err == nil || strings.Contains(out, "`packages`") {
+			t.Errorf("a repo without requirement docs must get none; output:\n%s", out)
+		}
 	})
 	t.Run("1480.5.2 an unfinished port, whose tests fail", func(t *testing.T) {
 		t.Parallel()
@@ -267,6 +270,32 @@ func Test1480_5(t *testing.T) {
 		s, out, code := sharedNoTodo(t, files, namesFork, goodFork, "--yes")
 		sees(t, out, code, 1, "no-todo fails its tests in the checks repo")
 		s.sentNothing(t)
+	})
+	t.Run("1480.5.3 a script check, in a repo with requirement docs", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{"fitness/go.mod": goCheck(t, "x", "")["fitness/go.mod"], "src/a.txt": "a\n", "docs/requirements/0001-app.md": "# 0001 App\n"}
+		const listed = `"fitness/no-todo"`
+		for config, want := range map[string]string{
+			"{\n  \"agentAccounts\": [\"a\"],\n  \"share\": {}\n}\n":     "{\n  \"agentAccounts\": [\"a\"],\n  \"packages\": [\n    " + listed + "\n  ],\n  \"share\": {}\n}\n",
+			"{\n  \"packages\": [\n    \"docs\",\n    \"src\"\n  ]\n}\n": "{\n  \"packages\": [\n    \"docs\",\n    " + listed + ",\n    \"src\"\n  ]\n}\n",
+			"{\"packages\": [\"docs\"]}\n":                               "{\"packages\": [\"docs\", " + listed + "]}\n",
+			"{\"packages\": [\"fitness/*\"]}\n":                          "{\"packages\": [\"fitness/*\"]}\n",
+			"{}\n":                                                       "{\n  \"packages\": [\n    " + listed + "\n  ]\n}\n",
+		} {
+			s := share(t, with(shellCheck("no-todo", "", passing), files), namesFork, goodFork)
+			mustDo(t, os.WriteFile(filepath.Join(s.repo, ".fitnessrc.json"), []byte(config), 0o644))
+			out, code := fitness(t, s.repo, s.env, "share", "no-todo", "--yes")
+			sees(t, out, code, 0, "Started no-todo in Go\n  fitness/no-todo/docs/requirements/0001-no-todo.md\n  fitness/no-todo/main.go\n  fitness/no-todo/main_test.go\n")
+			s.sentNothing(t)
+			got, err := os.ReadFile(filepath.Join(s.repo, ".fitnessrc.json"))
+			mustDo(t, err)
+			if string(got) != want {
+				t.Errorf("config %q became %q, want %q", config, got, want)
+			}
+			if says := strings.Contains(out, ".fitnessrc.json now lists fitness/no-todo in `packages`"); says != (config != want) {
+				t.Errorf("the output must name the config only when it changed; output:\n%s", out)
+			}
+		}
 	})
 }
 
