@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -91,6 +92,14 @@ func sharedNoTodo(t *testing.T, files map[string]string, config, fork string, ar
 	return s, out, code
 }
 
+// sharedSummary is what `fitness explain` says the shared check name does.
+func sharedSummary(t *testing.T, name string) string {
+	t.Helper()
+	var explained struct{ Summary string }
+	stdoutOf(t, example(t, "happyRepo", nil), &explained, "explain", name, "--json")
+	return explained.Summary
+}
+
 func Test1480_1(t *testing.T) {
 	t.Run("1480.1.1 a Go check, a script, one with a shared name and one that proves a requirement", func(t *testing.T) {
 		t.Parallel()
@@ -99,10 +108,17 @@ func Test1480_1(t *testing.T) {
 		script := shellCheck("house-rule", "", passing)
 		script["fitness/house-rule/check"] += "# reads 'src/app.txt'\n"
 		files = with(with(files, script), with(shellCheck("cspell", "", passing), shellCheck("req-0001", "", passing)))
+		files = with(files, shellCheck("markdown-no-bold-italics", "", passing))
+		files["fitness/markdown-no-bold-italics/README.md"] = "# markdown-no-bold-italics\n\n" + sharedSummary(t, "markdown-no-bold-italic") + "\n"
 		s := share(t, files, namesFork, goodFork)
 		out, code := fitness(t, s.repo, s.env, "share")
-		sees(t, out, code, 0, "Ready       no-todo", "Needs port  house-rule", "Shared      cspell", "This repo   req-0001",
-			"delete    fitness/cspell", "path src/app.txt", "closest ", "Next: fitness share no-todo")
+		sees(t, out, code, 0, "Ready to share\n  no-todo  ", "To share it, run `fitness share no-todo`\n",
+			"\n\nNeeds a Go rewrite first\n  house-rule  ", "It looks like `markdown-no-bold-italic`, which every repo already gets",
+			"Already shared, so delete your copy\n  cspell  ", "Delete `fitness/cspell`",
+			"Proves a requirement of this repo, so it stays here\n  req-0001  ", "For help, run `fitness share --help`")
+		if scores := regexp.MustCompile(`\(0\.\d+\)`).FindString(out); scores != "" {
+			t.Errorf("the list must show no score, got %s", scores)
+		}
 		s.sentNothing(t)
 		if calls := s.gh.calls("gh"); len(calls) > 0 {
 			t.Errorf("a survey must ask GitHub nothing, got calls %v", calls)
@@ -113,7 +129,7 @@ func Test1480_1(t *testing.T) {
 		other := example(t, "happyRepo", with(goCheck(t, "no-markers", "copy"), map[string]string{"notes.md": "# Notes\n\nTODO: write.\n"}))
 		s := share(t, goCheck(t, "no-todo", "tried"), namesFork, goodFork)
 		out, code := fitness(t, s.repo, s.env, "share", "--try="+other)
-		sees(t, out, code, 0, filepath.Base(other)+"/no-markers (", "findings  "+filepath.Base(other)+" 1")
+		sees(t, out, code, 0, "It has much of the same code as "+filepath.Base(other)+"/no-markers", "It finds 1 problem in "+filepath.Base(other))
 		s.sentNothing(t)
 	})
 	t.Run("a repo with no check of its own", func(t *testing.T) {
@@ -260,5 +276,32 @@ func Test1480_6(t *testing.T) {
 		files := with(shellCheck("markdown-no-bold-italic", "", passing), map[string]string{"README.md": boldReadme})
 		out, code := fitness(t, example(t, "happyRepo", files), nil, "--all")
 		sees(t, out, code, 1, "fitness: every repo now gets the markdown-no-bold-italic check, so the shared one runs; delete fitness/markdown-no-bold-italic", "disallowed **bold**")
+	})
+}
+
+func Test1480_7(t *testing.T) {
+	t.Run("1480.7.1 a script that asks for the list as JSON", func(t *testing.T) {
+		t.Parallel()
+		files := shellCheck("house-rule", "", passing)
+		files["fitness/house-rule/check"] += "# reads 'src/app.txt'\n"
+		files["fitness/house-rule/README.md"] = "# house-rule\n\n" + sharedSummary(t, "markdown-no-bold-italic") + "\n"
+		files["src/app.txt"] = "app\n"
+		var got []map[string]any
+		stdoutOf(t, example(t, "happyRepo", files), &got, "share", "--json")
+		for _, want := range []string{"name:house-rule", "state:needs-go", "name:markdown-no-bold-italic score:", "path src/app.txt"} {
+			if text := fmt.Sprint(got); !strings.Contains(text, want) {
+				t.Errorf("the JSON must hold %s, got %s", want, text)
+			}
+		}
+	})
+	t.Run("--json beside a check's name", func(t *testing.T) {
+		t.Parallel()
+		out, code := fitness(t, example(t, "happyRepo", nil), nil, "share", "no-todo", "--json")
+		sees(t, out, code, 2, "--json lists every check, so name none", "run `fitness share --help`")
+	})
+	t.Run("1480.7.2 a person who asks for help", func(t *testing.T) {
+		t.Parallel()
+		out, code := fitness(t, example(t, "happyRepo", nil), nil, "share", "--help")
+		sees(t, out, code, 0, "fitness share no-todo --dry-run", "https://pkg.go.dev/github.com/may-journal/fitness-runner/go/check#hdr-Share_a_check")
 	})
 }

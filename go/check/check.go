@@ -94,6 +94,17 @@
 // Once every repo gets the check, org policy runs the shared one and names
 // your folder to delete.
 //
+// # Rewrite a script in Go
+//
+// Shared checks are Go, so a script needs a rewrite first. Run `fitness share`
+// with its name, which writes main.go and main_test.go beside the script. In
+// main.go, list the files with Context.Files, read each with Context.Read, and
+// return a Finding per problem. In main_test.go, give the check one repo that
+// breaks the rule and one that keeps it.
+//
+// Run `go -C fitness test ./no-todo` until it passes, then delete the script.
+// `fitness share` now lists the check as ready.
+//
 // # Other executables
 //
 // Where Go is not wanted, an executable `check` file may stand in for
