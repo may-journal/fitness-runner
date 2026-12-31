@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prints the folder of checks the requirement tests run. The candidate
-# installer at FITNESS_INSTALL installs the newest v1 bundle from
+# installer at FITNESS_INSTALL installs the newest v2 bundle from
 # fitness-checks, as a repo without checkVersions does.
 set -eu
 : "${FITNESS_INSTALL:?set FITNESS_INSTALL to the candidate fitness-install}"

@@ -17,7 +17,7 @@ runs
 1. Lists each pin
    1. GIVEN Developer has a repo's `checkVersions`
       1. WHEN I run `fitness check-versions`
-         1. THEN it prints each check with its pin or names a bad pin
+         1. THEN it prints each check's own or default pin or names a bad one
 2. Installs the pinned bundle
    1. GIVEN Developer has a repo pinning the bundle
       1. WHEN I run `fitness-install --with-checks`

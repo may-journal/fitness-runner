@@ -26,7 +26,7 @@ runs whose release index lists a bundle
    1. GIVEN Developer has a repo pinning one check alone
    2. GIVEN the release index lists a bundle
       1. WHEN I run `fitness check-versions`
-         1. THEN it fails naming the bundle pin
+         1. THEN it fails naming the `v2` bundle pin to set
 3. Reuses a restored bundle
    1. GIVEN Developer has a cache a CI job restored with the current bundle
       1. WHEN I run fitness

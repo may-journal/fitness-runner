@@ -50,7 +50,7 @@ func Test0021_2(t *testing.T) {
 			serveIndexedBundle(t, dir).record(t, cache)
 			loose := repoBundlePinned(t, `{"checkVersions": {"todo-free": "v1"}}`)
 			out, code := runPinnedBundle(t, loose, cache, filepath.Join(t.TempDir(), "pids"), "check-versions")
-			sees(t, out, code, 1, `checkVersions pins todo-free alone, but every check downloads in one bundle; pin the bundle with "*", such as {"*": "v1"}`)
+			sees(t, out, code, 1, `checkVersions pins todo-free alone, but every check downloads in one bundle; pin the bundle with "*", such as {"*": "v2"}`)
 		}},
 	}.run(t)
 }

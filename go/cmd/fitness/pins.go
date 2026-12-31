@@ -14,7 +14,7 @@ import (
 
 // currentMajor is the major the checks and their bundle release on today.
 // An unset checkVersions pins each check, and so the bundle, to it.
-const currentMajor = "v1"
+const currentMajor = "v2"
 
 // runCheckVersions prints each check the repo installs with its pin, one
 // `<name> <pin>` line each in name order, for the installer to resolve.

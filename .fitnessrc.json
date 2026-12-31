@@ -18,7 +18,7 @@
     ]
   },
   "checkVersions": {
-    "*": "v1"
+    "*": "v2"
   },
   "packages": [
     ".",
