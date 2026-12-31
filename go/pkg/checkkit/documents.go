@@ -30,7 +30,25 @@ const (
 	// IssueTargetPath is an issue's title and labels, as JSON. Only checks
 	// that declare it get it.
 	IssueTargetPath = ".fitness/targets/issue.json"
+	// PostPath is everything one GitHub post publishes, as a Post in JSON,
+	// before it goes out and again on GitHub. Only checks that declare it get it.
+	PostPath = ".fitness/targets/post.json"
 )
+
+// Post is the JSON a check reads at PostPath. It is one issue, pull request,
+// comment, release or other text that GitHub publishes.
+type Post struct {
+	// Repo is the owner/repo it goes to in lower case, or empty when the
+	// command doesn't say, as for a gist.
+	Repo string `json:"repo"`
+	// Title is the post's title, or empty when it sends none.
+	Title string `json:"title"`
+	// Text is every other text it publishes, one below the other.
+	Text string `json:"text"`
+	// Unread marks a post with text the shell builds, which Title and Text
+	// hold only in part.
+	Unread bool `json:"unread"`
+}
 
 // Declares reports whether d's own Files pattern names the target at
 // virtual path doc. It finds doc, but no made-up file beside it or named

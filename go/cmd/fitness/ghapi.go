@@ -46,17 +46,20 @@ type apiField struct {
 	value shellWord
 }
 
-// apiPost reads the comment a gh api call posts or edits, from the words
-// after api. A call that reads or deletes posts nothing to judge, and a body
-// the shell builds is one the hook cannot read.
+// apiPost reads what a gh api call posts or edits, from the words after api.
+// Only a comment has a body with checks of its own.
 func apiPost(args []shellWord, call ghCall) (ghPost, bool) {
 	api := readAPICall(args, call)
 	if api.endpoint == "" || slices.Contains([]string{"GET", "DELETE"}, strings.ToUpper(api.method)) {
 		return ghPost{}, false
 	}
-	parts, posts := api.parts()
-	parts = slices.DeleteFunc(parts, emptyPart)
-	return ghPost{checks: metadata.CommentChecks, repo: endpointRepo(api.endpoint), parts: parts, talk: api.talk()}, posts && len(parts) > 0
+	post := ghPost{whole: api.whole()}
+	parts, _ := api.parts()
+	if parts = slices.DeleteFunc(parts, emptyPart); len(parts) > 0 {
+		post = ghPost{checks: metadata.CommentChecks, parts: parts, talk: api.talk(), whole: post.whole}
+	}
+	post.repo = endpointRepo(api.endpoint)
+	return post, len(parts) > 0 || !post.whole.empty()
 }
 
 // endpointRepo is the owner/repo a REST endpoint names, or "" for the
@@ -70,7 +73,7 @@ func endpointRepo(endpoint string) string {
 }
 
 // endpointOwner matches a REST endpoint's repo, capturing its owner/repo.
-var endpointOwner = regexp.MustCompile(`^/?repos/([^/]+/[^/]+)/`)
+var endpointOwner = regexp.MustCompile(`^/?repos/([^/]+/[^/]+)(?:/|$)`)
 
 // readAPICall reads a gh api call's words. A word the shell builds keeps the
 // text around its expansion, so an endpoint still shows what it posts to.

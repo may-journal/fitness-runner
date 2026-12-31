@@ -3,6 +3,7 @@ package metadata
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/may-journal/fitness-runner/go/internal/aftereffect"
 	"github.com/may-journal/fitness-runner/go/pkg/checkkit"
@@ -38,6 +39,34 @@ func (c ghCommand) targetErrors(t target, b blobChecker) []string {
 		return []string{err.Error()}
 	}
 	return b.judge(checkkit.IssueTargetPath, c.targetChecks, string(text))
+}
+
+// postErrors runs the checks that declare the post target on what t
+// publishes in repo. They run after a body's own checks, which say why when
+// no check can run.
+func (c ghCommand) postErrors(t target, repo string, b blobChecker) []string {
+	if !c.posts || RepoChecks.Targets == nil {
+		return nil
+	}
+	checks, err := RepoChecks.Targets(checkkit.PostPath)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	if len(checks) == 0 {
+		return nil
+	}
+	return b.judge(checkkit.PostPath, checks, postText(t, repo))
+}
+
+// postText is the JSON of what t publishes in repo: a comment's body, or an
+// issue's or PR's title and body.
+func postText(t target, repo string) string {
+	post := checkkit.Post{Repo: strings.ToLower(repo), Title: t.Title, Text: t.Body}
+	if t.Comment != nil {
+		post.Title = ""
+	}
+	text, _ := json.Marshal(post)
+	return string(text)
 }
 
 // skipsUnlabeled reports whether an issue with no kind label goes unchecked.

@@ -48,6 +48,10 @@
 // beside CommitMessagePath name every other input's. A target, such as
 // BashCommandPath, reaches only a check whose pattern finds it alone.
 //
+// A target is also what puts a check in the Claude hook. One that declares
+// BashCommandPath runs before each Bash command, and one that declares
+// PostPath before each post to GitHub.
+//
 // A check reads a GitHub body or piped text through `--body-file` and reports
 // it as one file. It never calls GitHub for that body. The GitHub commands
 // fetch the body, run their checks on it and act on the findings.

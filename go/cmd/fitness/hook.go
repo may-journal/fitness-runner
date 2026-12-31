@@ -25,6 +25,7 @@ func runHook(name string, args []string) int {
 	}
 	gitx.DisablePrompts(".")
 	repairHooksPath()
+	moveClaudeHooks()
 	switch name {
 	case "commit-msg":
 		return hookCommitMsg(args)
@@ -35,6 +36,14 @@ func runHook(name string, args []string) int {
 	default:
 		fmt.Fprintln(os.Stderr, "fitness hook: unknown hook "+name)
 		return 1
+	}
+}
+
+// moveClaudeHooks makes installed Claude hooks follow the release this hook
+// runs.
+func moveClaudeHooks() {
+	if program, err := os.Executable(); err == nil {
+		distribution.MoveClaudeHooks(program, os.Stderr)
 	}
 }
 

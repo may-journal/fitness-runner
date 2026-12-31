@@ -41,6 +41,7 @@ flowchart TB
 
     subgraph setup["Set up"]
         install(2 Install and update fitness<br/>Req 0001):::action
+        follow[(32 Keep installed hooks working<br/>Req 1506)]:::system
         checks[(3 Get the checks a run needs<br/>Req 0002)]:::system
         configure(4 Choose and configure checks<br/>Req 0004, 1397):::action
         packages[(12 Judge each package<br/>Req 0010)]:::system
@@ -133,6 +134,8 @@ flowchart TB
     published --> run
     configure -->|EE| share
     share --> judge
+    guard -->|FF| follow
+    follow --> judge
 
     classDef persona fill:#eef2ff,stroke:#6366f1,color:#312e81,stroke-width:2px
     classDef screen fill:#f8fafc,stroke:#64748b,color:#1e293b,stroke-width:2px
@@ -180,6 +183,7 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | 29  | The hook and `comment-check` on an agent's PR comment.       | System    | A PR's conversation holds what people say and the answers to them. |
 | 30  | A commit's findings and eval scores on its PR.                | Screen    | A reviewer opens them with no zip to download.                     |
 | 31  | `fitness share`, through a fork the main branch names.        | Action    | A check one repo wrote reaches every repo, once a person says yes. |
+| 32  | A commit that moves the installed Claude hooks to its release. | System    | A new rule reaches Claude without another install.                 |
 | A   | The run needs checks it has not cached.                       | Connector | Only the checks the input reaches download.                        |
 | B   | A check is red.                                               | Connector | The person sees what broke.                                        |
 | C   | The check does not fit the repo.                              | Connector | The repo tunes its checks instead of ignoring red.                 |
@@ -211,3 +215,4 @@ Numbers match the callout table. System context: [01-system-context.md](01-syste
 | CC  | An agent comments on a PR and no person spoke last.         | Connector | The refusal says to use the review thread or the PR body.         |
 | DD  | A fitness job on a PR sets findings.                         | Connector | The page is tied to the commit judged, so it never misleads.       |
 | EE  | A check of the repo's own suits every repo.                   | Connector | The rule is written once and shared, not copied.                   |
+| FF  | A commit runs a newer release than the Claude hooks do.       | Connector | The hooks and the commit enforce the same rules.                  |

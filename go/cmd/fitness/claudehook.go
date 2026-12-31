@@ -208,18 +208,28 @@ func postJob(in claudeHookInput) (hookJob, bool, error) {
 		parts = append(parts, command)
 	}
 	for _, post := range postsOf(in) {
-		root := postRoot(post.dir, post.repo)
-		args := postArgs(post)
-		for _, part := range post.parts {
-			part.root, part.args = root, args
-			parts = append(parts, part)
-		}
+		parts = append(parts, post.judged()...)
 		if post.talk != nil {
 			post.talk.repeat = slices.ContainsFunc(talks, post.talk.joins)
 			talks = append(talks, *post.talk)
 		}
 	}
 	return hookJob{parts: parts, talks: talks}, len(parts) > 0, nil
+}
+
+// judged is what the hook judges of a post. Each body meets its own checks,
+// and the whole post the checks that declare its target.
+func (post ghPost) judged() []postPart {
+	root, args := postRoot(post.dir, post.repo), postArgs(post)
+	var parts []postPart
+	for _, part := range post.parts {
+		part.root, part.args = root, args
+		parts = append(parts, part)
+	}
+	if whole, ok := post.wholePart(); ok {
+		parts = append(parts, whole)
+	}
+	return parts
 }
 
 // postArgs is the `fitness --blob` command line that judges post's bodies
@@ -439,17 +449,38 @@ func runChild(root, stdin string, args []string, deadline time.Duration) (runRep
 	return result, nil
 }
 
-// into moves this process into root once the catalog loaded, and returns
-// the func that moves it back.
+// into moves this process into root and loads the checks that repo runs. It
+// returns the func that moves it back.
 func into(root string) (back func(), err error) {
 	dir, err := os.Getwd()
-	if err = cmp.Or(err, installErr); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	if err := os.Chdir(root); err != nil {
 		return nil, err
 	}
-	return func() { _ = os.Chdir(dir) }, nil
+	putBack := loadHookChecks()
+	back = func() {
+		putBack()
+		_ = os.Chdir(dir)
+	}
+	if installErr != nil {
+		back()
+		return nil, installErr
+	}
+	return back, nil
+}
+
+// loadHookChecks loads the checks of the repo this process is in, unless
+// they were handed over. An installed hook starts without any, and the func
+// it returns lets a check run in another repo find that one's own.
+func loadHookChecks() (putBack func()) {
+	if !needsChecks(nil) {
+		return func() {}
+	}
+	putBack = withEnv(map[string]*string{checkkit.ChecksDirEnv: ptr("")})
+	loadChecks(nil)
+	return putBack
 }
 
 // runHere runs fitness with args in root inside this process, under the
