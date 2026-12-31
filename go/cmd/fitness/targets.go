@@ -70,6 +70,11 @@ func commandPart(in claudeHookInput) (postPart, bool) {
 		return postPart{}, false
 	}
 	text, _ := json.Marshal(bashCommand{in.Input.Command, in.Cwd})
-	args := []string{blobFlag, "-", asFlag + "=" + checkkit.BashCommandPath, "--checks=" + strings.Join(names, ",")}
-	return postPart{subject: "this Bash command", text: string(text), root: root, args: args}, true
+	return postPart{subject: "this Bash command", text: string(text), root: root, args: targetArgs(checkkit.BashCommandPath, names)}, true
+}
+
+// targetArgs is the `fitness --blob` command line that judges the target at
+// virtual path doc with the checks names.
+func targetArgs(doc string, names []string) []string {
+	return []string{blobFlag, "-", asFlag + "=" + doc, "--checks=" + strings.Join(names, ",")}
 }

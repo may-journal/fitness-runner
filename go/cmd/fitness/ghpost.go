@@ -28,6 +28,8 @@ type ghPost struct {
 	// talk is the conversation the post adds a comment to, nil for any other
 	// post.
 	talk *prTalk
+	// whole is every text the post publishes, title included.
+	whole wholePost
 }
 
 // unknownRepo stands for a repo name the shell builds, which no checkout
@@ -46,29 +48,49 @@ type postPart struct {
 	args []string
 }
 
-// ghKind is a gh command that posts a body. It names the checks that body
-// gets, and which flags give it inline or name its file.
+// ghKind is a gh command that posts text. It names the checks its body gets,
+// and which flags give the body inline, name its file or give a title.
 type ghKind struct {
-	checks        func(words []shellWord) []string
-	doc           func(words []shellWord) string
-	inline, files []string
+	// checks and doc are nil for a post only its target's checks judge.
+	checks               func(words []shellWord) []string
+	doc                  func(words []shellWord) string
+	inline, files, title []string
+	// operands marks a command that publishes the files it names, and
+	// elsewhere one that never posts to the folder's own repo.
+	operands, elsewhere bool
 }
 
 // The flag sets gh commands give a body with, and the checks each body gets
 // on GitHub.
 var (
 	bodyInline, bodyFiles = []string{"--body", "-b"}, []string{"--body-file", "-F"}
-	prFlags               = ghKind{checks: always(metadata.PRBodyChecks), doc: docAt(checkkit.PullBodyPath), inline: bodyInline, files: bodyFiles}
-	issueFlags            = ghKind{checks: issueChecks, doc: issueDoc, inline: bodyInline, files: bodyFiles}
+	titles                = []string{"--title", "-t"}
+	prFlags               = ghKind{checks: always(metadata.PRBodyChecks), doc: docAt(checkkit.PullBodyPath), inline: bodyInline, files: bodyFiles, title: titles}
+	issueFlags            = ghKind{checks: issueChecks, doc: issueDoc, inline: bodyInline, files: bodyFiles, title: titles}
 	commentFlags          = ghKind{checks: always(metadata.CommentChecks), doc: docAt(checkkit.CommentBodyPath), inline: bodyInline, files: bodyFiles}
 	closeFlags            = ghKind{checks: always(metadata.CommentChecks), doc: docAt(checkkit.CommentBodyPath), inline: []string{"--comment", "-c"}}
+	mergeFlags            = ghKind{inline: bodyInline, files: bodyFiles, title: []string{"--subject", "-t"}}
+	releaseFlags          = ghKind{inline: []string{"--notes", "-n"}, files: []string{"--notes-file", "-F"}, title: titles}
+	repoFlags             = ghKind{inline: []string{"--description", "-d"}}
+	gistFlags             = ghKind{inline: []string{"--desc", "-d"}, files: []string{"--add", "-a"}, elsewhere: true}
 )
 
 // ghPostKinds are the gh issue and PR commands that post a body.
 var ghPostKinds = map[string]ghKind{
 	"issue create": issueFlags, "issue edit": issueFlags, "pr create": prFlags, "pr edit": prFlags,
 	"issue comment": commentFlags, "pr comment": commentFlags, "pr review": commentFlags,
-	"issue close": closeFlags, "pr close": closeFlags,
+	"issue close": closeFlags, "pr close": closeFlags, "pr merge": mergeFlags,
+	"release create": releaseFlags, "release edit": releaseFlags,
+	"repo create": repoFlags, "repo edit": repoFlags,
+	"gist create": newGistFlags(), "gist edit": gistFlags,
+}
+
+// newGistFlags are gistFlags for a new gist, which publishes the files it
+// names.
+func newGistFlags() ghKind {
+	kind := gistFlags
+	kind.operands = true
+	return kind
 }
 
 // always is a checks function that names the same checks for every call.
@@ -219,21 +241,50 @@ func ghPostOf(words []shellWord, call ghCall) (ghPost, bool) {
 	return post, ok
 }
 
-// commandPost reads the post a gh issue or PR command makes, from the words
-// after gh. A command with no body flag posts nothing to judge.
+// commandPost reads the post a gh command makes, from the words after gh. A
+// command that gives no text posts nothing to judge.
 func commandPost(words []shellWord, call ghCall) (ghPost, bool) {
 	if len(words) < 2 {
 		return ghPost{}, false
 	}
-	name := words[0].text + " " + words[1].text
+	name, words := words[0].text+" "+words[1].text, words[2:]
 	kind, posts := ghPostKinds[name]
 	if !posts {
 		return ghPost{}, false
 	}
-	body, given, ok := ghBody(words[2:], call, kind)
+	var post ghPost
+	var texts []shellWord
+	if body, given, ok := ghBody(words, call, kind); given {
+		texts = []shellWord{{text: body, known: ok}}
+		post = kind.bodyPost(name, words, texts[0])
+	}
+	post.whole = commandWhole(words, call, kind, texts)
+	post.repo = namedRepo(name, words)
+	return post, !post.whole.empty()
+}
+
+// bodyPost is the body a gh command posts, with the checks it gets on
+// GitHub. A kind with no checks of its own has no body to judge alone.
+func (kind ghKind) bodyPost(name string, words []shellWord, body shellWord) ghPost {
+	if kind.checks == nil {
+		return ghPost{}
+	}
 	subject := "the " + strings.TrimSuffix(strings.TrimSuffix(name, " create"), " edit") + " body"
-	parts := []postPart{{subject: subject, text: body, unread: !ok}}
-	return ghPost{checks: kind.checks(words[2:]), doc: kind.doc(words[2:]), parts: parts, talk: commandTalk(name, words[2:])}, given
+	parts := []postPart{{subject: subject, text: body.text, unread: !body.known}}
+	return ghPost{checks: kind.checks(words), doc: kind.doc(words), parts: parts, talk: commandTalk(name, words)}
+}
+
+// namedRepo is the repo a gh repo command names, which no other command does
+// without a flag. A new repo without an owner is unknown.
+func namedRepo(name string, words []shellWord) string {
+	if !strings.HasPrefix(name, "repo ") {
+		return ""
+	}
+	repo := operand(words)
+	if repo.text == "" {
+		return ""
+	}
+	return knownRepo(repo.text, repo.known)
 }
 
 // unwrap drops the assignments, shell keywords and wrappers, such as

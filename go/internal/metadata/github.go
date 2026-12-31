@@ -131,6 +131,9 @@ type ghCommand struct {
 	// the issue target, which run reads into targetChecks.
 	titled       bool
 	targetChecks []string
+	// posts gives each target's title and body to the checks that declare
+	// the post target.
+	posts bool
 	// links judges what a body points at, such as the issues a PR closes.
 	links func(t target, gh aftereffect.Client, b blobChecker) []string
 	// args gives some checks more arguments for target t, by check name.
@@ -157,7 +160,7 @@ var PRBodyChecks = append([]string{"pr-structure", "pr-native-stack"}, bodyCheck
 // ghCommands are the GitHub commands, by subcommand name.
 var ghCommands = map[string]ghCommand{
 	"issue-check": {
-		kind: "issues", targets: issueTargets, kinds: discoverKinds, titled: true,
+		kind: "issues", targets: issueTargets, kinds: discoverKinds, titled: true, posts: true,
 		effect: aftereffect.IssueVerdict, failOnFindings: true,
 	},
 	// plan-check is issue-check for Plan issues only, for repos whose
@@ -169,7 +172,7 @@ var ghCommands = map[string]ghCommand{
 	"pr-check": {
 		kind: "pull", targets: prTargets,
 		checks: PRBodyChecks, doc: at(checkkit.PullBodyPath),
-		links: prLinks, args: prArgs, failOnFindings: true,
+		links: prLinks, args: prArgs, posts: true, failOnFindings: true,
 	},
 	"close-check": {
 		kind: "issues", targets: closeTargets,
@@ -178,7 +181,7 @@ var ghCommands = map[string]ghCommand{
 	},
 	"comment-check": {
 		kind: "issues", targets: commentTargets,
-		checks: CommentChecks, doc: at(checkkit.CommentBodyPath), links: commentLinks,
+		checks: CommentChecks, doc: at(checkkit.CommentBodyPath), links: commentLinks, posts: true,
 		effect: aftereffect.CommentReply, failOnFindings: true,
 		hint: aftereffect.RecheckHint,
 	},
@@ -280,10 +283,10 @@ func (c ghCommand) reactUnlessInfo(gh aftereffect.Client, t target, found, errs 
 // issue with no kind label and no target finding is not checked.
 func (c ghCommand) findings(gh aftereffect.Client, b blobChecker, t target, kinds map[string]issueKind) (target, []string, string) {
 	if c.kinds == nil {
-		return t, c.judge(t, gh, b), ""
+		return t, append(c.judge(t, gh, b), c.postErrors(t, gh.Repo(), b)...), ""
 	}
 	k, labelErrs, ok := classify(t, kinds)
-	targetErrs := c.targetErrors(t, b)
+	targetErrs := append(c.targetErrors(t, b), c.postErrors(t, gh.Repo(), b)...)
 	if !ok && skipsUnlabeled(t, targetErrs) {
 		return t, nil, fmt.Sprintf("#%d has no issue kind label, so it is not checked.", t.Number)
 	}

@@ -594,6 +594,22 @@ func onlyJSON(t *testing.T, out string) {
 	}
 }
 
+// installedHook runs the hook event in repo as an installed hook gets it. It
+// finds the checks in the cache by itself, since nothing hands them over.
+func installedHook(t *testing.T, repo string, event map[string]any) (string, int) {
+	t.Helper()
+	event["cwd"] = repo
+	raw, err := json.Marshal(event)
+	mustDo(t, err)
+	cmd := exec.Command(filepath.Join(installOnly(t), "fitness"), "claude-hook")
+	cmd.Dir, cmd.Stdin = t.TempDir(), strings.NewReader(string(raw))
+	cmd.Env = append(hookEnv(t, os.Getenv("FITNESS_CACHE_DIR")), "FITNESS_CHECKS_DIR=")
+	out, err := cmd.Output()
+	mustDo(t, err)
+	onlyJSON(t, string(out))
+	return string(out), cmd.ProcessState.ExitCode()
+}
+
 // editEvent is the PostToolUse event for a Write of file in repo.
 func editEvent(repo, file string) map[string]any {
 	return map[string]any{"hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(repo, file)}}

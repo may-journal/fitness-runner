@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -40,24 +41,59 @@ type mcpInput struct {
 	Body, Owner, Repo, Title string
 	Labels                   []string
 	Comments                 []string
+	// texts is every text the input holds, but for its repo and title.
+	texts shellWord
 }
 
+// mcpReads matches the GitHub MCP tools that only read.
+var mcpReads = regexp.MustCompile(`^(get|list|search|download)_|_read$`)
+
 // mcpPosts is the post a GitHub MCP tool would make, or none for another
-// server's tool or one with no body.
+// server's tool or one with no text.
 func mcpPosts(in claudeHookInput) []ghPost {
-	server, name, _ := strings.Cut(strings.TrimPrefix(in.Tool, "mcp__"), "__")
-	tool, ok := mcpTools[name]
-	if !strings.HasPrefix(in.Tool, "mcp__") || !strings.Contains(server, "github") || !ok {
+	name := gitHubTool(in.Tool)
+	if name == "" || mcpReads.MatchString(name) {
 		return nil
 	}
 	input := readMCPInput(in.raw)
-	parts := composeParts(nil, input.Comments)
-	parts = append([]postPart{{subject: "the " + strings.ReplaceAll(name, "_", " ") + " body", text: input.Body}}, parts...)
-	parts = slices.DeleteFunc(parts, emptyPart)
-	if len(parts) == 0 {
+	post := ghPost{whole: input.whole(), dir: in.Cwd, repo: input.repo()}
+	if tool, ok := mcpTools[name]; ok {
+		post.checks, post.doc, post.parts = tool.checksFor(input), tool.docFor(input), input.parts(name)
+	}
+	if post.whole.empty() {
 		return nil
 	}
-	return []ghPost{{checks: tool.checksFor(input), doc: tool.docFor(input), dir: in.Cwd, repo: input.repo(), parts: parts}}
+	return []ghPost{post}
+}
+
+// gitHubTool is a GitHub MCP tool's name after its server's prefix, or ""
+// for any other tool.
+func gitHubTool(tool string) string {
+	server, name, _ := strings.Cut(strings.TrimPrefix(tool, "mcp__"), "__")
+	if !strings.HasPrefix(tool, "mcp__") || !strings.Contains(server, "github") {
+		return ""
+	}
+	return name
+}
+
+// parts are the bodies the tool named name posts: its own, then each review
+// line comment's.
+func (input mcpInput) parts(name string) []postPart {
+	own := postPart{subject: "the " + strings.ReplaceAll(name, "_", " ") + " body", text: input.Body}
+	return slices.DeleteFunc(append([]postPart{own}, composeParts(nil, input.Comments)...), emptyPart)
+}
+
+// whole is every text the tool publishes. One that names no repo never posts
+// to the folder's own.
+func (input mcpInput) whole() wholePost {
+	whole := wholePost{elsewhere: input.repo() == ""}
+	if input.Title != "" {
+		whole.title = &shellWord{text: input.Title, known: true}
+	}
+	if input.texts.text != "" {
+		whole.texts = []shellWord{input.texts}
+	}
+	return whole
 }
 
 // repo is the owner/repo the tool posts to, or "" when it names none.
@@ -100,6 +136,11 @@ func readMCPInput(raw []byte) mcpInput {
 	for key, field := range map[string]*string{"body": &input.Body, "owner": &input.Owner, "repo": &input.Repo, "title": &input.Title} {
 		_ = json.Unmarshal(event.Input[key], field)
 	}
+	for _, key := range []string{"owner", "repo", "title"} {
+		delete(event.Input, key)
+	}
+	rest, _ := json.Marshal(event.Input)
+	input.texts = jsonTexts(shellWord{text: string(rest), known: true})
 	_ = json.Unmarshal(event.Input["labels"], &input.Labels)
 	var comments []struct {
 		Body string `json:"body"`

@@ -122,6 +122,13 @@ classDiagram
     }
     Result --> TestRun : II
     checkkitMain --> TestRun : JJ
+    class Post["23 checkkit.Post"] {
+        +Repo
+        +Title
+        +Text
+        +Unread
+    }
+    CheckBinary --> Post : KK
     resolveChecks --> Check : FF
     runPool --> Program : GG
     runPool --> Result : HH
@@ -146,6 +153,7 @@ classDiagram
     style Requirement fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style Patterns fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style ConfigKey fill:#6d28d9,stroke:#4c1d95,color:#ffffff
+    style Post fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style Call fill:#6d28d9,stroke:#4c1d95,color:#ffffff
     style TestRun fill:#6d28d9,stroke:#4c1d95,color:#ffffff
 ```
@@ -192,6 +200,7 @@ Numbers on classes and letters on relationships match the callout table.
 | 20  | One `.fitnessrc.json` key a check reads, in [checkkit.go](../../go/pkg/checkkit/checkkit.go): path, type, default and its own keys. | The engine's schema and settings follow the check. |
 | 21  | One tool call a check made, in [exec.go](../../go/pkg/checkkit/exec.go): command, wall time and CPU. | A check is judged on its own work, not the tools it waits on. |
 | 22  | One test a test runner ran, in [tests.go](../../go/pkg/checkkit/tests.go): name, time and use cases. | Each test has its own time budget, so a slow one is named. |
+| 23  | One GitHub post, in [documents.go](../../go/pkg/checkkit/documents.go): its repo, title and text. | A check judges a post by where it goes, before it goes out. |
 | A   | Resolution asks each resolved binary to describe itself, all side by side. | Stages and inline args ride the same handshake. |
 | B   | Describe output parsed as JSON. | Stdlib all the way down. |
 | C   | Each name resolves to a `fitness-check-<name>` program, beside the runner or built in. | The program name is the contract. |
@@ -228,3 +237,4 @@ Numbers on classes and letters on relationships match the callout table.
 | HH  | A bundle's process replies with each check's Result as it ends. | A crash leaves only its own check without a result. |
 | II  | A test runner's result lists the tests it ran. | The runner judges each test's time, not the suite's. |
 | JJ  | The scaffolding adds each test that a tool's output times to the Result. | A test runner never parses times itself. |
+| KK  | A check that declares `PostPath` decodes the post it is handed. | The Claude hook and GitHub Actions hand over the same type. |
