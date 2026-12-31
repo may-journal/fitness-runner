@@ -293,9 +293,9 @@ func orgPlanView(t *testing.T, repo string, n int, labels []string, comments ...
 func orgPlans(t *testing.T) []response {
 	t.Helper()
 	return []response{
-		orgPlanView(t, "may-journal/.github", 144, []string{"Plan"}, "I approve"),
-		orgPlanView(t, "May-Journal/.github", 144, []string{"Plan"}, "I approve"),
-		orgPlanView(t, "may-journal/.github", 141, []string{"Plan"}, "Could this wait a week?"),
+		orgPlanView(t, "may-journal/other", 144, []string{"Plan"}, "I approve"),
+		orgPlanView(t, "May-Journal/other", 144, []string{"Plan"}, "I approve"),
+		orgPlanView(t, "may-journal/other", 141, []string{"Plan"}, "Could this wait a week?"),
 		orgPlanView(t, "other-org/.github", 7, []string{"Plan"}, "I approve"),
 	}
 }

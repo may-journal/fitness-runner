@@ -86,7 +86,7 @@
 //
 // # fitness-suite
 //
-// A may-journal/.github ruleset injects fitness-suite.yml on every org pull
+// An org ruleset injects fitness-suite.yml on every org pull
 // request. It calls ci-reusable, which installs SwiftLint when the checkout
 // has Swift files. A job condition skips fitness-runner, which builds checks
 // from source, without starting a runner.
@@ -158,7 +158,7 @@
 //
 // The org's auto-merge.yml runs as a ruleset workflow too, reading the org
 // secrets AUTOMATION_APP_ID and AUTOMATION_APP_KEY. It never starts on a
-// draft marked ready or an approval, so may-journal/.github syncs this caller
+// draft marked ready or an approval. The org's settings repo syncs this caller
 // into each repo as .github/workflows/auto-merge-on-ready.yml:
 //
 //	name: Auto-merge on ready

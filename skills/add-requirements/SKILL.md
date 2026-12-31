@@ -113,7 +113,7 @@ Convert every component before turning the requirements check on, so the project
 
 ## Post the results on the Plan
 
-Once the rewrite PR is up, post one comment on the repo's requirements Plan. It compares main before the rewrite with the PR, measured on the same machine. [may-photos#139](https://github.com/may-journal/may-photos/issues/139) shows the shape.
+Once the rewrite PR is up, post one comment on the repo's requirements Plan. It compares main before the rewrite with the PR, measured on the same machine.
 
 | | Before (main) | Now (#PR) |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ Once the rewrite PR is up, post one comment on the repo's requirements Plan. It 
 - Post one comment and never mark edits as revised. Skip screenshots.
 - Link that Plan whenever you report the results, so the org table of adoption is built from these comments.
 
-What to hope for: in [.github#63](https://github.com/may-journal/.github/issues/63), coverage rose from 65% to 89% with about the same test code.
+What to hope for: in one rewrite, coverage rose from 65% to 89% with about the same test code.
 
 ## Doc conventions
 
