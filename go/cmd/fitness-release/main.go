@@ -1,3 +1,5 @@
+// cspell:ignore releasemeta
+
 // Command fitness-release builds, publishes, and verifies release assets.
 //
 // It holds small helpers for bundle hashes, native checks, release promotion
@@ -9,7 +11,7 @@
 // Consumers install source with `go install` or download verified static
 // binaries from GitHub Releases. Each bundle holds the fitness runner and
 // fitness-ci. Every other check ships from fitness-checks, as the split ADR
-// (issue 1015) decides.
+// decides.
 //
 // # Versioning
 //
@@ -126,8 +128,6 @@
 // For a failed Release Please job, fix the cause and rerun the CI job. For a
 // failed publish or hash check, rerun the Release workflow. Each version keeps
 // its existing tag and release.
-//
-// cspell:ignore releasemeta
 package main
 
 import (

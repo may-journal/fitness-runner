@@ -90,7 +90,6 @@ func Effective(d Describe) Describe {
 	return d
 }
 
-// excluding is exclude, plus pattern unless the check reads what it finds.
 func excluding(exclude, pattern string, reads bool) string {
 	if reads || strings.Contains(exclude, pattern) {
 		return exclude
@@ -98,8 +97,6 @@ func excluding(exclude, pattern string, reads bool) string {
 	return either(exclude, pattern)
 }
 
-// scopeRequires is d's Requires plus history for scope git, or github for
-// scope github.
 func scopeRequires(d Describe) []Requirement {
 	switch d.Scope {
 	case ScopeGit:
@@ -148,7 +145,6 @@ func scopePattern(d Describe) string {
 	return ""
 }
 
-// either is the pattern finding what a or b finds; an empty a adds nothing.
 func either(a, b string) string {
 	if a == "" {
 		return b
@@ -156,7 +152,6 @@ func either(a, b string) string {
 	return "(?:" + a + ")|(?:" + b + ")"
 }
 
-// with is requires plus r, once.
 func with(requires []Requirement, r Requirement) []Requirement {
 	if slices.Contains(requires, r) {
 		return requires
@@ -168,7 +163,6 @@ func with(requires []Requirement, r Requirement) []Requirement {
 // for the same checks' patterns many times, and a check declares few.
 var compiledPatterns sync.Map
 
-// compile compiles pattern, once per process.
 func compile(pattern string) (*regexp.Regexp, error) {
 	if re, ok := compiledPatterns.Load(pattern); ok {
 		return re.(*regexp.Regexp), nil

@@ -9,8 +9,7 @@ import (
 // needs the run log.
 type LastRun struct {
 	At time.Time
-	// Trigger names what started the run in words, such as "description
-	// edited".
+	// Trigger says what started the run, such as "description edited".
 	Trigger string
 	// Checks counts the checks that ran on the target and judged it.
 	Checks int
@@ -22,8 +21,7 @@ type LastRun struct {
 // refreshes reports whether the run rewrites a verdict that says the same.
 func (r *LastRun) refreshes() bool { return r != nil && !r.Sweep }
 
-// Line is the last-run line a verdict and a run summary show, or "" for no
-// run.
+// Line is the last-run line a verdict shows, or "" for no run.
 func (r *LastRun) Line() string {
 	if r == nil {
 		return ""

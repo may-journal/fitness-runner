@@ -13,7 +13,6 @@ const ExitInternal = 3
 
 // Result is the single JSON object a check prints on stdout.
 type Result struct {
-	// Ok is true when the check found no problem.
 	Ok bool `json:"ok"`
 	// Errors lists each problem found, one line each.
 	Errors []string `json:"errors"`
@@ -21,45 +20,36 @@ type Result struct {
 	FilesChecked int `json:"filesChecked"`
 	// Info carries notes that never fail a run, such as an internal error.
 	Info []string `json:"info,omitempty"`
-	// Findings repeats Errors in a shape an agent can act on without
-	// parsing prose: where, which rule, and how to fix it. It is optional,
-	// so a check that sets none still speaks the protocol, and Errors
-	// stays for the readers that predate it.
+	// Findings repeats Errors in a shape an agent can act on without parsing
+	// prose. It is optional, so a check that sets none still speaks the protocol.
 	Findings []Finding `json:"findings,omitempty"`
-	// Calls lists each tool call the check made through Exec or
-	// ExecCombined. The entry point fills it in, so the runner can judge
-	// the check on its own processor time.
+	// Calls lists each tool call made through Exec or ExecCombined, so the
+	// runner can judge the check on its own processor time.
 	Calls []Call `json:"calls,omitempty"`
-	// UseCases counts the use cases the check judged, each of which adds to
-	// its time budget. Unset, the check has one.
+	// UseCases counts the use cases judged, each adding to the time budget.
 	UseCases int `json:"useCases,omitempty"`
-	// Tests lists each test a test runner ran, whose own times are judged
-	// instead of the runner's. The entry point fills it in from the output
-	// of the tools it ran through Exec or ExecCombined.
+	// Tests lists each test a test runner ran, read from its tools' output.
+	// Their own times are judged instead of the runner's.
 	Tests []TestRun `json:"tests,omitempty"`
 }
 
 // Finding is one problem a check found.
 type Finding struct {
-	// File is the path the problem is in, relative to the repo root, or
-	// empty when it is not in one file.
+	// File is relative to the repo root, or empty when not in one file.
 	File string `json:"file,omitempty"`
 	// Line is the 1-based line in File, or 0 when the whole file is meant.
 	Line int `json:"line,omitempty"`
-	// EndLine is the last 1-based line the finding covers, such as a
-	// section's end, or 0 when it covers only Line.
+	// EndLine is the last line the finding covers, or 0 for only Line.
 	EndLine int `json:"endLine,omitempty"`
 	// Column is the 1-based column on Line, or 0 when not known.
 	Column int `json:"column,omitempty"`
-	// Rule names what the check enforces here, in lowercase words joined
-	// by dashes, such as unknown-word.
+	// Rule names what the check enforces, in dashed words like unknown-word.
 	Rule string `json:"rule"`
 	// Message says what is wrong, in words a person reads.
 	Message string `json:"message"`
 	// Fix says what to change so the check passes, when one change does.
 	Fix string `json:"fix,omitempty"`
-	// Explain is the command that prints why the check exists. The check's
-	// entry point fills it in from the check's name.
+	// Explain prints why the check exists. The entry point fills it in.
 	Explain string `json:"explain,omitempty"`
 }
 
@@ -68,8 +58,7 @@ func ExplainCommand(check string) string {
 	return "fitness explain " + check
 }
 
-// Found builds a Result from findings: it fails with one error line for each
-// finding, or passes when there are none.
+// Found builds a Result from findings, which fails with an error line for each.
 func Found(filesChecked int, line func(Finding) string, findings ...Finding) Result {
 	if len(findings) == 0 {
 		return Pass(filesChecked)
@@ -106,8 +95,7 @@ const (
 // The stages a check declares: which total times it. No check has a time
 // limit of its own; a stage's total bounds its checks together.
 const (
-	// StageFast holds every ordinary check, and is the stage of a check
-	// that declares none.
+	// StageFast is the default, for every ordinary check.
 	StageFast = "fast"
 	// StageTests holds the test runners, which take minutes.
 	StageTests = "tests"
@@ -131,57 +119,42 @@ func StageOf(d Describe) string {
 
 // Describe is the metadata a check prints for `--describe`.
 type Describe struct {
-	// Name is the check name, as `fitness <name>` runs it.
 	Name string `json:"name"`
 	// Summary says in one line what the check enforces. A built-in check
-	// leaves it empty: its package doc comment's first sentence is
-	// generated into the runner, which serves it here.
+	// leaves it empty and gets its package comment's first sentence.
 	Summary string `json:"summary,omitempty"`
 	// Scope is one of the Scope constants: what the check reads.
 	//
 	// Deprecated: set Files and Requires; Effective maps Scope onto them.
 	Scope string `json:"scope,omitempty"`
-	// Stage is StageTests for a test runner, timed by the test stage's
-	// total; empty or StageFast joins the fast checks and their FastTotal.
+	// Stage is StageTests for a test runner, else empty or StageFast.
 	Stage string `json:"stage,omitempty"`
-	// ContextInlineArg names a flag (e.g. "--message") whose value the runner
-	// extracts from single-check argv into FITNESS_CTX_MESSAGE and strips
-	// from passthrough. Empty when the check takes no inline context.
+	// ContextInlineArg names a flag, such as --message, whose value the
+	// runner moves from argv into FITNESS_CTX_MESSAGE.
 	ContextInlineArg string `json:"contextInlineArg,omitempty"`
-	// Blob marks a check that judges a text given with `--body-file`, so
-	// `fitness --blob` runs it; the rest need files and are skipped there.
+	// Blob marks a check that judges a text given with `--body-file`.
 	//
-	// Deprecated: set Files to find the body paths, such as PullBodyPath;
-	// Effective maps Blob onto Files and Exclude.
+	// Deprecated: set Files to find the body paths, such as PullBodyPath.
 	Blob bool `json:"blob,omitempty"`
-	// Tests marks a check that reads the repo's requirement tests. A run of
-	// two such checks scans the tests once and shares the scan.
+	// Tests marks a check of requirement tests, so a run shares one scan.
 	Tests bool `json:"tests,omitempty"`
 	// Files is an RE2 pattern searched in each repo-relative or virtual path,
 	// such as PullBodyPath, as pre-commit's `files` is; empty matches every
 	// path. A scoped run skips the check when no document it judges matches.
 	Files string `json:"files,omitempty"`
-	// Exclude is an RE2 pattern for paths that never reach the check, even
-	// when Files matches them; empty excludes none.
+	// Exclude is an RE2 pattern for paths that never reach the check.
 	Exclude string `json:"exclude,omitempty"`
-	// Needs is an RE2 pattern a tracked file must match for the check to
-	// apply, such as package.json; empty needs none.
+	// Needs is an RE2 pattern a tracked file must match for the check to apply.
 	Needs string `json:"needs,omitempty"`
-	// Requires lists what the check needs beyond the documents it judges, and
-	// a run lacking one skips the check and says why.
+	// Requires lists what else the check needs; a run lacking one skips it.
 	Requires []Requirement `json:"requires,omitempty"`
-	// MinFitness is the oldest fitness release, as major.minor.patch, that runs
-	// the check as written. An older one stops the run and names the upgrade.
+	// MinFitness is the oldest release, as major.minor.patch, that runs it.
 	MinFitness string `json:"minFitness,omitempty"`
-	// Protocol is the version of the check protocol the check speaks. A
-	// check that declares none speaks version 1.
+	// Protocol is the protocol version the check speaks; unset, it is 1.
 	Protocol int `json:"protocol,omitempty"`
-	// Config lists the top-level .fitnessrc.json keys the check reads, which
-	// the engine's schema, `fitness config` and `fitness explain` show.
+	// Config lists the top-level .fitnessrc.json keys the check reads.
 	Config []ConfigKey `json:"config,omitempty"`
-	// Profile is ProfileUniversal or ProfileLocal, and empty is universal. An
-	// engine that predates the field ignores it, as it ignores any key it
-	// does not know, and runs the check.
+	// Profile is ProfileUniversal, the default, or ProfileLocal.
 	Profile string `json:"profile,omitempty"`
 }
 
@@ -199,8 +172,7 @@ const (
 	ProfileHouse = "house"
 )
 
-// ProfileOf is the profile d declares, universal when it names none and
-// local for its old name, house.
+// ProfileOf is d's profile, with the default and the old name resolved.
 func ProfileOf(d Describe) string {
 	switch d.Profile {
 	case "":
@@ -211,13 +183,11 @@ func ProfileOf(d Describe) string {
 	return d.Profile
 }
 
-// ConfigKey is one key the config file may set, as a check or a registered
-// engine section declares it.
+// ConfigKey is one config key a check or engine section declares.
 type ConfigKey struct {
 	// Path is the key's dotted JSON path, such as proseBudget.maxWords.
 	Path string `json:"key"`
-	// Type is the key's JSON type: string, integer, number, boolean,
-	// array, or object.
+	// Type is the key's JSON type, such as string or integer.
 	Type string `json:"type"`
 	// Items is the JSON type of an array's items.
 	Items string `json:"items,omitempty"`
@@ -227,8 +197,7 @@ type ConfigKey struct {
 	Enum []string `json:"enum,omitempty"`
 	// Description is the doc comment on the key's Go field.
 	Description string `json:"description"`
-	// Default is the value the key takes when the file leaves it unset,
-	// or nil for none.
+	// Default is the value the key takes when unset, or nil for none.
 	Default any `json:"default,omitempty"`
 	// Keys are an object's own keys.
 	Keys []ConfigKey `json:"keys,omitempty"`
@@ -236,11 +205,9 @@ type ConfigKey struct {
 
 // Check is one check implementation: its metadata and run function.
 type Check struct {
-	// Describe is the metadata --describe prints.
 	Describe Describe
-	// Run receives the repo root and passthrough args; the returned Result
-	// is emitted verbatim. An error return means the check could not judge:
-	// it is reported as info with exit 3, never as a finding.
+	// Run judges the repo at root. An error means it could not judge, which
+	// is reported as info with exit 3, never as a finding.
 	Run func(root string, args []string) (Result, error)
 }
 
@@ -264,9 +231,8 @@ func StagedFiles() []string {
 	return splitLines(os.Getenv("FITNESS_STAGED_FILES"))
 }
 
-// ScopeFileEnv names the file, one path per line, that lists the files under
-// a `fitness --dir` folder. A folder can list more paths than one variable
-// holds, so the runner hands them over in a file.
+// ScopeFileEnv names the file that lists the paths under a `fitness --dir`
+// folder, since a folder can list more than one variable holds.
 const ScopeFileEnv = "FITNESS_SCOPE_FILE"
 
 // ChangedFiles returns the paths the runner scoped this run to, or nil when
@@ -284,7 +250,6 @@ func DiffFiles() []string {
 	return splitLines(os.Getenv("FITNESS_CHANGED_FILES"))
 }
 
-// scopeFiles reads the `--dir` folder's file list, nil when there is none.
 func scopeFiles() []string {
 	path := os.Getenv(ScopeFileEnv)
 	if path == "" {
@@ -297,14 +262,12 @@ func scopeFiles() []string {
 	return splitLines(string(data))
 }
 
-// PackagesEnv lists, one per line, the repo-relative package roots that the
-// packages key of .fitnessrc.json matches, sorted. The runner leaves it
-// unset when the key is unset, and an older check never reads it.
+// PackagesEnv lists, one per line, the package roots the packages key of
+// .fitnessrc.json matches. The runner leaves it unset when the key is unset.
 const PackagesEnv = "FITNESS_PACKAGES"
 
-// PackageRoots returns the repo-relative package roots of this run, sorted,
-// for a check that judges each package on its own. Without a packages key
-// the repo root, ".", is the only one.
+// PackageRoots returns the run's repo-relative package roots, sorted. Without a
+// packages key the repo root, ".", is the only one.
 func PackageRoots() []string {
 	if roots := splitLines(os.Getenv(PackagesEnv)); roots != nil {
 		return roots
@@ -317,8 +280,7 @@ func EnabledChecks() []string {
 	return splitLines(os.Getenv("FITNESS_ENABLED_CHECKS"))
 }
 
-// CtxMessage returns the context-inline commit message and whether the
-// runner provided one at all (present-but-empty differs from absent).
+// CtxMessage returns the inline commit message and whether one was given.
 func CtxMessage() (string, bool) {
 	return os.LookupEnv("FITNESS_CTX_MESSAGE")
 }
@@ -336,23 +298,18 @@ func splitLines(s string) []string {
 	return out
 }
 
-// documented is the summary Document set, which --describe prints for a
-// check that declares none.
 var documented string
 
-// Document sets the summary --describe prints when the check declares none.
-// The runner calls it with the summary generated from the check's package
-// doc comment before it starts a built-in check.
+// Document sets the summary --describe prints when the check declares none,
+// which the runner takes from the check's package comment.
 func Document(summary string) {
 	documented = summary
 }
 
-// capturing, while CheckOf runs, takes the Check that Main receives. A
-// caller then reads or runs the check without starting a process.
+// capturing takes Main's Check while CheckOf runs, so no process starts.
 var capturing func(Check)
 
-// DescribeOf returns the Describe main hands Main without running the
-// check, or ok false when main never reached Main. Calls must not overlap.
+// DescribeOf is CheckOf for a caller that needs only the Describe.
 func DescribeOf(main func()) (d Describe, ok bool) {
 	c, ok := CheckOf(main)
 	return c.Describe, ok
@@ -367,9 +324,8 @@ func CheckOf(main func()) (c Check, ok bool) {
 	return c, ok
 }
 
-// RunCheck runs c on root with args in this process and returns its Result
-// and exit code, as Main would print them. A panic or error gives info with
-// ExitInternal, and no Calls, since checks in one process share its calls.
+// RunCheck runs c in this process and returns its Result and exit code. It lists
+// no Calls, since checks in one process share them.
 func RunCheck(c Check, root string, args []string) (Result, int) {
 	recordTestsOf(c)
 	result, err := safeRun(c, root, args)
@@ -386,8 +342,7 @@ func RunCheck(c Check, root string, args []string) (Result, int) {
 	return result, 1
 }
 
-// Main is the entry point every check binary delegates to: it parses
-// --root/--describe, runs the check, and emits the protocol JSON.
+// Main is the entry point every check binary delegates to.
 func Main(c Check) {
 	if capturing != nil {
 		capturing(c)
@@ -425,8 +380,6 @@ func runMain(c Check, argv []string, stdout *os.File) int {
 	return emitResult(enc, withTests(c, withExplain(result, c.Describe.Name)))
 }
 
-// withExplain points each finding that names no explain command at the
-// check's own.
 func withExplain(result Result, check string) Result {
 	for i := range result.Findings {
 		if result.Findings[i].Explain == "" {
@@ -436,7 +389,6 @@ func withExplain(result Result, check string) Result {
 	return result
 }
 
-// safeRun runs the check, turning a panic into an internal error.
 func safeRun(c Check, root string, args []string) (result Result, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -446,9 +398,6 @@ func safeRun(c Check, root string, args []string) (result Result, err error) {
 	return c.Run(root, args)
 }
 
-// emitResult encodes the Result on enc with the tool calls this process
-// made and a nil Errors slice made empty. It returns the process exit code
-// (0 passed, 1 failed).
 func emitResult(enc *json.Encoder, result Result) int {
 	if result.Errors == nil {
 		result.Errors = []string{}
@@ -461,8 +410,7 @@ func emitResult(enc *json.Encoder, result Result) int {
 	return 1
 }
 
-// parseArgs pulls --root <dir> / --root=<dir> and --describe out of argv;
-// everything else passes through to the check in order.
+// parseArgs passes all but --root and --describe through to the check in order.
 func parseArgs(argv []string) (root string, args []string, describe bool) {
 	for i := 0; i < len(argv); i++ {
 		a := argv[i]
@@ -480,8 +428,7 @@ func parseArgs(argv []string) (root string, args []string, describe bool) {
 	return root, args, describe
 }
 
-// rootFlagValue interprets argv[i] as a --root flag in either form, returning
-// its value, span and whether it matched.
+// rootFlagValue reads a --root flag in either form; consumed is its span.
 func rootFlagValue(argv []string, i int) (value string, consumed int, ok bool) {
 	a := argv[i]
 	if a == "--root" && i+1 < len(argv) {
