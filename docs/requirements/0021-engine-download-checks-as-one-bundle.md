@@ -49,3 +49,4 @@ runs whose release index lists a bundle
       1. WHEN I run fitness
          1. THEN it gets the newest `v2` bundle
          2. THEN fitness's own suite fails while that default is behind
+         3. THEN a checks repo without `v2` gives its newest older major

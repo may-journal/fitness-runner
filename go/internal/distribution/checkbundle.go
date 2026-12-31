@@ -81,7 +81,7 @@ func (b *bundleIndex) newerMajor(pin string) string {
 	if pinErr != nil || err != nil || newest <= pinned {
 		return ""
 	}
-	return fmt.Sprintf(`fitness: this repo pins its checks to %s, and v%d is out, so it gets no new checks; set "checkVersions": {"*": "v%d"} in .fitnessrc.json`, pin, newest, newest)
+	return fmt.Sprintf(`fitness: this repo runs the %s checks, and v%d is out, so it gets no new checks; set "checkVersions": {"*": "v%d"} in .fitnessrc.json`, pin, newest, newest)
 }
 
 // installChecksBundle installs the bundle the pins share and returns a
@@ -282,6 +282,21 @@ func linkNames(dir, program string, names []string) error {
 		}
 	}
 	return nil
+}
+
+// DefaultPin is the major a repo with no pin gets. It is current, or the newest
+// older one while the checks repo has released no bundle of current.
+func (i *Installer) DefaultPin(ctx context.Context, current int) string {
+	index, err := i.bundleIndex(ctx)
+	if err != nil {
+		return fmt.Sprintf("v%d", current)
+	}
+	for major := current; major >= 0; major-- {
+		if index.Majors[strconv.Itoa(major)] != "" {
+			return fmt.Sprintf("v%d", major)
+		}
+	}
+	return fmt.Sprintf("v%d", current)
 }
 
 // ListsBundle reports whether the release index, fresh, recorded or

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// pinnedBundle is the config that pins the bundle at its current major.
+// pinnedBundle is the config that pins the bundle at the fixture's major.
 const pinnedBundle = `{"checkVersions": {"*": "v1"}}`
 
 func Test0021_1(t *testing.T) {
@@ -107,7 +107,7 @@ func Test0021_4(t *testing.T) {
 }
 
 func Test0021_5(t *testing.T) {
-	newer := "fitness: this repo pins its checks to v1, and v2 is out, so it gets no new checks; set \"checkVersions\": {\"*\": \"v2\"} in .fitnessrc.json"
+	newer := "fitness: this repo runs the v1 checks, and v2 is out, so it gets no new checks; set \"checkVersions\": {\"*\": \"v2\"} in .fitnessrc.json"
 	cases{
 		{"0021.5.1 a run names the newer major once", func(t *testing.T) {
 			t.Parallel()
@@ -155,6 +155,14 @@ func Test0021_6(t *testing.T) {
 			t.Parallel()
 			out, code := fitness(t, example(t, "happyRepo", nil), nil, "check-versions")
 			sees(t, out, code, 0, "cspell v2\n")
+		}},
+		{"0021.6.3 a checks repo that has released only an older major", func(t *testing.T) {
+			t.Parallel()
+			dir, _ := buildBundles(t)
+			cache := t.TempDir()
+			serveIndexedBundle(t, dir).record(t, cache)
+			out, code := runPinnedBundle(t, repoBundlePinned(t, "{}"), cache, filepath.Join(t.TempDir(), "pids"), "prefetch")
+			sees(t, out, code, 0, "downloaded bundle "+versionBundles+" with 3 checks")
 		}},
 		{"0021.6.2 the default is the newest major that fitness-checks has released", func(t *testing.T) {
 			t.Parallel()
