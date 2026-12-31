@@ -17,7 +17,6 @@ import (
 
 // Module is one language's entry in the registry.
 type Module struct {
-	// Name labels the module.
 	Name string
 	// Detect reports whether the repo at root uses the module's language.
 	Detect func(root string) bool
@@ -25,14 +24,12 @@ type Module struct {
 	Exts []string
 	// Manifests are the file names that mark a project of the language.
 	Manifests []string
-	// Lockfiles are the file names its package managers write on install,
-	// each a name or a path.Match pattern for one.
+	// Lockfiles are the names or path.Match patterns of its lockfiles.
 	Lockfiles []string
 	// Wrappers are the names of the files its build tools' wrappers write,
 	// and a repo commits as written, to pin the tool's version.
 	Wrappers []string
-	// BuildOutput, when set, lists the tracked files in a repo that are
-	// build output the language's projects write, which git must not track.
+	// BuildOutput, when set, lists the tracked files git must not track.
 	BuildOutput func(root string) []string
 	// Tools are the programs its checks run.
 	Tools []string
@@ -46,8 +43,7 @@ type Module struct {
 	// TechnologyWords are the lowercase words an architecture container's
 	// technology string may use to name the language.
 	TechnologyWords []string
-	// Runtime reads the language's manifests and sources for the runtimes
-	// a repo ships.
+	// Runtime reads the runtimes a repo ships.
 	Runtime runtimes.Reader
 	// Views reads the language's sources for the architecture views: code
 	// declarations and relations, and any references proving components edges.
@@ -65,12 +61,10 @@ type Module struct {
 	TestFile func(file string) bool
 }
 
-// Test is one test declaration and the acceptance ID its name carries, if
-// any.
+// Test is one test declaration.
 type Test struct {
-	// Name is the test's name as declared.
 	Name string
-	// ID is the acceptance ID the name carries, or "" for none.
+	// ID is the acceptance ID the test's name carries, or "" for none.
 	ID string
 	// Cases are the named cases a requirement test runs, such as Go
 	// subtests, in source order.
@@ -99,8 +93,7 @@ type Group struct {
 
 // Tests is how a module finds its requirement tests.
 type Tests struct {
-	// Grouped says the language declares tests inside named groups, which
-	// Scan lists in each Test's Groups.
+	// Grouped says tests sit inside named groups, which Scan lists in Groups.
 	Grouped bool
 	// Scan, when set, reads the repo's tests and the files holding them,
 	// and reports whether the repo is written in the language. A module
@@ -115,10 +108,9 @@ type Tests struct {
 	// Numbers, when set, lists the requirement numbers a test file's name
 	// carries, or none for a file not named for requirements.
 	Numbers func(file string) []string
-	// Tools, when set, judges how the repo's tests are written and run,
-	// given the files Scan found tests in. It returns one error per test
-	// file or run that uses a tool the language's requirement tests may
-	// not use.
+	// Tools, when set, judges how the repo's tests are written and run, given
+	// the files Scan found tests in. It returns one error per test file or
+	// run that uses a tool requirement tests may not use.
 	Tools func(root string, files []string) ([]string, error)
 	// Reads reports a tracked file Scan or Tools may read, so a test-judging
 	// copy of the repo holds only those.
@@ -149,7 +141,6 @@ func (p TestPrefix) ID(name string) string {
 
 // Case is one named case inside a requirement test, such as a t.Run.
 type Case struct {
-	// Name is the case's name as written.
 	Name string
 	// Step is the requirement step ID the name opens with, such as
 	// 0003.6.2, or "" for none.
@@ -172,8 +163,7 @@ func NewCase(name, file string, line int) Case {
 	return c
 }
 
-// TestFileNumbers lists the requirement numbers a test file's name
-// carries, from the first module that reads any.
+// TestFileNumbers lists the requirement numbers file's name carries.
 func TestFileNumbers(modules []Module, file string) []string {
 	for _, m := range modules {
 		if m.Tests.Numbers == nil {
@@ -186,8 +176,7 @@ func TestFileNumbers(modules []Module, file string) []string {
 	return nil
 }
 
-// Testing returns the modules that find requirement tests, in registry
-// order.
+// Testing returns the modules that find requirement tests.
 func Testing(modules []Module) []Module {
 	var out []Module
 	for _, m := range modules {
@@ -217,8 +206,7 @@ func TestReads(modules []Module, file string) bool {
 	return slices.ContainsFunc(modules, func(m Module) bool { return m.Tests.Reads != nil && m.Tests.Reads(file) })
 }
 
-// IsTestSource reports whether a module classes the source path as built
-// only for tests.
+// IsTestSource reports whether a module says only tests build file.
 func IsTestSource(modules []Module, file string) bool {
 	return slices.ContainsFunc(modules, func(m Module) bool { return m.Tests.Source != nil && m.Tests.Source(file) })
 }
@@ -240,8 +228,7 @@ func Runtimes(modules []Module) []runtimes.Reader {
 	return out
 }
 
-// Views returns every module's architecture view reader, in registry
-// order, leaving out modules that read none.
+// Views returns the architecture view reader of each module that has one.
 func Views(modules []Module) []codemodel.Reader {
 	var out []codemodel.Reader
 	for _, m := range modules {
@@ -332,8 +319,7 @@ func Sources() map[string][]string {
 	return out
 }
 
-// dataLine reads the fields of a folder file's first line that is not a
-// comment.
+// dataLine is the fields of body's first line that is not a comment.
 func dataLine(body string) []string {
 	for _, line := range strings.Split(body, "\n") {
 		if fields := strings.Fields(line); len(fields) > 0 && !strings.HasPrefix(fields[0], "#") {
@@ -350,8 +336,6 @@ func dataLine(body string) []string {
 //go:embed lockfiles
 var lockfiles embed.FS
 
-// otherLockfiles lists the lockfile names in the lockfiles folder, in file
-// name order, read once.
 var otherLockfiles = sync.OnceValue(func() []string {
 	entries, err := fs.ReadDir(lockfiles, "lockfiles")
 	if err != nil {
@@ -390,8 +374,7 @@ func Lockfiles(modules []Module) []string {
 	return append(out, otherLockfiles()...)
 }
 
-// IsLockfile returns a test of whether a file's base name is a package
-// manager's lockfile, by any module's patterns or the lockfiles folder.
+// IsLockfile returns a test of whether a file has the name of a lockfile.
 func IsLockfile(modules []Module) func(file string) bool {
 	patterns := Lockfiles(modules)
 	return func(file string) bool {
@@ -416,8 +399,7 @@ func IsToolWritten(modules []Module) func(file string) bool {
 	}
 }
 
-// BuildOutput returns the tracked build output files every module finds
-// in the repo at root, in registry order.
+// BuildOutput returns the tracked build output every module finds at root.
 func BuildOutput(modules []Module, root string) []string {
 	var out []string
 	for _, m := range modules {
@@ -445,7 +427,6 @@ func order(found, skip []string, modules []Module, claims func(Module) []string)
 	return out
 }
 
-// claimedBy is the set of names any module claims.
 func claimedBy(modules []Module, claims func(Module) []string) map[string]bool {
 	claimed := map[string]bool{}
 	for _, m := range modules {

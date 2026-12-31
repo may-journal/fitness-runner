@@ -1,10 +1,9 @@
 # cspell:ignore slurpfile
 name: Release approve
 # A machine user with write access approves with APPROVER_TOKEN, since a bot
-# cannot approve its own PR and only writers count (may-journal/.github#125).
-# It approves a green release PR, dev bump or engine bump per
+# cannot approve its own PR and only writers count.
+# It leaves every PR to a person but a green release PR, dev bump or engine bump, per
 # https://github.com/may-journal/fitness-runner/blob/main/docs/requirements/0007-github-run-fitness-on-github.md
-# and leaves every other PR to a person.
 on:
   workflow_call:
     inputs:

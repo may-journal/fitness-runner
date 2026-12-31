@@ -1,12 +1,10 @@
 #!/bin/sh
-# This local check fails when a file `go generate` writes is stale or edited by
-# hand; the fix is `go -C go generate ./cmd/fitness`, then commit the result.
-# It answers --describe here and hands every other run to `fitness-release
-# generated`, which compares the files on disk with what the generator writes.
+# Fails when a file `go generate` writes is stale or edited by hand; the fix is
+# `go -C go generate ./cmd/fitness`, then commit the result.
 set -eu
 if [ "${1:-}" = "--describe" ]; then
-  # The same handshake fitness-release gives, answered here because compiling
-  # that tool can outlast the handshake's 2-second budget.
+  # Answered here because compiling fitness-release can outlast the handshake's
+  # 2-second budget.
   printf '%s\n' '{"name":"generated","summary":"Fails when the file `go generate` writes is stale, or go/docs holds a Markdown page.","scope":"files","files":"^(go/|fitness/generated/check$)"}'
   exit 0
 fi

@@ -149,7 +149,7 @@ func newEntry(t target, pool []entry, repo string) entry {
 	return entry{target: t, words: dupe.Of(t.Title, t.Body), refs: references(t.Title+"\n"+t.Body, repo)}
 }
 
-// refRe is an issue reference: #12, or a link to an issue of a repo.
+// refRe is an issue reference: `#12`, or a link to an issue of a repo.
 var refRe = regexp.MustCompile(`(?:^|[^\w/&])#(\d+)\b|github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)`)
 
 // references are the issue numbers text names in repo.

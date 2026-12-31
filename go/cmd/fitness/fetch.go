@@ -22,8 +22,9 @@ var checksCommands = []string{
 }
 
 // fetchMissingChecks installs the checks the repo pins, or every released
-// check at v1 when it pins none, once any of them is missing. The engine holds
-// no checks, so a plain `fitness` after `go install` judges as an install does.
+// check when it pins none, once any of them is missing. The
+// engine holds no checks, so a plain `fitness` after `go install` judges as an
+// install does.
 func fetchMissingChecks(args []string) {
 	if !needsChecks(args) {
 		return

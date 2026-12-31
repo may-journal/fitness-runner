@@ -18,19 +18,16 @@ const ReleaseRepoEnv = "FITNESS_RELEASE_REPO"
 // workflows set from the org variables of the same names.
 const ChecksRepoEnv = "FITNESS_CHECKS_REPO"
 
-// DefaultReleaseRepo is where the engine's releases live when
-// FITNESS_RELEASE_REPO is unset.
+// DefaultReleaseRepo is where the engine's releases live by default.
 const DefaultReleaseRepo = "may-journal/fitness-runner"
 
-// DefaultChecksRepo is where the checks' releases live when
-// FITNESS_CHECKS_REPO is unset.
+// DefaultChecksRepo is where the checks' releases live by default.
 const DefaultChecksRepo = "may-journal/fitness-checks"
 
 // repoPattern is an owner/name GitHub accepts.
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$`)
 
-// ReleaseRepo is the repo FITNESS_RELEASE_REPO names, else
-// DefaultReleaseRepo. Every download stays on github.com.
+// ReleaseRepo is the engine's repo. Every download stays on github.com.
 func ReleaseRepo() string {
 	return repoSetting(ReleaseRepoEnv, DefaultReleaseRepo)
 }
@@ -40,9 +37,8 @@ func ChecksRepo() string {
 	return repoSetting(ChecksRepoEnv, DefaultChecksRepo)
 }
 
-// CustomChecksRepo reports whether FITNESS_CHECKS_REPO names a repo other
-// than DefaultChecksRepo, whose index no release embeds. GitHub names
-// ignore case.
+// CustomChecksRepo reports a checks repo other than the default, whose index no
+// release embeds. GitHub names ignore case.
 func CustomChecksRepo() bool {
 	return !strings.EqualFold(ChecksRepo(), DefaultChecksRepo)
 }
@@ -58,8 +54,7 @@ func SourceFile(name, repo, fallback string) string {
 	return base + "-" + strings.ToLower(strings.ReplaceAll(repo, "/", "-")) + "." + ext
 }
 
-// CheckSources fails when FITNESS_RELEASE_REPO or FITNESS_CHECKS_REPO is
-// set but is not an owner/name, naming the setting.
+// CheckSources fails, naming the setting, when one is not an owner/name.
 func CheckSources() error {
 	for _, name := range []string{ReleaseRepoEnv, ChecksRepoEnv} {
 		if value := strings.TrimSpace(os.Getenv(name)); value != "" && !validRepo(value) {
@@ -69,14 +64,12 @@ func CheckSources() error {
 	return nil
 }
 
-// validRepo reports whether value is an owner/name GitHub accepts. A name
-// of dots alone would leave the repo's path.
+// validRepo also refuses a name of dots, which would leave the repo's path.
 func validRepo(value string) bool {
 	_, name, _ := strings.Cut(value, "/")
 	return repoPattern.MatchString(value) && strings.Trim(name, ".") != ""
 }
 
-// repoSetting is the trimmed value of the variable name, else fallback.
 func repoSetting(name, fallback string) string {
 	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
 		return value

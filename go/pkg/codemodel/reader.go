@@ -6,8 +6,7 @@ import (
 	"strings"
 )
 
-// Repo is what a reader reads: the tracked files, the sources the views
-// sort, and their lines.
+// Repo is what a reader reads.
 type Repo struct {
 	// Files lists every tracked file, sorted.
 	Files []string
@@ -36,8 +35,7 @@ type Reader struct {
 
 // Code is what a reader keeps from reading declarations, to relate them.
 type Code struct {
-	// Relate observes the relations between the graph's nodes in the
-	// reader's files.
+	// Relate observes the relations between the graph's nodes.
 	Relate func(g *Graph)
 	// Realizes, when set, decides whether a type realizes an interface,
 	// for a language whose types satisfy interfaces without stating them.
@@ -59,8 +57,7 @@ func Of(readers []Reader, file string) (Reader, bool) {
 	return Reader{}, false
 }
 
-// Series joins the readers' languages for a message, such as "A, B, and C"
-// with "and".
+// Series joins the readers' languages, such as "A, B, and C" with "and".
 func Series(readers []Reader, conjunction string) string {
 	names := make([]string, len(readers))
 	for i, r := range readers {

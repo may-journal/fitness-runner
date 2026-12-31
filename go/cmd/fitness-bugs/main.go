@@ -1,12 +1,56 @@
 // Command fitness-bugs builds a bug set from a repository's merged fix and
-// revert PRs and scores a fitness build against it. scripts/bug-set.sh runs
-// it; its header lists the subcommands and flags.
+// revert PRs and scores a fitness build against it.
 //
-// `qualify` says whether a repo has enough fixes for a set. `build` pairs
-// each fix with the PR that caused it, and `mark` records a person's verdicts.
-// `score` runs fitness and the fix's own tests on each verified causing PR.
-// `rollup` sums many repos' scores per check without naming them, and
-// `publish` shows that sum on a pull request.
+// Run it as `sh scripts/bug-set.sh COMMAND` from a fitness-runner checkout,
+// with --root at the repo to read. The script builds this command first, so it
+// needs Go. A repo turns its bug set off by setting bugSet.enabled to false in
+// .fitnessrc.json.
+//
+// # Commands
+//
+//	qualify [--repo=<owner/name>] [--root=<repo>]
+//	build [--root=<repo>] --set=<file> [--ref=<branch>]
+//	mark [--root=<repo>] --set=<file> < verdicts
+//	score [--root=<repo>] --set=<file> [--fitness=<binary>] [--label=<version>]
+//	      --out=<file> [--test=<command>] [--timeout=<duration>] [--jobs=<n>]
+//	      [-- <fitness args>]
+//	rollup <score file>...
+//	publish --pr=<link> --commit=<full ID> <score file>...
+//
+// `qualify` counts a repo's fix and revert PRs and fails below the 20 a bug set
+// needs. With --repo it reads a clone that holds no file contents.
+//
+// `build` pairs each merged fix or revert PR with the PR that caused it. A fix
+// title starts with `fix:`, `fix(scope):`, `revert:` or `Revert "`, and ends
+// with its PR number in brackets. A revert's cause is the commit it names, and
+// any other's comes from git blame.
+//
+// `build` reads the branch --ref names, else origin/main or HEAD. Reruns keep
+// the pairs already marked.
+//
+// `mark` reads one verdict per line, tab-separated: the fix PR number, verified
+// or dropped, a different causing commit or nothing, and a note.
+//
+// `score` runs fitness on the files each verified cause changed, at the cause
+// and at its parent. It runs the fix's own tests at the cause too. Arguments
+// after -- go to fitness.
+//
+// `score` runs the binary --fitness names, else the one on PATH, and --label
+// names it in the result, else its hash does. --test runs a shell command in
+// place of go test. --timeout bounds each run, 10m unless set, and --jobs sets
+// how many pairs run at once, 4 unless set.
+//
+// `rollup` sums score files per check, naming no repo, PR or commit. It refuses
+// files of another version or of more than one fitness build.
+//
+// `publish` shows that sum on a pull request as its eval-scores artifact, tied
+// to the commit whose fitness build was scored. A repo without artifacts gets a
+// comment.
+//
+// # Files
+//
+// --set and --out are output, so no repo commits either. The Go types bugSet
+// and scoreFile document their fields.
 package main
 
 import (

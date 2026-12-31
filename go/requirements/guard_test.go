@@ -107,7 +107,7 @@ const pusher = "pushing-agent"
 const botRead = `--paginate --jq .[] | select(.user.type == "Bot") | .user.login`
 
 // pushIdentity are GitHub's saved answers about who pushes and which Plan
-// comment authors are Bots: helper-app on #332, none elsewhere.
+// comment authors are Bots: helper-app on the Plan it approved, none elsewhere.
 func pushIdentity() []response {
 	return []response{
 		{Match: []string{"api user --jq .login"}, Stdout: pusher + "\n"},
@@ -116,10 +116,9 @@ func pushIdentity() []response {
 	}
 }
 
-// pushPlans are saved GitHub answers about issues a PR may close. #218 is
-// owner-approved, #196 Research, #197 and #198 Bugs the owner approved, #151 passer-by, #307 reviewer, #308 member.
-// #309 to #320 say approve in other ways, #321 to #328 and #330 do not, and #329 is a passer-by.
-// #331 to #334 are approved by agents: the pusher, two bots and git's identity.
+// pushPlans are saved GitHub answers about issues a PR may close: Plans, a
+// Research issue and Bugs. The owner, a reviewer or a member approves some, and
+// a passer-by, a bot or the pusher approves others.
 func pushPlans(t *testing.T) []response {
 	t.Helper()
 	plan, labels := planBody("- [ ] Ship it."), []string{"Plan"}
@@ -289,8 +288,8 @@ func orgPlanView(t *testing.T, repo string, n int, labels []string, comments ...
 	return r
 }
 
-// orgPlans are GitHub's saved answers about other repos' Plans: .github#144
-// approved in any owner case, #141 not, other-org/.github#7 by another owner.
+// orgPlans are GitHub's saved answers about other repos' Plans. One is approved
+// under either case of its owner's name, one is not, and one has another owner.
 func orgPlans(t *testing.T) []response {
 	t.Helper()
 	return []response{
@@ -302,7 +301,7 @@ func orgPlans(t *testing.T) []response {
 }
 
 // linked is a hooked repo on branch topic, off a pushed main, whose one
-// commit links issue #218.
+// commit links the owner-approved Plan.
 func linked(t *testing.T) (string, []string) {
 	t.Helper()
 	repo, env := hooked(t, nil)
@@ -464,7 +463,7 @@ func pushedAnswer(t *testing.T, repo, branch, title, body string, number int) re
 }
 
 // pushedGitHub supplies approval and issue reads alongside the actual pushed
-// PRs. Plan #11 has body plan in both the gate's read and the issue read.
+// PRs. The Plan has body plan in both the gate's read and the issue read.
 func pushedGitHub(t *testing.T, plan string, prs ...response) []response {
 	t.Helper()
 	saved := append([]response{{Match: []string{"repo view --json nameWithOwner"}, Stdout: repoPR + "\n"}}, pushIdentity()...)

@@ -1,13 +1,16 @@
 package requirements
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
-// pinnedBundle is the config that pins the bundle at its current major.
+// pinnedBundle is the config that pins the bundle at the fixture's major.
 const pinnedBundle = `{"checkVersions": {"*": "v1"}}`
 
 func Test0021_1(t *testing.T) {
@@ -47,7 +50,7 @@ func Test0021_2(t *testing.T) {
 			serveIndexedBundle(t, dir).record(t, cache)
 			loose := repoBundlePinned(t, `{"checkVersions": {"todo-free": "v1"}}`)
 			out, code := runPinnedBundle(t, loose, cache, filepath.Join(t.TempDir(), "pids"), "check-versions")
-			sees(t, out, code, 1, `checkVersions pins todo-free alone, but every check downloads in one bundle; pin the bundle with "*", such as {"*": "v1"}`)
+			sees(t, out, code, 1, `checkVersions pins todo-free alone, but every check downloads in one bundle; pin the bundle with "*", such as {"*": "v2"}`)
 		}},
 	}.run(t)
 }
@@ -99,6 +102,73 @@ func Test0021_4(t *testing.T) {
 			if got := b.downloaded(); got != 0 {
 				t.Errorf("a major the bundle lacks must download nothing, got %d bundle downloads:\n%s", got, out)
 			}
+		}},
+	}.run(t)
+}
+
+func Test0021_5(t *testing.T) {
+	newer := "fitness: this repo runs the v1 checks, and v2 is out, so it gets no new checks; set \"checkVersions\": {\"*\": \"v2\"} in .fitnessrc.json"
+	cases{
+		{"0021.5.1 a run names the newer major once", func(t *testing.T) {
+			t.Parallel()
+			out, code := olderMajor(t, "v1", "--policy=external", "--all", checksBundles)
+			sees(t, out, code, 1, newer, "todo.md: holds a TODO")
+			if got := strings.Count(out, "v2 is out"); got != 1 {
+				t.Errorf("one run must name the newer major once, got %d:\n%s", got, out)
+			}
+		}},
+		{"0021.5.2 a run that passes still passes", func(t *testing.T) {
+			t.Parallel()
+			out, code := olderMajor(t, "v1", "prefetch")
+			sees(t, out, code, 0, newer, "installed 3 checks in ")
+		}},
+		{"0021.5.3 an exact pin", func(t *testing.T) {
+			t.Parallel()
+			out, code := olderMajor(t, versionBundles, "prefetch")
+			sees(t, out, code, 0, "installed 3 checks in ")
+			absentText(t, out, "is out")
+		}},
+	}.run(t)
+}
+
+// olderMajor runs fitness in a repo pinning its checks to pin. The release
+// index lists major 2 beside the fixture's major 1.
+func olderMajor(t *testing.T, pin string, args ...string) (string, int) {
+	t.Helper()
+	dir, _ := buildBundles(t)
+	b := serveIndexedBundle(t, dir)
+	var index map[string]any
+	mustDo(t, json.Unmarshal(b.index(t, versionBundles), &index))
+	listed := index["bundle"].(map[string]any)
+	listed["latest"] = "2.0.0"
+	listed["majors"].(map[string]any)["2"] = "2.0.0"
+	raw, err := json.Marshal(index)
+	mustDo(t, err)
+	cache := t.TempDir()
+	b.recordAt(t, cache, raw, time.Now())
+	return runPinnedBundle(t, repoBundlePinned(t, `{"checkVersions": {"*": "`+pin+`"}}`), cache, filepath.Join(t.TempDir(), "pids"), args...)
+}
+
+func Test0021_6(t *testing.T) {
+	cases{
+		{"0021.6.1 a repo with no pin", func(t *testing.T) {
+			t.Parallel()
+			out, code := fitness(t, example(t, "happyRepo", nil), nil, "check-versions")
+			sees(t, out, code, 0, "cspell v2\n")
+		}},
+		{"0021.6.3 a checks repo that has released only an older major", func(t *testing.T) {
+			t.Parallel()
+			dir, _ := buildBundles(t)
+			cache := t.TempDir()
+			serveIndexedBundle(t, dir).record(t, cache)
+			out, code := runPinnedBundle(t, repoBundlePinned(t, "{}"), cache, filepath.Join(t.TempDir(), "pids"), "prefetch")
+			sees(t, out, code, 0, "downloaded bundle "+versionBundles+" with 3 checks")
+		}},
+		{"0021.6.2 the default is the newest major that fitness-checks has released", func(t *testing.T) {
+			t.Parallel()
+			out, code := fitness(t, example(t, "happyRepo", nil), []string{"FITNESS_CHECKS_DIR="}, "prefetch")
+			sees(t, out, code, 0, "installed ")
+			absentText(t, out, "is out")
 		}},
 	}.run(t)
 }

@@ -13,8 +13,9 @@ import (
 )
 
 // currentMajor is the major the checks and their bundle release on today.
-// An unset checkVersions pins each check, and so the bundle, to it.
-const currentMajor = "v1"
+// An unset checkVersions pins the bundle to it, or to an older major while the
+// checks repo has released none of it.
+const currentMajor = 2
 
 // runCheckVersions prints each check the repo installs with its pin, one
 // `<name> <pin>` line each in name order, for the installer to resolve.
@@ -35,7 +36,7 @@ func runCheckVersions(args []string) int {
 }
 
 // checkVersions is root's checkVersions with a "*" pin spread over every
-// released check, or every released check at currentMajor when unset or empty.
+// released check, or every released check at its default when unset or empty.
 func checkVersions(root string) (map[string]string, error) {
 	cfg, err := loadConfig(root)
 	if err != nil {
@@ -64,7 +65,7 @@ func wrongPin(pins map[string]string) error {
 func loosePin(pins map[string]string) error {
 	for _, name := range slices.Sorted(maps.Keys(pins)) {
 		if name != everyCheck && listsBundle() {
-			return fmt.Errorf("checkVersions pins %s alone, but every check downloads in one bundle; pin the bundle with \"%s\", such as {\"%s\": \"%s\"}", name, everyCheck, everyCheck, currentMajor)
+			return fmt.Errorf("checkVersions pins %s alone, but every check downloads in one bundle; pin the bundle with \"%s\", such as {\"%s\": \"v%d\"}", name, everyCheck, everyCheck, currentMajor)
 		}
 	}
 	return nil
@@ -102,7 +103,7 @@ func withEveryCheck(pins map[string]string) (map[string]string, error) {
 	return out, nil
 }
 
-// defaultPins pins every released check to currentMajor, but the ones the
+// defaultPins pins every released check to the default major, but the ones the
 // engine runs itself. The engine holds no check list, so the fitness-checks
 // release index names them.
 func defaultPins() (map[string]string, error) {
@@ -114,10 +115,10 @@ func defaultPins() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	pins := map[string]string{}
+	pin, pins := installer.DefaultPin(context.Background(), currentMajor), map[string]string{}
 	for _, name := range released {
 		if name != localBranch {
-			pins[name] = currentMajor
+			pins[name] = pin
 		}
 	}
 	return pins, nil
