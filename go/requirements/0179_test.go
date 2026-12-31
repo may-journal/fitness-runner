@@ -93,10 +93,10 @@ func Test0179_2(t *testing.T) {
 				"gh pr close 9 --comment Fine.",
 				"gh issue comment 9 --body Fine.",
 				"gh issue close 9 -c Fine.",
-				"gh api repos/may-journal/example/issues/9/comments -f body=Fine.",
+				"gh api repos/acme/example/issues/9/comments -f body=Fine.",
 				"gh api repos/{owner}/{repo}/issues/9/comments -f body=Fine.",
 				"gh api graphql -f query='" + addComment + "' -f id=PR_9 -f body=Fine.",
-				"cd /tmp && gh pr comment 9 -R may-journal/example --body Fine.",
+				"cd /tmp && gh pr comment 9 -R acme/example --body Fine.",
 				"gh pr comment 9 --edit-last --create-if-none --body Fine.",
 				"gh pr comment --attach shot.png 9 --body Fine.",
 				"gh pr comment --body Fine. 2>&1",
@@ -126,9 +126,9 @@ func Test0179_2(t *testing.T) {
 		{"a review comment, an issue comment, an edit, and a PR read", func(t *testing.T) {
 			t.Parallel()
 			for _, command := range []string{
-				"gh api repos/may-journal/example/pulls/9/comments/3/replies -f body=Fine.",
+				"gh api repos/acme/example/pulls/9/comments/3/replies -f body=Fine.",
 				"gh pr review 9 --comment --body Fine.",
-				"gh api -X PATCH repos/may-journal/example/issues/comments/31 -f body=Fine.",
+				"gh api -X PATCH repos/acme/example/issues/comments/31 -f body=Fine.",
 				"gh pr comment 9 --edit-last --body Fine.",
 				"gh issue comment 8 --body Fine.",
 				"gh pr view 9",
@@ -280,11 +280,11 @@ var namesAgents = map[string]string{".fitnessrc.json": `{"agentAccounts": ["` + 
 // notePR is the PR the comments are on. The others match the reads of its
 // comments, its reviews, the login gh posts as and the org policy.
 const (
-	notePR      = "https://github.com/may-journal/example/pull/9"
+	notePR      = "https://github.com/acme/example/pull/9"
 	noteThread  = "issues/9/comments?per_page=100&since=1970"
 	noteReviews = "pulls/9/reviews?"
 	noteLogin   = "api user"
-	notePolicy  = "repos/may-journal/.github/contents/fitness-policy.json"
+	notePolicy  = "repos/acme/.github/contents/fitness-policy.json"
 )
 
 // readyNote is a real request for review, without the person it mentions.
@@ -328,18 +328,18 @@ func judgeNote(t *testing.T, body, login, thread string, more ...response) (stri
 func tryPost(t *testing.T, files map[string]string, command, thread string, more ...response) (string, int, replays) {
 	t.Helper()
 	repo := example(t, "happyRepo", files)
-	git(t, repo, "remote", "add", "origin", "https://github.com/may-journal/example.git")
+	git(t, repo, "remote", "add", "origin", "https://github.com/acme/example.git")
 	rp := standIn(t, map[string][]response{"gh": append(more,
 		response{Match: []string{noteLogin}, Stdout: agentNote + "\n"},
 		response{Match: []string{noteThread}, Stdout: thread},
 		response{Match: []string{noteReviews}},
 		response{Match: []string{"pr view --json number"}, Stdout: "9\n"},
 		response{Match: []string{"pr view fix/notes "}, Stdout: "9\n"},
-		response{Match: []string{"graphql", "PR_9"}, Stdout: "may-journal/example 9\n"},
+		response{Match: []string{"graphql", "PR_9"}, Stdout: "acme/example 9\n"},
 		response{Match: []string{notePolicy}, Stderr: "gh: Not Found (HTTP 404)", Exit: 1},
 		response{Match: []string{"contents/.fitnessrc.json"}, Stdout: files[".fitnessrc.json"]},
-		response{Match: []string{"repos/may-journal/example/issues/9"}, Stdout: "true\n"},
-		response{Match: []string{"repos/may-journal/example/issues/8"}, Stdout: "false\n"},
+		response{Match: []string{"repos/acme/example/issues/9"}, Stdout: "true\n"},
+		response{Match: []string{"repos/acme/example/issues/8"}, Stdout: "false\n"},
 	)})
 	event := bashEvent(command)
 	event["cwd"] = repo

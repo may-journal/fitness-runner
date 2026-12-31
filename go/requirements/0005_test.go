@@ -340,16 +340,16 @@ func Test0005_4(t *testing.T) {
 				t.Errorf("the gate ran with plan-trailer off; gh calls: %q", rp.calls("gh"))
 			}
 		}},
-		{"a branch whose PR closes an approved Plan of origin's owner in another repo, as `Closes May-Journal/.github#144` or its URL", func(t *testing.T) {
+		{"a branch whose PR closes an approved Plan of origin's owner in another repo, as `Closes May-Journal/other#144` or its URL", func(t *testing.T) {
 			t.Parallel()
-			out, code, rp := pushClosing(t, "Closes May-Journal/.github#144")
+			out, code, rp := pushClosing(t, "Closes May-Journal/other#144")
 			sees(t, out, code, 0, "topic -> topic")
-			if n := rp.count("gh", "issue view 144 ", "-R May-Journal/.github"); n != 1 {
-				t.Errorf("want one read of May-Journal/.github#144, got %d; gh calls: %q", n, rp.calls("gh"))
+			if n := rp.count("gh", "issue view 144 ", "-R May-Journal/other"); n != 1 {
+				t.Errorf("want one read of May-Journal/other#144, got %d; gh calls: %q", n, rp.calls("gh"))
 			}
-			out, code, rp = pushClosing(t, "Fixes https://github.com/may-journal/.github/issues/144")
+			out, code, rp = pushClosing(t, "Fixes https://github.com/may-journal/other/issues/144")
 			sees(t, out, code, 0, "topic -> topic")
-			pushAsked(t, rp, "144", "-R may-journal/.github")
+			pushAsked(t, rp, "144", "-R may-journal/other")
 		}},
 		{"a branch whose PR closes no Plan despite a `Plan #NN` trailer, or a Research issue, foreign or unapproved Plan", func(t *testing.T) {
 			t.Parallel()
@@ -373,9 +373,9 @@ func Test0005_4(t *testing.T) {
 			out, code, _ = pushFeature(t, listed, "Closes #218", "feat(app): add a feature")
 			sees(t, out, code, 1, "pre-push: no approved Plan or Bug among (218)",
 				`218 is refused: no comment says approved, in any form or with a typo, from one of planApprovers: Reviewer-Bot, `+pusher+`.`)
-			out, code, rp = pushClosing(t, "Closes may-journal/.github#141")
-			sees(t, out, code, 1, "no approved Plan or Bug among (may-journal/.github#141)")
-			pushAsked(t, rp, "141", "-R may-journal/.github")
+			out, code, rp = pushClosing(t, "Closes may-journal/other#141")
+			sees(t, out, code, 1, "no approved Plan or Bug among (may-journal/other#141)")
+			pushAsked(t, rp, "141", "-R may-journal/other")
 			out, code, rp = pushClosing(t, "Closes other-org/.github#7")
 			sees(t, out, code, 1, "no approved Plan or Bug among (other-org/.github#7)", `other-org/.github#7 is refused: only a Plan or Bug owned by "may-journal" counts here.`)
 			if rp.called("gh", "issue view 7 ") {

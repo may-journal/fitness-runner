@@ -325,7 +325,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 ### 2026.10.09.1632
 
 - Chore: make requirements-coverage builds with coverage, runs the suite, and prints coverage by package and in total.
-- Docs: the add-requirements skill points at requirements-coverage and names May Photos as the Swift pilot.
+- Docs: the add-requirements skill points at requirements-coverage and names an app as the Swift pilot.
 - Docs: the skill says to convert every component before turning the check on, and links the doc conventions.
 
 
@@ -719,7 +719,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 - Docs: the adoption guide says an org ruleset makes the fitness suite a required check.
 - Docs: the caller job reports `fitness / fitness`, the status check name the ruleset requires.
-- Docs: a new repo must join `fitness-suite-required.json` in may-journal/.github to be required.
+- Docs: a new repo must join `fitness-suite-required.json` in the org's settings repo to be required.
 
 ### 2026.09.28.1350
 
@@ -729,7 +729,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 
 ### 2026.09.28.1323
 
-- Ci: host the org Auto-merge workflow here, since public repos cannot run workflows from the private may-journal/.github repo.
+- Ci: host the org Auto-merge workflow here, since public repos cannot run workflows from a private repo.
 - Ci: it turns on squash auto-merge for ready pull requests with the bot's token, so merges still start CI on `main`.
 - Docs: describe it in the workflows README and the adoption doc's org-wide section.
 
@@ -1012,7 +1012,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 - Feat: add the release workflow: every `go/vX.Y.Z` tag cross-compiles static tarballs for darwin and linux on both architectures, plus a checksums file.
 - Feat: it publishes a GitHub Release with the newest CHANGELOG section as its notes.
 - Feat: add `.github/scripts/update-tap.sh`, which pushes a Homebrew formula built from the release checksums to `may-journal/homebrew-tap`; the job skips until `TAP_PUSH_TOKEN` exists.
-- Docs: add `docs/plans/03-publish.md`, the publishing milestone in the may-journals template: pre-flight history audit, release automation, brew tap, verification last.
+- Docs: add `docs/plans/03-publish.md`, the publishing milestone in the shared template: pre-flight history audit, release automation, brew tap, verification last.
 
 ### 2026.07.19.0821
 
@@ -1181,7 +1181,7 @@ This file is frozen at 1.14.0. Each later release lists its notes on [GitHub Rel
 - Docs: add `plans/01-go-rewrite.md`, the milestone plan to rebuild the runner and every check in Go as zero-dependency static binaries.
 - Docs: one stdlib-only binary per check plus a `fitness` runner, speaking an exec protocol with JSON results.
 - Docs: checks port one at a time with TypeScript parity; the dep-heavy four (prettier, eslint, vitest-coverage-full, swiftlint) come last, each decided on arrival.
-- Docs: the plan follows the may-journals template: numbered title, Goal, numbered checkbox sections, verification last.
+- Docs: the plan follows the shared template: numbered title, Goal, numbered checkbox sections, verification last.
 - Chore: bump `@typescript-eslint/eslint-plugin` + `@typescript-eslint/parser` 8.63.0 → 8.64.0, `eslint-plugin-jsdoc` 63.0.13 → 63.1.0, and `knip` 6.26.0 → 6.27.0 to satisfy `dependency-currency`; full build/fitness/lint suite verified on the updated tree.
 
 ### 2026.07.10.2041

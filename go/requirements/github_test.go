@@ -682,11 +682,11 @@ func savedStack(views []response, merge, poll response) []response {
 }
 
 // unmarkedStack is GitHub showing PR 2 as it now does, with a null stack,
-// as recorded from a stacked photo-portal PR.
+// as recorded from a stacked PR.
 const unmarkedStack = `{"number":2,"stack":null,"state":"open"}`
 
 // listedStack is GitHub listing stack 7 holding PRs 2 and 3, in the shape
-// recorded from photo-portal's stacks list.
+// recorded from a repo's stacks list.
 const listedStack = `[[{"number":7,"open":true,"pull_requests":[{"number":2,"state":"open"},{"number":3,"state":"open"}]}]]`
 
 // unmarkedStackStack is savedStack with PR 2 showing no stack object and

@@ -41,7 +41,7 @@
 // An issues closed event reopens an issue closed with unchecked items, from
 // a person or a PR keyword alike. A close as not planned or as a duplicate
 // skips. The comment lists the items and mentions the closer, the PR author
-// and the merger. may-journal/.github syncs this caller into each repo:
+// and the merger. The org's settings repo syncs this caller into each repo:
 //
 //	on:
 //	  issues:
@@ -76,7 +76,7 @@
 // `fitness claude-hook` blocks the same comment before it posts, and any from
 // another account. When GitHub cannot be read, the comment posts with a warning.
 //
-// may-journal/.github syncs this caller into each repo:
+// The org's settings repo syncs this caller into each repo:
 //
 //	on:
 //	  issue_comment:

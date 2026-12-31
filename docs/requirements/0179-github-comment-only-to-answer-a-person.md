@@ -36,7 +36,7 @@ agent comments on PRs
    1. GIVEN Developer lists no account in `agentAccounts`
       1. WHEN an agent comments on a PR
          1. THEN this rule never judges the comment
-         2. THEN a list in the org policy turns it on
+         2. THEN a list in the org's `fitness-policy.json` turns it on
          3. THEN a repo's own list adds to the org's
 5. Refuses a malformed list
    1. GIVEN Developer sets `agentAccounts` to a bare login
